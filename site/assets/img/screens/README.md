@@ -1,12 +1,16 @@
 # Real screenshots
 
-Two real QEMU captures are used on the site. Both are 1280 x 800 PNG files copied from the Rigel repository.
+All captures on the site are real QEMU captures copied from the Rigel repository, branch `main`, commit `822ad81`. Each is 1280 x 800 PNG.
 
-| File | Source | Used by |
-| --- | --- | --- |
-| `rigel-desktop.png` | `docs/assets/rigel-desktop.png` on branch `website` / 0.17 | Hero figure, FIG. 01. Rigel 0.17 "Arch Base". |
-| `rigel-setup.png` | `docs/assets/rigel-setup.png` on branch `main` | Setup section, FIG. 03. Rigel 0.18 "Ready to Code", Rigel Setup step 1 of 6. |
+| File | Source on `main` | Used by | Note |
+| --- | --- | --- | --- |
+| `rigel-desktop.png` | `docs/assets/rigel-desktop.png` | Hero, FIG. 01. Rigel 0.18 desktop. | Top bar reads 0.18. |
+| `rigel-terminal-vim.png` | `docs/assets/rigel-terminal-vim.png` | Real Terminal, FIG. 05. | Top bar reads 0.20. Current in 0.21. |
+| `rigel-terminal-htop.png` | `docs/assets/rigel-terminal-htop.png` | Real Terminal, FIG. 06. | Top bar reads 0.20. Current in 0.21. |
+| `rigel-setup.png` | `docs/assets/rigel-setup.png` | Setup and install, FIG. 07. Rigel Setup step 1 of 6. | 0.18 capture, kept in 0.21. |
+| `rigel-store.png` | `docs/assets/rigel-store.png` | Store, FIG. 08. Store window after installing ripgrep. | Top bar in the image reads 0.18. Store ships in 0.21. |
+| `rigel-browser.png` | `docs/assets/rigel-browser.png` | Browser, FIG. 09. Browser on https://example.com. | QEMU under Xvfb, because the current desktop has no display server. |
 
-The remaining figures (top bar sketch, boot flow, terminal preview, workflow outputs) are HTML and CSS drawings or labelled example output, not screenshots. They carry `FIG.` labels that say what they are, and the workflow panes say `EXAMPLE OUTPUT`.
+The top bar sketch, command sheet and example output panes are HTML, CSS or labelled example output, not screenshots.
 
-To refresh the 0.17 desktop image, copy the latest 0.17 capture from the repository over `rigel-desktop.png` and update the alt text and caption if the version changes. To refresh the 0.18 setup capture, copy `docs/assets/rigel-setup.png` from `main` over `rigel-setup.png`.
+To refresh a capture, copy the newer file from `docs/assets/` on `main` over the matching PNG and update the alt text and caption if the visible version changes.

@@ -1,0 +1,69 @@
+/* ------------------------------------------------------------------ 03-06 New sections */
+
+.realterm {
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.machine {
+  background: var(--paper-2);
+}
+
+.store {
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.browser {
+  border-top: 1px solid var(--rule);
+  background: var(--paper-2);
+}
+
+.realterm > .wrap,
+.machine > .wrap,
+.store > .wrap,
+.browser > .wrap {
+  padding-bottom: clamp(38px, 4.8vw, 70px);
+}
+
+.capture-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(18px, 2.4vw, 30px);
+  margin: 0 0 clamp(28px, 3.4vw, 44px);
+}
+
+.capture-pair figure {
+  min-width: 0;
+  margin: 0;
+}
+
+.capture-pair .shot__caption {
+  padding-bottom: 0;
+}
+
+.setup__side .term-print {
+  font-size: 11.5px;
+  line-height: 1.72;
+}
+
+.setup__side .wf-out__tag {
+  margin-bottom: 2px;
+}
+
+.store__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 10px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+@media (max-width: 940px) {
+  .capture-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}

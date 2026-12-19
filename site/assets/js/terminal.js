@@ -20,6 +20,17 @@
       ['out', 'git status -sb: short status'],
       ['out', 'pacman -Q: list installed packages (example)'],
       ['out', 'rigel-net status: show the network state'],
+      ['out', 'rigel-net on: enable the network for this session'],
+      ['out', 'rigel-setup: setup wizard message'],
+      ['out', 'rigel-install: disk installer message'],
+      ['out', 'rigel-store: open Store in the desktop'],
+      ['out', 'rigel-store search ripgrep: search the 54-app catalogue'],
+      ['out', 'rigel-store info ripgrep: show app details'],
+      ['out', 'rigel-store install ripgrep: install with pacman'],
+      ['out', 'rigel-store remove ripgrep: remove with pacman'],
+      ['out', 'rigel-browser: open the local start page'],
+      ['out', 'rigel-browser --version: print the engine string'],
+      ['out', 'rigel-browser --net-status: show the browser network state'],
       ['out', 'claude --version: print the Claude Code version'],
       ['out', 'codex --version: print the Codex version'],
       ['out', 'claude: preview a Claude Code session'],
@@ -37,7 +48,8 @@
     ],
     'cat /etc/os-release': [
       ['out', 'NAME="Rigel"'],
-      ['out', 'PRETTY_NAME="Rigel 0.18"'],
+      ['out', 'PRETTY_NAME="Rigel 0.21"'],
+      ['out', 'VERSION="0.21 (Store and Browser)"'],
       ['out', 'ID=rigel'],
       ['out', 'ID_LIKE=arch'],
       ['dim', 'preview: example output']
@@ -60,6 +72,59 @@
       ['out', 'NET OFF: eth0 is down'],
       ['dim', 'preview: example output']
     ],
+    'rigel-setup': [
+      ['out', 'Rigel Setup is not part of this web preview.'],
+      ['dim', 'It runs on the live image. See the 0.18 setup capture above.']
+    ],
+    'rigel-install': [
+      ['out', 'Rigel Install is not part of this web preview.'],
+      ['dim', 'It runs on the live image. See the setup and install section above.']
+    ],
+    'rigel-store': [
+      ['out', 'Rigel Store is a window in the Rigel desktop on the live image.'],
+      ['dim', 'This preview simulates a few CLI commands. Try rigel-store search ripgrep.']
+    ],
+    'rigel-store search ripgrep': [
+      ['out', 'ripgrep   Coding / Tools   Written in Rust   not installed'],
+      ['dim', '1 app shown of 54   preview: example output']
+    ],
+    'rigel-store info ripgrep': [
+      ['out', 'Name      ripgrep'],
+      ['out', 'Source    Official Arch repository'],
+      ['out', 'Category  Coding / Tools'],
+      ['out', 'Badge     Written in Rust'],
+      ['out', 'Package   ripgrep'],
+      ['out', 'Command   rg'],
+      ['out', 'Licence   MIT OR Unlicense'],
+      ['out', 'State     not installed'],
+      ['dim', 'preview: example output']
+    ],
+    'rigel-store install ripgrep': [
+      ['out', 'installing ripgrep with pacman...'],
+      ['out', 'installed ripgrep. command: rg'],
+      ['dim', 'preview: example output. Real installs need rigel-net on.']
+    ],
+    'rigel-store remove ripgrep': [
+      ['out', 'removing ripgrep with pacman...'],
+      ['out', 'removed ripgrep'],
+      ['dim', 'preview: example output']
+    ],
+    'rigel-browser': [
+      ['out', 'Rigel Browser is a separate app on the live image.'],
+      ['dim', 'It opens a local start page with the network off. Try rigel-browser --version.']
+    ],
+    'rigel-browser --version': [
+      ['out', 'Rigel Browser 0.1.0 (WebKitGTK 4.1 engine; Servo backend planned)']
+    ],
+    'rigel-browser --net-status': [
+      ['out', 'NET OFF'],
+      ['dim', 'preview: example output']
+    ],
+    'rigel-browser --url https://example.com': [
+      ['out', 'Network is off. Rigel Browser shows its local Network is off page.'],
+      ['out', 'Nothing is sent until you run rigel-net on.'],
+      ['dim', 'preview: example output. The real window needs X11 or Wayland.']
+    ],
     'claude --version': [
       ['out', '2.1.353 (Claude Code)']
     ],
@@ -71,8 +136,8 @@
       ['out', 'Your branch is up to date with origin/main.'],
       ['out', ''],
       ['out', 'Changes not staged for commit:'],
-      ['out', '  modified:   desktop/src/bar.rs'],
-      ['out', '  modified:   desktop/src/terminal.rs'],
+      ['out', '  modified:   linux/desktop/src/terminal.rs'],
+      ['out', '  modified:   linux/desktop/src/vt.rs'],
       ['out', ''],
       ['out', 'Untracked files:'],
       ['out', '  notes.md'],
@@ -82,15 +147,15 @@
     ],
     'git status -sb': [
       ['out', '## main...origin/main'],
-      ['out', ' M desktop/src/bar.rs'],
-      ['out', ' M desktop/src/terminal.rs'],
+      ['out', ' M linux/desktop/src/terminal.rs'],
+      ['out', ' M linux/desktop/src/vt.rs'],
       ['out', '?? notes.md'],
       ['dim', 'preview: example output']
     ],
     'pacman -Q': [
       ['out', 'linux 7.3.9.arch1-1'],
       ['out', 'pacman 7.0.0-1'],
-      ['out', 'rigel-desktop 0.18-1'],
+      ['out', 'rigel-desktop 0.21-1'],
       ['out', 'git 2.56.1-1'],
       ['out', 'nodejs 26.15.1-1'],
       ['out', 'python 3.14.10-1'],
@@ -102,7 +167,7 @@
     var open, work, done;
     if (tool === 'claude') {
       open = 'preview: simulated claude session (no network, no model)';
-      work = 'reading desktop/src/bar.rs and adding the badge';
+      work = 'reading linux/desktop/src/bar.rs and adding the badge';
       done = 'Done. 1 file changed, 4 insertions(+), 1 deletion(-)';
     } else {
       open = 'preview: simulated codex session (no network, no model)';
@@ -277,9 +342,15 @@
         if (first === 'git') {
           appendLine('out', 'preview: only "git status" and "git status -sb" are simulated here.');
           appendLine('dim', 'Type help to see the full command list.');
-        } else if (first === 'rigel-setup') {
-          appendLine('out', 'Rigel Setup is not part of this web preview.');
-          appendLine('dim', 'It runs on the live image. See the 0.18 setup capture above.');
+        } else if (first === 'rigel-store') {
+          appendLine('out', 'preview: try rigel-store search ripgrep, info ripgrep, install ripgrep or remove ripgrep.');
+          appendLine('dim', 'Type help to see the full command list.');
+        } else if (first === 'rigel-browser') {
+          appendLine('out', 'preview: try rigel-browser, rigel-browser --version or rigel-browser --net-status.');
+          appendLine('dim', 'Type help to see the full command list.');
+        } else if (first === 'rigel-setup' || first === 'rigel-install') {
+          appendLine('out', 'Rigel ' + (first === 'rigel-setup' ? 'Setup' : 'Install') + ' is not part of this web preview.');
+          appendLine('dim', 'It runs on the live image. See the captures above.');
         } else {
           appendLine('out', 'bash: ' + first + ': command not found');
           appendLine('dim', 'Type help to see the commands in this preview.');
