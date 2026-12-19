@@ -1,0 +1,7 @@
+#!/bin/sh
+# Rigel's serial/console shell. The early Rigel 0.16 image auto-logs in as root
+# on local and serial consoles; there is no display manager or user login yet.
+cat /etc/motd 2>/dev/null
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PS1='rigel:\w# '
+exec /bin/sh -l

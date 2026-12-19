@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["kernel"]
+
+[package]
+name = "aegis"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Aegis OS: a small, privacy-first operating system written from scratch in Rust"
+publish = false
+
+[build-dependencies]
+kernel = { path = "kernel", artifact = "bin", target = "x86_64-unknown-none" }
+bootloader = "=0.11.17"
+
+[dev-dependencies]
+kernel = { path = "kernel" }
+
+[[test]]
+name = "heap_alloc"
+path = "kernel/tests/heap_alloc.rs"
+harness = false
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"

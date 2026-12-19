@@ -1,0 +1,6 @@
+# /etc/inittab - Rigel 0.16 "Linux Light"
+::sysinit:/etc/init.d/rcS
+ttyS0::respawn:/usr/sbin/rigel-shell
+tty1::respawn:/usr/sbin/rigel-shell
+::ctrlaltdel:/sbin/reboot
+::shutdown:/bin/umount -a -r

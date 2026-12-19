@@ -1,0 +1,75 @@
+#!/bin/sh
+# Rigel 0.16 "Linux Light" boot script.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+mount -t proc proc /proc 2>/dev/null || true
+mount -t sysfs sysfs /sys 2>/dev/null || true
+mkdir -p /dev /proc /sys /run /tmp /var/log /dev/pts /dev/shm /root /home
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts 2>/dev/null || true
+mount -t tmpfs tmpfs /run 2>/dev/null || true
+mount -t tmpfs tmpfs /tmp 2>/dev/null || true
+hostname rigel 2>/dev/null || echo rigel > /proc/sys/kernel/hostname 2>/dev/null || true
+
+KVER="$(uname -r)"
+MODDIR="/lib/modules/$KVER/kernel"
+load_module() {
+    [ -f "$MODDIR/$1" ] || return 0
+    insmod "$MODDIR/$1" 2>/dev/null || true
+}
+
+# Loopback only. Physical interfaces stay DOWN below.
+ip link set lo up 2>/dev/null || true
+
+# Input: evdev gives /dev/input/event* for keyboard and mouse.
+load_module drivers/input/evdev.ko
+load_module drivers/i2c/i2c-core.ko
+load_module drivers/input/mouse/psmouse.ko
+# Network drivers: loaded so the interface exists and DHCP can work later, but
+# every interface is kept DOWN and no client runs (privacy default).
+load_module net/packet/af_packet.ko
+load_module drivers/net/ethernet/intel/e1000/e1000.ko
+# Framebuffer/DRM chain for QEMU bochs-display and std VGA.
+load_module drivers/gpu/drm/drm_panel_orientation_quirks.ko
+load_module drivers/i2c/i2c-core.ko
+load_module drivers/video/fbdev/core/fb.ko
+load_module drivers/gpu/drm/drm.ko
+load_module drivers/gpu/drm/drm_kms_helper.ko
+load_module drivers/video/fbdev/core/sysfillrect.ko
+load_module drivers/video/fbdev/core/syscopyarea.ko
+load_module drivers/video/fbdev/core/sysimgblt.ko
+load_module drivers/video/fbdev/core/fb_sys_fops.ko
+load_module drivers/gpu/drm/drm_shmem_helper.ko
+load_module drivers/gpu/drm/clients/drm_client_lib.ko
+load_module drivers/gpu/drm/tiny/bochs.ko
+load_module drivers/gpu/drm/tiny/cirrus-qemu.ko
+
+# Privacy default: every network interface starts DOWN, with no DHCP client.
+for iface in eth0 eth1 eth2 wlan0 enp0s3 ens3; do
+    ip link set "$iface" down 2>/dev/null || true
+done
+killall udhcpc 2>/dev/null || true
+
+echo "Rigel 0.16 - Linux Light" > /dev/console 2>/dev/null || true
+echo "[rigel] Linux $(uname -r), host $(hostname); networking is OFF by default" > /dev/console 2>/dev/null || true
+modprobe_output="$(ls -1 /sys/class/graphics/ 2>/dev/null | tr '\n' ' ')"
+echo "[rigel] framebuffer devices: ${modprobe_output:-none}" > /dev/console 2>/dev/null || true
+
+if grep -q 'rigel.selftest=1' /proc/cmdline 2>/dev/null; then
+    echo "[rigel] selftest boot: running rigel-desktop --selftest" > /dev/console 2>/dev/null || true
+    /usr/bin/rigel-desktop --selftest </dev/console >/dev/console 2>&1
+    rc=$?
+    echo "RIGEL_LINUX_SELFTEST_EXIT=$rc" > /dev/console 2>/dev/null || true
+    poweroff -f 2>/dev/null || true
+    sleep 2
+    while true; do sleep 60; done
+fi
+
+# Normal boot: start the Rigel desktop on the framebuffer. It prints its
+# status lines to /dev/console (serial in QEMU) so headless tests can see it.
+if [ -x /usr/bin/rigel-desktop ]; then
+    setsid /usr/bin/rigel-desktop </dev/null >/dev/console 2>&1 &
+fi
+exit 0

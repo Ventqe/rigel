@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Rigel logo: a teal and white four-point beacon star with a keyhole above the word RIGEL">
+  <title>Rigel</title>
+  <desc>A teal and white four-point beacon star with a dark keyhole in the centre on graphite, above the white wordmark RIGEL with a small teal star over the i.</desc>
+  <rect width="1024" height="1024" fill="#2b2e33"/>
+
+  <!-- Four-point beacon star, alternating teal and white facets. -->
+  <g>
+    <!-- Top point -->
+    <polygon points="512,180 436,300 512,360" fill="#19e0d0"/>
+    <polygon points="512,180 588,300 512,360" fill="#f7f9fb"/>
+    <!-- Right point -->
+    <polygon points="722,360 592,300 512,360" fill="#19e0d0"/>
+    <polygon points="722,360 592,420 512,360" fill="#f7f9fb"/>
+    <!-- Bottom point -->
+    <polygon points="512,590 592,420 512,360" fill="#19e0d0"/>
+    <polygon points="512,590 436,420 512,360" fill="#f7f9fb"/>
+    <!-- Left point -->
+    <polygon points="302,360 436,420 512,360" fill="#19e0d0"/>
+    <polygon points="302,360 436,300 512,360" fill="#f7f9fb"/>
+  </g>
+
+  <!-- Keyhole cutout in graphite. -->
+  <g fill="#2b2e33">
+    <circle cx="512" cy="352" r="47"/>
+    <polygon points="486,386 538,386 561,452 463,452"/>
+  </g>
+
+  <!-- Wordmark with a small teal star over the i. -->
+  <g font-family="'DejaVu Sans', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="196" fill="#f7f9fb" letter-spacing="10">
+    <text x="512" y="790" text-anchor="middle">RIGEL</text>
+  </g>
+  <polygon points="354,614 359,628 374,628 362,637 367,651 354,642 341,651 346,637 334,628 349,628" fill="#19e0d0"/>
+</svg>

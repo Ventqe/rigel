@@ -1,0 +1,22 @@
+[package]
+name = "kernel"
+version = "0.15.0"
+edition = "2024"
+license = "MIT"
+description = "Aegis OS freestanding x86_64 kernel"
+publish = false
+
+[lib]
+name = "kernel"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kernel"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+bootloader_api = "=0.11.17"
+noto-sans-mono-bitmap = { version = "=0.2.0", default-features = false, features = ["regular", "size_16", "size_32", "unicode-basic-latin"] }
+x86_64 = { version = "=0.15.4", default-features = false, features = ["instructions", "abi_x86_interrupt"] }

@@ -1,0 +1,10 @@
+NAME="Rigel"
+ID=rigel
+ID_LIKE=alpine
+VERSION_ID="0.16"
+VERSION="0.16.0"
+VERSION_CODENAME="Linux Light"
+PRETTY_NAME="Rigel 0.16"
+ANSI_COLOR="0;38;2;94;234;212"
+HOME_URL="https://github.com/Ventqe/rigel"
+BUG_REPORT_URL="https://github.com/Ventqe/rigel/issues"

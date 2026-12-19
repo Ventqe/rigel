@@ -1,0 +1,47 @@
+# Rust build output
+/target/
+**/target/
+
+# Local build and disk images
+/build/
+*.img
+*.iso
+*.ppm
+
+# Local secrets, keys and tokens (never commit)
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.token
+secrets/
+secrets.*
+credentials.*
+id_rsa*
+id_ed25519*
+.gh-token
+.netrc
+
+# Test and QEMU artifacts
+*.log
+*.sock
+serial*.txt
+qemu-*.txt
+/tests/artifacts/
+/scripts/artifacts/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Editors, tools and operating systems
+.DS_Store
+.idea/
+.vscode/
+.freebuff/
+*.swp
+*.tmp
+*.orig
+*.rej

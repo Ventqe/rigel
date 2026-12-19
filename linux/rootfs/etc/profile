@@ -1,0 +1,4 @@
+# Rigel 0.16 "Linux Light" profile
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PS1='rigel:\w# '
+export TERM=${TERM:-linux}

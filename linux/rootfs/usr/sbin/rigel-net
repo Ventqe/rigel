@@ -1,0 +1,33 @@
+#!/bin/sh
+# Rigel network toggle. Networking is OFF after every boot: rcS leaves all
+# network interfaces DOWN and starts no DHCP client. Run `rigel-net on` to
+# bring eth0 up and try DHCP only when you ask for it.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+iface="${2:-eth0}"
+case "${1:-status}" in
+  on)
+    if ! ip link show "$iface" >/dev/null 2>&1; then
+      echo "rigel-net: no interface named $iface (try: ip link)" >&2
+      exit 1
+    fi
+    ip link set "$iface" up || exit 1
+    echo "rigel-net: $iface link is up"
+    if command -v udhcpc >/dev/null 2>&1; then
+      udhcpc -i "$iface" -q -n -t 3 -T 2 && echo "rigel-net: DHCP lease acquired on $iface" || echo "rigel-net: DHCP failed; interface is still up without an address"
+    fi
+    ;;
+  off)
+    killall udhcpc 2>/dev/null || true
+    ip link set "$iface" down 2>/dev/null || true
+    echo "rigel-net: $iface link is down (networking off)"
+    ;;
+  status)
+    ip -o link show "$iface" 2>/dev/null || { echo "rigel-net: no interface named $iface"; exit 1; }
+    ip -o -4 addr show "$iface" 2>/dev/null || true
+    ;;
+  *)
+    echo "usage: rigel-net on|off|status [interface]" >&2
+    exit 2
+    ;;
+esac

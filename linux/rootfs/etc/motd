@@ -1,0 +1,13 @@
+  ____  ___ ____ _____ _
+ |  _ \|_ _/ ___| ____| |
+ | |_) || | |  _|  _| | |
+ |  _ < | | |_| | |___| |___
+ |_| \_\___\____|_____|_____|
+
+ Rigel 0.16 - "Linux Light"
+ a private OS for people who code.
+
+ Linux kernel: 7.3.9-0-virt on x86_64 (Alpine linux-virt 7.3.9-r0)
+ Privacy defaults: networking is OFF. Run `rigel-net on` to enable it.
+ Shell: sh (busybox). Desktop: rigel-desktop. Type `help` for shell built-ins.
+
