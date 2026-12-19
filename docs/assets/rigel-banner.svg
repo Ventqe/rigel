@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 600" width="1600" height="600" role="img" aria-labelledby="rigel-banner-title rigel-banner-desc">
+  <title id="rigel-banner-title">Rigel: a private OS for people who code</title>
+  <desc id="rigel-banner-desc">A wide graphite star-atlas banner. A large teal and white four-point star with a keyhole sits inside orbital chart rings on the left. On the right, the huge RIGEL wordmark, the tagline a private OS for people who code, and a thin stack line: Arch Linux, Rust desktop, terminal, store, browser, agents.</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#30353b"/>
+      <stop offset="0.52" stop-color="#272b30"/>
+      <stop offset="1" stop-color="#1d2125"/>
+    </linearGradient>
+    <radialGradient id="starGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#19e0d0" stop-opacity="0.22"/>
+      <stop offset="0.55" stop-color="#19e0d0" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#19e0d0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="rightGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#19e0d0" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#19e0d0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vignette" cx="48%" cy="44%" r="74%">
+      <stop offset="0.5" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.38"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#9fb4c0" stroke-width="1" stroke-opacity="0.11"/>
+    </pattern>
+  </defs>
+
+  <!-- Graphite plate with a subtle star-atlas grid. -->
+  <rect width="1600" height="600" fill="url(#bg)"/>
+  <rect width="1600" height="600" fill="url(#grid)"/>
+  <rect width="1600" height="600" fill="url(#vignette)"/>
+
+  <!-- Star-atlas plate frame. -->
+  <rect x="24" y="24" width="1552" height="552" rx="3" fill="none" stroke="#19e0d0" stroke-opacity="0.24"/>
+  <rect x="32" y="32" width="1536" height="536" rx="2" fill="none" stroke="#f7f9fb" stroke-opacity="0.07"/>
+
+  <!-- Plate headings. -->
+  <g font-family="'DejaVu Sans', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="600" fill="#8fa1ab" letter-spacing="4">
+    <text x="64" y="68">STAR ATLAS  /  BETA ORIONIS  /  MAG 0.13</text>
+    <text x="1536" y="68" text-anchor="end">RIGEL 0.21  /  PLATE 01</text>
+  </g>
+  <rect x="64" y="80" width="42" height="2" fill="#19e0d0"/>
+  <rect x="1494" y="80" width="42" height="2" fill="#19e0d0"/>
+
+  <!-- Left star-atlas chart. -->
+  <circle cx="300" cy="290" r="236" fill="url(#starGlow)"/>
+
+  <g fill="none">
+    <circle cx="300" cy="290" r="258" stroke="#19e0d0" stroke-opacity="0.22"/>
+    <circle cx="300" cy="290" r="258" stroke="#19e0d0" stroke-opacity="0.46" stroke-width="13" stroke-dasharray="2 20.51"/>
+    <circle cx="300" cy="290" r="214" stroke="#f7f9fb" stroke-opacity="0.13"/>
+    <circle cx="300" cy="290" r="160" stroke="#19e0d0" stroke-opacity="0.13"/>
+    <ellipse cx="300" cy="290" rx="300" ry="120" stroke="#19e0d0" stroke-opacity="0.17" transform="rotate(-24 300 290)"/>
+    <ellipse cx="300" cy="290" rx="300" ry="120" stroke="#19e0d0" stroke-opacity="0.17" transform="rotate(24 300 290)"/>
+    <ellipse cx="300" cy="290" rx="268" ry="86" stroke="#f7f9fb" stroke-opacity="0.10" transform="rotate(68 300 290)"/>
+    <circle cx="300" cy="290" r="258" stroke="#1d2125" stroke-opacity="0.9" stroke-width="22" stroke-dasharray="0.1 64.5"/>
+  </g>
+
+  <!-- Chart crosshairs and orbital markers. -->
+  <g fill="none" stroke="#f7f9fb" stroke-opacity="0.10" stroke-dasharray="3 10">
+    <line x1="54" y1="290" x2="546" y2="290"/>
+    <line x1="300" y1="48" x2="300" y2="532"/>
+  </g>
+  <g transform="rotate(-24 300 290)">
+    <circle cx="598" cy="290" r="4" fill="#19e0d0"/>
+    <circle cx="598" cy="290" r="9" fill="none" stroke="#19e0d0" stroke-opacity="0.35"/>
+  </g>
+  <g transform="rotate(24 300 290)">
+    <circle cx="2" cy="290" r="3" fill="#f7f9fb" fill-opacity="0.8"/>
+  </g>
+  <g transform="rotate(68 300 290)">
+    <circle cx="568" cy="290" r="2.5" fill="#19e0d0" fill-opacity="0.8"/>
+  </g>
+
+  <!-- Background stars and a faint constellation. -->
+  <g fill="none" stroke="#19e0d0" stroke-opacity="0.22" stroke-width="1">
+    <polyline points="98,122 172,90 238,132 434,102"/>
+    <polyline points="238,132 214,180"/>
+  </g>
+  <g fill="#f7f9fb">
+    <circle cx="98" cy="122" r="2" fill-opacity="0.8"/>
+    <circle cx="172" cy="90" r="2.8" fill-opacity="0.9"/>
+    <circle cx="238" cy="132" r="1.8" fill-opacity="0.65"/>
+    <circle cx="434" cy="102" r="2.2" fill-opacity="0.72"/>
+    <circle cx="82" cy="222" r="1.6" fill-opacity="0.55"/>
+    <circle cx="512" cy="412" r="1.8" fill-opacity="0.6"/>
+    <circle cx="132" cy="482" r="1.5" fill-opacity="0.5"/>
+    <circle cx="462" cy="478" r="1.4" fill-opacity="0.45"/>
+    <circle cx="398" cy="68" r="1.2" fill-opacity="0.4"/>
+  </g>
+  <g fill="#19e0d0">
+    <circle cx="504" cy="166" r="2" fill-opacity="0.8"/>
+    <circle cx="124" cy="446" r="2.2" fill-opacity="0.7"/>
+    <circle cx="474" cy="112" r="1.4" fill-opacity="0.7"/>
+  </g>
+  <g stroke="#f7f9fb" stroke-opacity="0.55" stroke-width="1">
+    <path d="M 172 82 L 172 98 M 164 90 L 180 90"/>
+    <path d="M 504 160 L 504 172 M 498 166 L 510 166"/>
+  </g>
+
+  <!-- The Rigel mark: four-point beacon star with a keyhole. -->
+  <ellipse cx="300" cy="492" rx="120" ry="12" fill="#000000" opacity="0.28"/>
+  <g transform="translate(300 290) scale(0.86) translate(-512 -360)">
+    <g>
+      <polygon points="512,180 436,300 512,360" fill="#19e0d0"/>
+      <polygon points="512,180 588,300 512,360" fill="#f7f9fb"/>
+      <polygon points="722,360 592,300 512,360" fill="#19e0d0"/>
+      <polygon points="722,360 592,420 512,360" fill="#f7f9fb"/>
+      <polygon points="512,590 592,420 512,360" fill="#19e0d0"/>
+      <polygon points="512,590 436,420 512,360" fill="#f7f9fb"/>
+      <polygon points="302,360 436,420 512,360" fill="#19e0d0"/>
+      <polygon points="302,360 436,300 512,360" fill="#f7f9fb"/>
+    </g>
+    <g fill="#25292e">
+      <circle cx="512" cy="352" r="47"/>
+      <polygon points="486,386 538,386 561,452 463,452"/>
+    </g>
+  </g>
+
+  <!-- Plate footer on the chart side. -->
+  <g font-family="'DejaVu Sans Mono', 'Courier New', monospace" font-size="12" fill="#7c8c96" letter-spacing="2.5">
+    <text x="64" y="550">RA 05h 14m</text>
+    <text x="536" y="550" text-anchor="end">DEC -08 12'</text>
+  </g>
+
+  <!-- Divider between the chart and the title block. -->
+  <line x1="584" y1="104" x2="584" y2="504" stroke="#19e0d0" stroke-opacity="0.30"/>
+  <circle cx="584" cy="104" r="3" fill="#19e0d0"/>
+  <circle cx="584" cy="504" r="3" fill="#19e0d0" fill-opacity="0.45"/>
+  <line x1="584" y1="132" x2="570" y2="132" stroke="#19e0d0" stroke-opacity="0.35"/>
+  <line x1="584" y1="290" x2="570" y2="290" stroke="#19e0d0" stroke-opacity="0.35"/>
+  <line x1="584" y1="476" x2="570" y2="476" stroke="#19e0d0" stroke-opacity="0.35"/>
+
+  <!-- Right title block. -->
+  <ellipse cx="1080" cy="286" rx="500" ry="230" fill="url(#rightGlow)"/>
+
+  <g font-family="'DejaVu Sans', 'Helvetica Neue', Arial, sans-serif">
+    <text x="640" y="118" font-size="17" font-weight="700" fill="#19e0d0" letter-spacing="4.6">ARCH LINUX  /  RUST DESKTOP  /  PRIVATE BY DEFAULT</text>
+
+    <text x="636" y="358" font-size="286" font-weight="700" fill="#f7f9fb" textLength="886" lengthAdjust="spacing">RIGEL</text>
+
+    <rect x="640" y="390" width="66" height="4" fill="#19e0d0"/>
+    <line x1="716" y1="392" x2="1528" y2="392" stroke="#19e0d0" stroke-opacity="0.55"/>
+
+    <text x="640" y="452" font-size="46" font-weight="600" fill="#f7f9fb" letter-spacing="0.2">a private OS for people who code</text>
+
+    <text x="642" y="491" font-size="16" font-weight="600" fill="#b3c0c7" letter-spacing="2.8">NETWORKING OFF AT BOOT  /  NO TELEMETRY  /  NO ACCOUNTS</text>
+  </g>
+
+  <!-- Thin stack line. -->
+  <g font-family="'DejaVu Sans Mono', 'Courier New', monospace" font-size="13" fill="#c7d0d6" letter-spacing="1.6">
+    <text x="640" y="534" font-size="11" fill="#76858f" letter-spacing="2.6">STACK</text>
+
+    <rect x="720" y="524" width="6" height="6" fill="#19e0d0"/>
+    <text x="735" y="534">ARCH LINUX</text>
+    <text x="843" y="534" fill="#46525a">/</text>
+
+    <rect x="864" y="524" width="6" height="6" fill="#19e0d0"/>
+    <text x="879" y="534">RUST DESKTOP</text>
+    <text x="1005" y="534" fill="#46525a">/</text>
+
+    <rect x="1026" y="524" width="6" height="6" fill="#19e0d0"/>
+    <text x="1041" y="534">TERMINAL</text>
+    <text x="1125" y="534" fill="#46525a">/</text>
+
+    <rect x="1146" y="524" width="6" height="6" fill="#19e0d0"/>
+    <text x="1161" y="534">STORE</text>
+    <text x="1220" y="534" fill="#46525a">/</text>
+
+    <rect x="1241" y="524" width="6" height="6" fill="#19e0d0"/>
+    <text x="1256" y="534">BROWSER</text>
+    <text x="1343" y="534" fill="#46525a">/</text>
+
+    <rect x="1364" y="524" width="6" height="6" fill="#19e0d0"/>
+    <text x="1379" y="534">AGENTS</text>
+  </g>
+</svg>
