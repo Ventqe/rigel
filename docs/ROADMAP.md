@@ -10,7 +10,8 @@ Those milestones are kept in this repository as a research prototype under
 the active direction a Linux distribution with the Rigel desktop as a Rust
 userspace app (Alpine "Linux Light", preserved as history). From milestone 17
 the active base is **Arch Linux**: a real Arch live ISO with systemd, pacman,
-current Arch packages and privacy defaults.
+current Arch packages and privacy defaults. Milestone 18 adds the first-boot
+setup wizard and real agent installs on top of that base.
 
 ## How to read this roadmap
 
@@ -119,61 +120,80 @@ while keeping privacy defaults and the old paths intact.
 
 ---
 
-## M18: First-boot setup wizard with coding packs and agents
+## M18: First-boot setup wizard with coding packs and agents (complete in milestone 18)
 
 **Size:** Medium-Large
 
-**Status: next.**
+**Status: complete for the scope below; see `docs/ROUND18.md` for exact
+versions, checks, screenshots and unverified items.**
 
 **Goal:** On first boot, a graphical Rigel setup wizard helps a person choose
 what to install, in plain English, without sending data anywhere unless they
 press the button.
 
-- Plain-English choices for coding packs: editors/IDEs, shells, language
-  toolchains and agent tools (Claude Code, Codex and others).
-- Agent setup installs the chosen CLI tools into the live or installed user
-  space and explains what each one sends when it runs; nothing is installed or
-  signed in silently.
-- The wizard does not enable networking by itself: it asks before turning on
-  `rigel-net`, and shows the live network state.
-- Settings persist where the installed system stores them; on the live ISO
-  they last for the session unless persistence/install is added.
-- Headless tests for the wizard logic and catalogue; screenshots for the UI.
-- Must not log tokens, API keys or prompts in plain text.
-
-**Done when:** the wizard starts on first boot (or from the top bar), can
-install at least one coding pack and one agent pack on request, can be
-dismissed, respects NET OFF by default and passes headless tests.
+- Done: graphite/teal **Rigel Setup** wizard in the Rust desktop (Welcome,
+  Network choice, Coding profile, Agents, Privacy, Install, Finish), keyboard
+  and mouse friendly, opens automatically on first boot in front of other
+  windows, and reopens with `rigel-setup`.
+- Done: Keep it offline is the default. The wizard asks before turning on
+  `rigel-net` and shows progress and plain failure text. Profiles: Just the
+  basics (git, node, npm, python, curl), Web dev (+ pnpm, bun, TypeScript,
+  Vite) and Agent coder preloaded (+ Claude Code and Codex).
+- Done: agent setup installs the real official npm packages
+  (`@anthropic-ai/claude-code`, `@openai/codex`) into `~/.local` for user
+  `rigel`, verifies the real binaries with `--version`, and tells the person
+  they sign in themselves later. Nothing is installed or signed in silently;
+  no API keys or tokens are requested, stored or logged.
+- Done: Install shows real per-tool progress with Retry failed / Skip failed,
+  Finish lists exactly what succeeded/failed, and choices are saved to
+  `/home/rigel/.config/rigel/setup.toml` (mode 600, owner rigel). On the live
+  ISO choices last for the session; persistence arrives with the installer.
+- Done: headless QEMU tests drive the wizard with real monitor key events
+  under BIOS and UEFI, install Claude Code and Codex over QEMU user
+  networking, run them in the desktop Terminal, verify the setup file, and
+  prove a second desktop session skips the wizard. Committed screenshots:
+  `docs/assets/rigel-setup.png` and `docs/assets/rigel-desktop.png`.
+- Limits: live-only RAM changes, network needed for agents and Web dev,
+  QEMU only, no installer or hardening yet. See `docs/ROUND18.md`.
 
 ---
 
-## M19: Disk installer and persistence
+## M19: Disk installer, persistence and encrypted home
 
 **Size:** Large
 
-**Goal:** Turn the live ISO into a real installed Rigel system.
+**Status: next.**
+
+**Goal:** Turn the live ISO into a real installed Rigel system whose files,
+packages, wizard choices and home directory survive reboot.
 
 - Guided installer that writes the Arch base and Rigel desktop to a chosen
   disk, with an option for full-disk or dual-boot and clear warnings.
+- Persist user files, packages, wizard choices and settings across reboots;
+  a true second boot with a saved setup file must skip the wizard.
 - User account creation with a password, real login and lock screen, and sudo
   that asks for the user's password instead of passwordless live sudo.
-- Persist user files, packages, wizard choices and settings across reboots.
+- **Encrypted home option:** LUKS-encrypted root or home (clear choice at
+  install time, never a hidden default), with honest recovery-key warnings.
 - Keep an explicit "try without installing" live mode with the current privacy
-  defaults.
-- Disk encryption option (LUKS) and Secure Boot documentation/signing as a
-  later hardening step, not hidden defaults.
+  defaults (network OFF at boot, no telemetry).
+- Secure Boot documentation/signing and other hardening as later explicit
+  steps, not hidden defaults.
 - Headless installer tests that use loopback/virtual disks only; never touch
   the host disk.
 
 **Done when:** an installed Rigel system boots from its own disk under BIOS and
-UEFI, keeps user changes after reboot, has a normal non-root login, and the
-live mode still boots with networking OFF by default.
+UEFI, keeps user changes (including wizard choices) after reboot, can encrypt
+the home/root with LUKS, has a normal non-root login, and the live mode still
+boots with networking OFF by default.
 
 ---
 
-## M20: Real laptop hardware support
+## M20: Real laptop hardware pass
 
 **Size:** Large
+
+**Status: planned after the disk installer.**
 
 **Goal:** Make Rigel usable on common x86_64 laptops, not only QEMU.
 
@@ -196,19 +216,30 @@ at boot.
 
 ---
 
-## Later items
+## M21: Agent hub and signed packs
 
-- Clear network panel in the desktop (state, DHCP lease, interface choice,
-  and a one-click off switch); the privacy default stays OFF at boot.
-- Signed driver and tool packs with a documented trust root.
+**Size:** Large
+
+**Status: planned after the laptop hardware pass.**
+
+**Goal:** Make coding agents and tool packs easy to discover and update
+without weakening Rigel's privacy rules.
+
+- Agent hub in the desktop to list, install, update and remove supported
+  coding agents (Claude Code, Codex and others), with explicit confirmation of
+  what each tool downloads and what it sends when run. Setup stays explicit;
+  no silent installs, sign-ins or API-key storage.
+- Signed tool and agent packs with a documented trust root, reproducible
+  package metadata and signature verification before install.
+- Clear network panel in the desktop (state, DHCP lease, interface choice and
+  one-click off switch); the privacy default stays OFF at boot.
 - Copy-on-write fork and faster redraw (research prototype items carried over
   from milestones 14/15).
-- Optional full VT emulator and richer editor/file manager features in the
-  desktop; clipboard and Unicode input.
-- Native agent client and LAN agent bridge; agent setup remains explicit and
-  privacy-respecting.
-- Login and lock screen, package management UI, broader hardware tests and an
-  external security review.
+- Optional full VT emulator and richer editor/file manager features; clipboard
+  and Unicode input.
+- Native agent client and LAN agent bridge, off by default.
+- Login and lock screen polish, package management UI, broader hardware tests
+  and an external security review.
 
 ---
 

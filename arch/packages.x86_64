@@ -1,4 +1,4 @@
-# Rigel 0.17 "Arch Base" live image packages.
+# Rigel 0.18 "Ready to Code" live image packages.
 # One package name per line. The build script installs these into the live
 # root filesystem with pacman from the standard Arch repositories.
 #
@@ -27,6 +27,7 @@ sudo
 # No NetworkManager and no automatically started network daemon.
 iproute2
 dhcpcd
+# The Rigel Setup wizard installs coding profiles and agents on demand.
 # linux-firmware is left out of the live image for now to keep it small.
 # Wi-Fi and laptop firmware support is tracked for a later milestone.
 

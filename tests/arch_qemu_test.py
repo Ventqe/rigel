@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless QEMU acceptance test for the Rigel 0.17 "Arch Base" live ISO.
+"""Headless QEMU acceptance test for the Rigel 0.18 "Ready to Code" live ISO.
 
 The real ISO (build/rigel-arch.iso) is booted twice from CD-ROM with no
 writable hard disk:
@@ -16,8 +16,12 @@ Checks cover: clean systemd boot, root shell on ttyS0, hostname and
 /etc/os-release, Arch kernel / ISO cmdline, desktop process and tty1 autologin
 user, bash, pacman database + repos, required developer commands, passwordless
 sudo, privacy defaults (all links DOWN, no DHCP/NetworkManager/networkd, no
-IPv4, rigel-net status), a screendump of the Rigel desktop, and the
-rigel-net on/off toggle.
+IPv4, rigel-net status), the first-boot Rigel Setup wizard driven through
+real QEMU monitor/evdev key events (default offline path, reopen with
+rigel-setup, turn network on, real npm Agent coder installation of Claude Code
+and Codex, setup.toml mode 600, real agent versions in the desktop Terminal),
+a second desktop session that skips the wizard, fresh desktop screendumps, and
+the rigel-net on/off toggle.
 
 No third-party Python packages are used, and no secrets are sent or logged.
 """
@@ -26,6 +30,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import select
 import shutil
 import socket
@@ -735,6 +740,474 @@ def wait_for_desktop_screenshot(
     )
 
 
+# ---------------------------------------------------------------------------
+# Rigel 0.18 setup wizard helpers (real QEMU monitor/evdev input + test hooks)
+# ---------------------------------------------------------------------------
+
+def send_monitor_key(monitor: QemuMonitor, key: str, delay: float = 0.28) -> None:
+    """Send one real PS/2 key event through the QEMU monitor."""
+    monitor.command(f"sendkey {key}")
+    time.sleep(delay)
+
+
+def type_monitor_text(monitor: QemuMonitor, text: str, delay: float = 0.10) -> None:
+    """Type text into the focused desktop window with real key events."""
+    names = {ch: ch for ch in "abcdefghijklmnopqrstuvwxyz0123456789"}
+    names.update({" ": "spc", "-": "minus", ".": "dot", "/": "slash"})
+    for ch in text:
+        send_monitor_key(monitor, names[ch], delay)
+
+
+def desktop_log_tail(serial: UnixSerial, state: dict[str, int], lines: int = 60) -> str:
+    chunk = serial.run_command(f"tail -n {lines} /tmp/rigel-desktop.log 2>/dev/null", state["next"], timeout=10.0)
+    state["next"] += 1
+    return strip_terminal_noise(chunk)
+
+
+def wait_desktop_log(
+    serial: UnixSerial,
+    state: dict[str, int],
+    needle: str,
+    timeout: float = 45.0,
+    min_count: int = 1,
+) -> int:
+    """Wait until /tmp/rigel-desktop.log contains at least min_count copies."""
+    deadline = time.time() + timeout
+    count = 0
+    while time.time() < deadline:
+        cmd = (
+            "n=$(grep -F -c -- "
+            + shlex.quote(needle)
+            + " /tmp/rigel-desktop.log 2>/dev/null || true); "
+            "printf 'RIGEL_LOG_COUNT=%s\\n' \"${n:-0}\""
+        )
+        chunk = serial.run_command(cmd, state["next"], timeout=10.0)
+        state["next"] += 1
+        count = parse_int(chunk, "RIGEL_LOG_COUNT")
+        if count >= min_count:
+            return count
+        time.sleep(0.25)
+    raise TestFailure(
+        f"timed out waiting for desktop log {needle!r} (x{min_count}); last count {count}\n"
+        f"--- desktop log tail ---\n{desktop_log_tail(serial, state)}"
+    )
+
+
+def count_desktop_log(serial: UnixSerial, state: dict[str, int], needle: str) -> int:
+    cmd = (
+        "n=$(grep -F -c -- "
+        + shlex.quote(needle)
+        + " /tmp/rigel-desktop.log 2>/dev/null || true); "
+        "printf 'RIGEL_LOG_COUNT=%s\\n' \"${n:-0}\""
+    )
+    chunk = serial.run_command(cmd, state["next"], timeout=10.0)
+    state["next"] += 1
+    return parse_int(chunk, "RIGEL_LOG_COUNT")
+
+
+def capture_screen(monitor: QemuMonitor, workdir: Path, png_path: Path) -> dict:
+    """Take a real QEMU screendump, save it as PNG, and return pixel stats."""
+    time.sleep(0.25)
+    ppm_path = workdir / (png_path.stem + ".ppm")
+    screendump(monitor, ppm_path)
+    width, height, distinct, teal, dark = analyze_screendump(ppm_path)
+    _, _, rgb = parse_ppm(ppm_path.read_bytes())
+    write_png(png_path, width, height, rgb)
+    return {
+        "width": width,
+        "height": height,
+        "distinct": distinct,
+        "teal": teal,
+        "dark": dark,
+        "rgb": rgb,
+        "bytes": png_path.read_bytes(),
+    }
+
+
+def image_diff_fraction(rgb_a: bytes, rgb_b: bytes) -> float:
+    """Fraction of sampled pixels that differ between two RGB framebuffers."""
+    n = min(len(rgb_a), len(rgb_b))
+    step = 3 * 11
+    total = 0
+    diff = 0
+    for index in range(0, n - 2, step):
+        total += 1
+        if rgb_a[index : index + 3] != rgb_b[index : index + 3]:
+            diff += 1
+    return diff / total if total else 0.0
+
+
+def terminal_dump(serial: UnixSerial, state: dict[str, int], token: str, timeout: float = 12.0) -> tuple[str, bool]:
+    """Use the documented /tmp/rigel-terminal-dump.request test hook.
+
+    The desktop writes its visible Terminal lines to /tmp/rigel-terminal-dump.txt.
+    The token must change on each request so the desktop handles it again.
+    """
+    chunk = serial.run_command(
+        "rm -f /tmp/rigel-terminal-dump.txt /tmp/rigel-terminal-dump.request; "
+        f"printf '%s' {shlex.quote(token)} > /tmp/rigel-terminal-dump.request",
+        state["next"],
+        timeout=10.0,
+    )
+    state["next"] += 1
+    deadline = time.time() + timeout
+    ready = False
+    while time.time() < deadline:
+        chunk = serial.run_command(
+            "test -f /tmp/rigel-terminal-dump.txt; printf 'RIGEL_DUMP_READY=%s\\n' $?",
+            state["next"],
+            timeout=8.0,
+        )
+        state["next"] += 1
+        if parse_value(chunk, "RIGEL_DUMP_READY") == "0":
+            ready = True
+            break
+        time.sleep(0.2)
+    chunk = serial.run_command(
+        "cat /tmp/rigel-terminal-dump.txt 2>/dev/null; printf '\\n__RIGEL_TERM_END__\\n'",
+        state["next"],
+        timeout=8.0,
+    )
+    state["next"] += 1
+    return strip_terminal_noise(chunk), ready
+
+
+def read_setup_file(serial: UnixSerial, state: dict[str, int]) -> dict:
+    chunk = serial.run_command(
+        "stat -c 'SETUP_DIR_MODE=%a' /home/rigel/.config/rigel 2>/dev/null; "
+        "stat -c 'SETUP_FILE_MODE=%a OWNER=%U:%G' /home/rigel/.config/rigel/setup.toml 2>/dev/null; "
+        "printf '__SETUP_BEGIN__\\n'; cat /home/rigel/.config/rigel/setup.toml 2>/dev/null; "
+        "printf '\\n__SETUP_END__\\n'",
+        state["next"],
+        timeout=10.0,
+    )
+    state["next"] += 1
+    text = strip_terminal_noise(chunk)
+    begin = text.rfind("__SETUP_BEGIN__")
+    end = text.rfind("__SETUP_END__")
+    body = text[begin + len("__SETUP_BEGIN__") : end].strip() if begin >= 0 and end > begin else ""
+    return {
+        "dir_mode": parse_value(chunk, "SETUP_DIR_MODE"),
+        "file_mode": parse_value(chunk, "SETUP_FILE_MODE"),
+        "body": body,
+        "raw": text,
+    }
+
+
+def run_wizard_checks(
+    serial: UnixSerial,
+    monitor: QemuMonitor,
+    state: dict[str, int],
+    checks: Checks,
+    workdir: Path,
+    mode: str,
+    desktop_png: Path,
+) -> None:
+    """Drive the first-boot wizard with real monitor key events and verify it."""
+    prefix = f"rigel-wizard-{mode.lower()}"
+    wiz = lambda name: BUILD / f"{prefix}-{name}.png"
+
+    # A. First boot: wizard opens automatically, in front, before any setup file.
+    wait_desktop_log(serial, state, "Rigel Setup: opened (first boot)", 45)
+    wait_desktop_log(serial, state, "Rigel Setup: step=welcome", 15)
+    chunk = serial.run_command(
+        "test -e /home/rigel/.config/rigel/setup.toml; printf 'SETUP_EXISTS=%s\\n' $?; "
+        "printf 'GLOBAL_ADDR=%s\\n' \"$(ip -4 -o addr show scope global 2>/dev/null | wc -l)\"; "
+        "rigel-net status 2>&1 | tr '\\n' ' '; printf '\\n'",
+        state["next"],
+    )
+    state["next"] += 1
+    status_text = strip_terminal_noise(chunk).lower()
+    checks.require(
+        "first boot opens the Rigel Setup wizard automatically (no setup.toml yet; network still off/DOWN)",
+        parse_value(chunk, "SETUP_EXISTS") == "1"
+        and parse_int(chunk, "GLOBAL_ADDR") == 0
+        and ("down" in status_text or "off" in status_text),
+        clean_text(chunk),
+    )
+    welcome = capture_screen(monitor, workdir, wiz("welcome"))
+    checks.require(
+        f"wizard Welcome screendump saved as valid PNG ({wiz('welcome').name}, "
+        f"{welcome['width']}x{welcome['height']}, {welcome['teal']} teal pixels)",
+        welcome["bytes"].startswith(b"\x89PNG\r\n\x1a\n")
+        and welcome["width"] >= 1024
+        and welcome["height"] >= 768
+        and welcome["teal"] >= 500
+        and welcome["dark"] >= (welcome["width"] * welcome["height"]) // 4,
+    )
+
+    # B. Offline default path: Keep it offline + Just the basics, without changing defaults.
+    send_monitor_key(monitor, "ret")
+    wait_desktop_log(serial, state, "Rigel Setup: step=network", 15)
+    capture_screen(monitor, workdir, wiz("network"))
+    send_monitor_key(monitor, "ret")  # keeps the default "Keep it offline"
+    send_monitor_key(monitor, "ret")  # Continue
+    wait_desktop_log(serial, state, "Rigel Setup: network=off", 15)
+    wait_desktop_log(serial, state, "Rigel Setup: step=coding", 15)
+    capture_screen(monitor, workdir, wiz("coding"))
+    send_monitor_key(monitor, "ret")  # keeps the default "Just the basics"
+    send_monitor_key(monitor, "ret")  # Continue
+    wait_desktop_log(serial, state, "Rigel Setup: profile=basics", 15)
+    wait_desktop_log(serial, state, "Rigel Setup: step=agents", 15)
+    capture_screen(monitor, workdir, wiz("agents-offline"))
+    send_monitor_key(monitor, "up")  # wrap from Claude Code to Continue
+    send_monitor_key(monitor, "ret")
+    wait_desktop_log(serial, state, "Rigel Setup: step=privacy", 15)
+    capture_screen(monitor, workdir, wiz("privacy"))
+    send_monitor_key(monitor, "ret")  # Install is focused by default on Privacy
+    wait_desktop_log(serial, state, "Rigel Setup: step=finish", 45)
+    offline_finish = capture_screen(monitor, workdir, wiz("finish-offline"))
+    checks.require(
+        f"offline default profile finishes without network (finish screendump {wiz('finish-offline').name})",
+        offline_finish["bytes"].startswith(b"\x89PNG\r\n\x1a\n")
+        and offline_finish["teal"] >= 500
+        and offline_finish["dark"] >= (offline_finish["width"] * offline_finish["height"]) // 4,
+    )
+    setup = read_setup_file(serial, state)
+    body = setup["body"]
+    checks.require(
+        "offline setup.toml is mode 600 owned by rigel (dir 700), profile basics, network off, agents [], basics ok",
+        setup["dir_mode"] == "700"
+        and setup["file_mode"].startswith("600")
+        and "OWNER=rigel:rigel" in setup["file_mode"]
+        and "completed = true" in body
+        and 'profile = "basics"' in body
+        and 'network = "off"' in body
+        and "agents = []" in body
+        and all(f"{key} = \"ok\"" in body for key in ("git", "node", "npm", "python", "curl"))
+        and 'claude = "skipped"' in body
+        and 'codex = "skipped"' in body,
+        f"dir={setup['dir_mode']} file={setup['file_mode']}\n{body}\n{setup['raw']}",
+    )
+    chunk = serial.run_command(
+        "printf 'GLOBAL_ADDR=%s\\n' \"$(ip -4 -o addr show scope global 2>/dev/null | wc -l)\"; "
+        "n=$(ps -eo comm= | grep -Ec '^(dhcpcd|NetworkManager|systemd-networkd|systemd-network)$'); "
+        "printf 'NET_PROCS=%s\\n' \"$n\"; "
+        "su - rigel -c 'test -x /home/rigel/.local/bin/claude; echo CLAUDE=$?; test -x /home/rigel/.local/bin/codex; echo CODEX=$?'",
+        state["next"],
+    )
+    state["next"] += 1
+    checks.require(
+        "Keep it offline path leaves no IPv4 lease, no DHCP daemon and no agent binaries installed",
+        parse_int(chunk, "GLOBAL_ADDR") == 0
+        and parse_int(chunk, "NET_PROCS") == 0
+        and "CLAUDE=1" in strip_terminal_noise(chunk)
+        and "CODEX=1" in strip_terminal_noise(chunk),
+        clean_text(chunk),
+    )
+    send_monitor_key(monitor, "ret")  # Close Finish
+    wait_desktop_log(serial, state, "Rigel Setup: finished", 15)
+
+    # C. rigel-setup reopens the wizard in the running desktop.
+    chunk = serial.run_command("su - rigel -c 'rigel-setup' 2>&1; printf 'REOPEN_RC=%s\\n' $?", state["next"])
+    state["next"] += 1
+    checks.require(
+        "rigel-setup command reopens the wizard in the running desktop",
+        parse_value(chunk, "REOPEN_RC") == "0" and "reopening wizard" in strip_terminal_noise(chunk).lower(),
+        clean_text(chunk),
+    )
+    wait_desktop_log(serial, state, "Rigel Setup: reopened", 15)
+    wait_desktop_log(serial, state, "Rigel Setup: step=welcome", 15, min_count=2)
+
+    # D. Online Agent coder path: real monitor key events turn network on, pick
+    #    Agent coder preloaded, and install Claude Code + Codex with npm.
+    send_monitor_key(monitor, "ret")
+    wait_desktop_log(serial, state, "Rigel Setup: step=network", 15, min_count=2)
+    send_monitor_key(monitor, "down")  # move to "Turn network on for setup"
+    send_monitor_key(monitor, "ret")   # choose it (focus moves to Continue)
+    send_monitor_key(monitor, "ret")   # Continue -> rigel-setup-apply --network-on
+    wait_desktop_log(serial, state, "Rigel Setup: network=starting", 15)
+    wait_desktop_log(serial, state, "Rigel Setup: network=on", 60)
+    wait_desktop_log(serial, state, "Rigel Setup: step=coding", 15, min_count=2)
+    lease = serial.run_command(
+        "ip -4 -o addr show scope global 2>/dev/null; "
+        "printf 'LEASED=%s\\n' \"$(ip -4 -o addr show scope global 2>/dev/null | grep -c 'inet ')\"",
+        state["next"],
+    )
+    state["next"] += 1
+    checks.require(
+        "wizard network choice runs rigel-net on and gets a real IPv4 DHCP lease (top bar NET ON)",
+        parse_int(lease, "LEASED") >= 1 and "inet " in strip_terminal_noise(lease),
+        clean_text(lease),
+    )
+    capture_screen(monitor, workdir, wiz("coding-online"))
+    send_monitor_key(monitor, "down")
+    send_monitor_key(monitor, "down")
+    send_monitor_key(monitor, "ret")  # select Agent coder preloaded (focus Continue)
+    send_monitor_key(monitor, "ret")  # Continue
+    wait_desktop_log(serial, state, "Rigel Setup: profile=agent", 15)
+    wait_desktop_log(serial, state, "Rigel Setup: step=agents", 15, min_count=2)
+    capture_screen(monitor, workdir, wiz("agents-online"))
+    send_monitor_key(monitor, "up")   # wrap from Claude Code to Continue
+    send_monitor_key(monitor, "ret")
+    wait_desktop_log(serial, state, "Rigel Setup: agents=claude,codex", 15)
+    wait_desktop_log(serial, state, "Rigel Setup: step=privacy", 15, min_count=2)
+    send_monitor_key(monitor, "ret")  # Install
+    wait_desktop_log(serial, state, "Rigel Setup: step=install", 15, min_count=2)
+    wait_desktop_log(serial, state, "Rigel Setup: install started", 15)
+    time.sleep(1.0)
+    capture_screen(monitor, workdir, wiz("install"))
+    wait_desktop_log(serial, state, "Rigel Setup: install done", 300)
+    wait_desktop_log(serial, state, "Rigel Setup: step=finish", 30, min_count=2)
+    finish = capture_screen(monitor, workdir, wiz("finish"))
+    checks.require(
+        f"online Agent coder install reaches the Finish screen with all 7 items verified ({wiz('finish').name})",
+        finish["bytes"].startswith(b"\x89PNG\r\n\x1a\n")
+        and finish["teal"] >= 500
+        and finish["dark"] >= (finish["width"] * finish["height"]) // 4,
+    )
+    done_line = serial.run_command(
+        "grep -F 'Rigel Setup: install done' /tmp/rigel-desktop.log | tail -n 1; "
+        "grep -F 'Rigel Setup: saved ' /tmp/rigel-desktop.log | tail -n 1",
+        state["next"],
+    )
+    state["next"] += 1
+    done_text = strip_terminal_noise(done_line)
+    checks.require(
+        "wizard reports real install results ok=7 failed=0 skipped=0 and saves setup.toml",
+        "install done ok=7 failed=0 skipped=0" in done_text
+        and "saved /home/rigel/.config/rigel/setup.toml" in done_text,
+        done_text,
+    )
+    helper = serial.run_command("cat /tmp/rigel-setup-install.log 2>/dev/null; printf '\\n__HELPER_END__\\n'", state["next"])
+    state["next"] += 1
+    helper_text = strip_terminal_noise(helper)
+    helper_lower = helper_text.lower()
+    checks.require(
+        "installer log has real claude/codex npm install results, DONE|0 and no API keys or tokens",
+        "TOOL|claude|ok|2.1.353 (Claude Code)" in helper_text
+        and "TOOL|codex|ok|codex-cli 0.179.0" in helper_text
+        and "DONE|0" in helper_text
+        and "api_key" not in helper_lower
+        and "sk-ant" not in helper_lower
+        and "bearer " not in helper_lower,
+        helper_text,
+    )
+    setup = read_setup_file(serial, state)
+    body = setup["body"]
+    checks.require(
+        "online setup.toml says profile agent, network on, agents claude-code+codex, claude=ok codex=ok, mode 600",
+        setup["file_mode"].startswith("600")
+        and "OWNER=rigel:rigel" in setup["file_mode"]
+        and 'profile = "agent"' in body
+        and 'network = "on"' in body
+        and 'agents = ["claude-code", "codex"]' in body
+        and 'claude = "ok"' in body
+        and 'codex = "ok"' in body
+        and all(f"{key} = \"ok\"" in body for key in ("git", "node", "npm", "python", "curl"))
+        and 'claude = "2.1.353 (Claude Code)"' in body
+        and 'codex = "codex-cli 0.179.0"' in body,
+        f"file={setup['file_mode']}\n{body}\n{setup['raw']}",
+    )
+
+    # E. Real binaries installed for user rigel, real versions and help output.
+    chunk = serial.run_command(
+        "su - rigel -c 'B=/home/rigel/.local/bin; "
+        "printf \"CLAUDE_PATH=%s\\n\" \"$B/claude\"; test -x \"$B/claude\"; printf \"CLAUDE_EXEC=%s\\n\" $?; "
+        "printf \"CLAUDE_VERSION=%s\\n\" \"$(\"$B/claude\" --version 2>&1 | head -n1)\"; "
+        "printf \"CODEX_PATH=%s\\n\" \"$B/codex\"; test -x \"$B/codex\"; printf \"CODEX_EXEC=%s\\n\" $?; "
+        "printf \"CODEX_VERSION=%s\\n\" \"$(\"$B/codex\" --version 2>&1 | head -n1)\"; "
+        "printf \"CODEX_HELP=%s\\n\" \"$(\"$B/codex\" --help 2>&1 | head -n1)\"'",
+        state["next"],
+        timeout=45.0,
+    )
+    state["next"] += 1
+    agent_paths = strip_terminal_noise(chunk)
+    checks.require(
+        "real Claude Code and Codex binaries exist in ~/.local/bin and run --version/--help as rigel "
+        "(claude 2.1.353, codex-cli 0.179.0)",
+        parse_value(chunk, "CLAUDE_PATH") == "/home/rigel/.local/bin/claude"
+        and parse_value(chunk, "CLAUDE_EXEC") == "0"
+        and parse_value(chunk, "CLAUDE_VERSION") == "2.1.353 (Claude Code)"
+        and parse_value(chunk, "CODEX_PATH") == "/home/rigel/.local/bin/codex"
+        and parse_value(chunk, "CODEX_EXEC") == "0"
+        and parse_value(chunk, "CODEX_VERSION") == "codex-cli 0.179.0"
+        and bool(parse_value(chunk, "CODEX_HELP")),
+        agent_paths,
+    )
+
+    # F. Close Finish; open the desktop Terminal with real Alt+1 key and run
+    #    the installed agents there. Read visible Terminal lines with the
+    #    documented dump hook.
+    send_monitor_key(monitor, "ret")
+    wait_desktop_log(serial, state, "Rigel Setup: finished", 15, min_count=2)
+    send_monitor_key(monitor, "alt-1", 0.6)
+    initial, ready0 = terminal_dump(serial, state, "t0")
+    checks.require(
+        "desktop Terminal opens after Finish (Alt+1) and shows the live rigel bash prompt",
+        ready0 and "rigel:" in initial,
+        initial,
+    )
+    type_monitor_text(monitor, "claude --version")
+    send_monitor_key(monitor, "ret", 1.2)
+    claude_dump, ready1 = terminal_dump(serial, state, "t1")
+    checks.require(
+        "Terminal runs the installed Claude Code binary in the desktop and prints 2.1.353 (Claude Code)",
+        ready1 and "claude --version" in claude_dump and "2.1.353 (Claude Code)" in claude_dump,
+        claude_dump,
+    )
+    type_monitor_text(monitor, "codex --version")
+    send_monitor_key(monitor, "ret", 1.2)
+    codex_dump, ready2 = terminal_dump(serial, state, "t2")
+    checks.require(
+        "Terminal runs the installed Codex binary in the desktop and prints codex-cli 0.179.0",
+        ready2 and "codex --version" in codex_dump and "codex-cli 0.179.0" in codex_dump,
+        codex_dump,
+    )
+    capture_screen(monitor, workdir, wiz("terminal"))
+
+    # G. Second desktop session (same saved setup.toml) skips the wizard.
+    #    The live ISO has no disk persistence yet; restarting tty1's desktop
+    #    session proves the skip path without pretending a power cycle works.
+    serial.run_command("rigel-net off >/dev/null 2>&1; sleep 1", state["next"], timeout=20.0)
+    state["next"] += 1
+    opened_before = count_desktop_log(serial, state, "Rigel Setup: opened (first boot)")
+    hash_before = serial.run_command(
+        "sha256sum /home/rigel/.config/rigel/setup.toml | cut -d' ' -f1; "
+        "printf 'SETUP_MODE=%s\\n' \"$(stat -c '%a' /home/rigel/.config/rigel/setup.toml)\"",
+        state["next"],
+    )
+    state["next"] += 1
+    serial.run_command("systemctl restart getty@tty1", state["next"], timeout=20.0)
+    state["next"] += 1
+    wait_desktop_log(serial, state, "Rigel Setup: skipped (setup file exists)", 60)
+    time.sleep(1.0)
+    wait_for_desktop(serial, state)
+    opened_after = count_desktop_log(serial, state, "Rigel Setup: opened (first boot)")
+    skipped_after = count_desktop_log(serial, state, "Rigel Setup: skipped (setup file exists)")
+    checks.require(
+        "second desktop session with saved setup.toml skips the wizard (opened first boot once, skipped once)",
+        opened_before == 1 and opened_after == 1 and skipped_after >= 1,
+        f"opened before={opened_before} after={opened_after} skipped={skipped_after}\n"
+        + desktop_log_tail(serial, state, 20),
+    )
+    hash_after = serial.run_command(
+        "sha256sum /home/rigel/.config/rigel/setup.toml | cut -d' ' -f1; "
+        "printf 'SETUP_MODE=%s\\n' \"$(stat -c '%a' /home/rigel/.config/rigel/setup.toml)\"",
+        state["next"],
+    )
+    state["next"] += 1
+    hash_a = strip_terminal_noise(hash_before)
+    hash_b = strip_terminal_noise(hash_after)
+    first_hash = next((ln.strip() for ln in hash_a.splitlines() if re.match(r"^[0-9a-f]{64}$", ln.strip())), "")
+    second_hash = next((ln.strip() for ln in hash_b.splitlines() if re.match(r"^[0-9a-f]{64}$", ln.strip())), "")
+    checks.require(
+        "setup.toml stays unchanged, mode 600 after a second desktop session",
+        bool(first_hash) and first_hash == second_hash
+        and parse_value(hash_after, "SETUP_MODE") == "600",
+        hash_a + "\n---\n" + hash_b,
+    )
+
+    # Fresh 0.18 desktop screenshot after the second session (wizard skipped).
+    wait_for_desktop_screenshot(monitor, workdir, checks, mode, desktop_png)
+    _, _, desktop_rgb = parse_ppm((workdir / "desktop.ppm").read_bytes())
+    diff = image_diff_fraction(welcome["rgb"], desktop_rgb)
+    checks.require(
+        f"fresh 0.18 desktop screenshot is normal desktop without wizard overlay (pixel diff {diff:.2%} from Welcome)",
+        diff > 0.05,
+    )
+
+
 def run_mode(
     qemu: str,
     mode: str,
@@ -812,25 +1285,25 @@ def run_mode(
         os_text = strip_terminal_noise(os_chunk)
         os_ok = (
             re.search(r'(?m)^NAME="Rigel"$', os_text) is not None
-            and re.search(r'(?m)^PRETTY_NAME="Rigel 0\.17"$', os_text) is not None
+            and re.search(r'(?m)^PRETTY_NAME="Rigel 0\.18"$', os_text) is not None
             and re.search(r"(?m)^ID=rigel$", os_text) is not None
             and re.search(r'(?m)^ID_LIKE="?arch"?$', os_text) is not None
-            and re.search(r'(?m)^VERSION_ID="0\.17"$', os_text) is not None
-            and re.search(r'(?m)^VERSION="0\.17', os_text) is not None
+            and re.search(r'(?m)^VERSION_ID="0\.18"$', os_text) is not None
+            and re.search(r'(?m)^VERSION="0\.18', os_text) is not None
         )
         missing_os = [
             needle
             for needle in (
                 'NAME="Rigel"',
-                'PRETTY_NAME="Rigel 0.17"',
+                'PRETTY_NAME="Rigel 0.18"',
                 "ID=rigel",
                 "ID_LIKE=arch",
-                'VERSION_ID="0.17"',
+                'VERSION_ID="0.18"',
             )
             if needle not in os_text
         ]
         checks.require(
-            'os-release is NAME="Rigel", PRETTY_NAME="Rigel 0.17", ID=rigel, ID_LIKE=arch, VERSION_ID="0.17"',
+            'os-release is NAME="Rigel", PRETTY_NAME="Rigel 0.18", ID=rigel, ID_LIKE=arch, VERSION_ID="0.18"',
             os_ok,
             f"missing: {missing_os}\n{os_text}",
         )
@@ -1084,8 +1557,10 @@ def run_mode(
             status_text,
         )
 
-        # 10. Capture the desktop (still in its boot state, NET OFF) and save PNG.
-        wait_for_desktop_screenshot(monitor, workdir, checks, mode, screenshot)
+        # 10. Drive the first-boot setup wizard with real key events:
+        #     offline defaults, rigel-setup reopen, network on, real npm agent
+        #     install, setup.toml, Terminal agent versions, second session skip.
+        run_wizard_checks(serial, monitor, state, checks, workdir, mode, screenshot)
 
         # 11. Exercise the on-demand network toggle. This is a real check: the
         #     interface must get a lease with QEMU user networking, then go down.
@@ -1218,7 +1693,7 @@ def main() -> int:
         print("FAIL: failed checks: " + "; ".join(failed), file=sys.stderr)
         return 1
     print(
-        f"\nPASS: Rigel 0.17 Arch Base ISO booted under SeaBIOS and UEFI in headless QEMU; "
+        f"\nPASS: Rigel 0.18 Ready to Code ISO booted under SeaBIOS and UEFI in headless QEMU; "
         f"{passed} checks passed across BIOS and UEFI, desktop screenshots saved"
     )
     return 0

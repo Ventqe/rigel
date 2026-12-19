@@ -11,7 +11,7 @@
 #   ./run.sh                  # build, then boot the old own-kernel prototype in QEMU
 #   ./run.sh bios             # same as above
 #   ./run.sh uefi             # boot the UEFI prototype image (needs OVMF firmware)
-#   ./run.sh arch             # build the Rigel 0.17 Arch live ISO and boot it in QEMU (SeaBIOS)
+#   ./run.sh arch             # build the Rigel 0.18 Arch live ISO and boot it in QEMU (SeaBIOS)
 #   ./run.sh linux            # build and boot the Rigel 0.16 Linux image (Rigel desktop on Alpine Linux)
 #   ./run.sh bios -full-screen   # extra arguments go to QEMU
 #
@@ -33,7 +33,7 @@ export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 # prototype. Networking is attached but the guest leaves eth0 DOWN by default.
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-# Rigel 0.17 "Arch Base": real Arch Linux live ISO with the Rigel desktop,
+# Rigel 0.18 "Ready to Code": real Arch Linux live ISO with the Rigel desktop,
 # systemd, pacman and privacy defaults. The ISO is built by
 # scripts/build_arch_iso.sh; see arch/ for the archiso profile.
 # ---------------------------------------------------------------------------
@@ -64,7 +64,7 @@ if [[ "${1:-}" == "arch" ]]; then
     fi
     QEMU_BIN="${QEMU:-$(command -v qemu-system-x86_64)}"
     qemu_args=(
-        -m 2048M
+        -m 4096M
         -smp 2
         -drive "file=$ISO,media=cdrom,readonly=on,format=raw"
         -boot d
@@ -88,7 +88,7 @@ if [[ "${1:-}" == "arch" ]]; then
     if [[ "${RIGEL_NO_NET:-0}" != "1" ]]; then
         qemu_args+=(-netdev user,id=n0 -device e1000,netdev=n0)
     fi
-    echo "==> Starting QEMU with Rigel 0.17 Arch Base live ISO. Close the QEMU window to stop."
+    echo "==> Starting QEMU with Rigel 0.18 Ready to Code live ISO. Close the QEMU window to stop."
     exec "$QEMU_BIN" "${qemu_args[@]}" "$@"
 fi
 

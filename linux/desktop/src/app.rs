@@ -19,6 +19,7 @@ use crate::gfx::{
 };
 use crate::input::{Event, Input, key_to_char};
 use crate::pty::PtyShell;
+use crate::setup::SetupWizard;
 
 pub const TOP_HEIGHT: i32 = 44;
 pub const BOTTOM_HEIGHT: i32 = 26;
@@ -64,9 +65,9 @@ fn distro_info() -> &'static DistroInfo {
         let name = os_release_value(&text, "NAME").unwrap_or_default();
         let is_rigel = name == "Rigel";
         let version = if is_rigel {
-            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.17".to_string())
+            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.18".to_string())
         } else {
-            "0.17".to_string()
+            "0.18".to_string()
         };
         // Never borrow an edition name from a non-Rigel host's os-release
         // (for example Ubuntu's "noble" during --render-test).
@@ -79,7 +80,7 @@ fn distro_info() -> &'static DistroInfo {
             if version == "0.16" {
                 "Linux Light".to_string()
             } else {
-                "Arch Base".to_string()
+                "Ready to Code".to_string()
             }
         });
         DistroInfo { is_rigel, version, codename }
@@ -646,6 +647,8 @@ pub struct App {
     files_click: Option<(usize, Instant)>,
     pub quit: bool,
     default_path: PathBuf,
+    pub setup: SetupWizard,
+    terminal_dump_seen: Option<String>,
 }
 
 fn layout_for(width: i32, height: i32) -> [Rect; 3] {
@@ -826,8 +829,9 @@ impl App {
         app
     }
 
-    fn base(width: i32, height: i32, _home: PathBuf, terminal: Terminal, files: Files, edit: EditBuffer) -> Self {
+    fn base(width: i32, height: i32, home: PathBuf, terminal: Terminal, files: Files, edit: EditBuffer) -> Self {
         let rects = layout_for(width, height);
+        let setup = SetupWizard::new(&home);
         let windows = [
             WindowState { rect: rects[0], open: true },
             WindowState { rect: rects[1], open: true },
@@ -857,7 +861,55 @@ impl App {
             files_click: None,
             quit: false,
             default_path,
+            setup,
+            terminal_dump_seen: None,
         }
+    }
+
+    /// Open (or deliberately skip) the setup wizard at desktop startup.
+    pub fn init_setup(&mut self, force: bool) {
+        if self.setup.auto_open(force) {
+            self.dirty = true;
+        }
+    }
+
+    /// Poll setup helper logs, the rigel-setup reopen request, network state
+    /// and the documented Terminal dump test hook. Returns true when the
+    /// desktop needs a redraw.
+    pub fn poll_hooks(&mut self) -> bool {
+        let mut changed = self.setup.tick();
+        let net = read_network_state();
+        if net != self.net_on {
+            self.net_on = net;
+            changed = true;
+        }
+        let request = Path::new("/tmp/rigel-terminal-dump.request");
+        if request.exists() {
+            let content = fs::read_to_string(request).unwrap_or_default();
+            let already = self.terminal_dump_seen.as_deref() == Some(content.as_str());
+            if !already {
+                let mut text = self.terminal.lines.join("\n");
+                if !self.terminal.current.is_empty() {
+                    if !text.is_empty() {
+                        text.push('\n');
+                    }
+                    text.push_str(&self.terminal.current);
+                }
+                text.push('\n');
+                if fs::write("/tmp/rigel-terminal-dump.txt", text).is_ok() {
+                    log_line("Rigel Terminal: dump written");
+                }
+                changed = true;
+            }
+            // The live user can remove its own request. If root created it in
+            // sticky /tmp, remember its content so it is handled only once.
+            if fs::remove_file(request).is_ok() {
+                self.terminal_dump_seen = None;
+            } else {
+                self.terminal_dump_seen = Some(content);
+            }
+        }
+        changed
     }
 
     pub fn start_terminal(&mut self) {
@@ -948,7 +1000,12 @@ impl App {
     pub fn toggle_network(&mut self) {
         let target = if self.net_on { "off" } else { "on" };
         let program = "/usr/sbin/rigel-net";
-        match Command::new(program).arg(target).output() {
+        let result = if unsafe { libc_geteuid() } == 0 {
+            Command::new(program).arg(target).output()
+        } else {
+            Command::new("sudo").args(["-n", program, target]).output()
+        };
+        match result {
             Ok(output) => {
                 let status = output.status.success();
                 self.net_on = read_network_state();
@@ -1004,6 +1061,7 @@ impl App {
                 self.draw_window(&mut canvas, kind);
             }
         }
+        self.setup.draw(&mut canvas);
         canvas
     }
 
@@ -1448,6 +1506,12 @@ impl App {
     }
 
     fn mouse_press(&mut self, x: i32, y: i32) {
+        if self.setup.open {
+            self.setup.click(x, y);
+            self.net_on = read_network_state();
+            self.dirty = true;
+            return;
+        }
         if y < TOP_HEIGHT {
             for (kind, rect) in self.top_buttons() {
                 if rect.contains(x, y) {
@@ -1601,6 +1665,12 @@ impl App {
             _ => {}
         }
         if !pressed {
+            return;
+        }
+        if self.setup.open {
+            self.setup.handle_key(code, self.shift, self.ctrl, self.alt, value);
+            self.net_on = read_network_state();
+            self.dirty = true;
             return;
         }
         // Global shortcuts.

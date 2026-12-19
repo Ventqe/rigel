@@ -1,0 +1,408 @@
+#!/usr/bin/env bash
+# Rigel 0.18 setup helper. Runs as the non-root live user (rigel) and does the
+# real work behind the Rigel Setup wizard. It never asks for or logs API keys,
+# tokens or passwords, and it never enables networking unless asked with
+# --network-on.
+#
+# Protocol (one event per line, appended to --log):
+#   NET|running|Turning network on
+#   NET|ok|<detail>            or  NET|failed|<plain message>
+#   TOOL|<key>|running|<text>
+#   TOOL|<key>|ok|<version>    or  TOOL|<key>|failed|<plain error>
+#                               or  TOOL|<key>|skipped|<reason>
+#   DONE|0  (all requested items ok)  or  DONE|1  (something failed)
+#
+# Tools are installed for the live user only, under $HOME/.local, with the
+# official npm packages. If /usr/share/rigel/npm-cache exists (pre-staged in
+# the ISO at build time), npm uses a local copy of that cache with --offline.
+set -u
+
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
+export NPM_CONFIG_UPDATE_NOTIFIER=false
+export NPM_CONFIG_FUND=false
+export NPM_CONFIG_AUDIT=false
+
+PREFIX="$HOME/.local"
+BIN="$HOME/.local/bin"
+OFFLINE_SRC="/usr/share/rigel/npm-cache"
+CACHE="$HOME/.cache/rigel-npm"
+
+RIGEL_CLAUDE_VERSION="${RIGEL_CLAUDE_VERSION:-2.1.353}"
+RIGEL_CODEX_VERSION="${RIGEL_CODEX_VERSION:-0.179.0}"
+RIGEL_PNPM_VERSION="${RIGEL_PNPM_VERSION:-12.30.1}"
+RIGEL_BUN_VERSION="${RIGEL_BUN_VERSION:-1.5.0}"
+RIGEL_TYPESCRIPT_VERSION="${RIGEL_TYPESCRIPT_VERSION:-7.1.2}"
+RIGEL_VITE_VERSION="${RIGEL_VITE_VERSION:-8.4.4}"
+
+NETWORK_MODE=""
+PROFILE=""
+AGENTS="none"
+ONLY=""
+LOG=""
+NETWORK="off"
+
+usage() {
+    cat <<'EOF'
+Usage:
+  rigel-setup-apply --network-on --log PATH
+  rigel-setup-apply --profile basics|web|agent [--agents claude,codex|none]
+                    [--network on|off] [--only key1,key2] --log PATH
+
+Installs coding tools and agents for the live user under ~/.local.
+No API keys or tokens are requested, stored or logged.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --network-on)
+            NETWORK_MODE="network-on"
+            shift
+            ;;
+        --profile)
+            [ "$#" -ge 2 ] || { usage >&2; exit 2; }
+            PROFILE="$2"
+            shift 2
+            ;;
+        --agents)
+            [ "$#" -ge 2 ] || { usage >&2; exit 2; }
+            AGENTS="$2"
+            shift 2
+            ;;
+        --network)
+            [ "$#" -ge 2 ] || { usage >&2; exit 2; }
+            NETWORK="$2"
+            shift 2
+            ;;
+        --only)
+            [ "$#" -ge 2 ] || { usage >&2; exit 2; }
+            ONLY="$2"
+            shift 2
+            ;;
+        --log)
+            [ "$#" -ge 2 ] || { usage >&2; exit 2; }
+            LOG="$2"
+            shift 2
+            ;;
+        -h|--help|help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "rigel-setup-apply: unknown argument '$1'" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+if [ -z "$LOG" ]; then
+    echo "rigel-setup-apply: --log PATH is required" >&2
+    exit 2
+fi
+mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
+: > "$LOG" 2>/dev/null || {
+    echo "rigel-setup-apply: cannot write log file $LOG" >&2
+    exit 2
+}
+
+log_line() {
+    printf '%s\n' "$1" >> "$LOG"
+}
+
+# One-line, pipe-safe detail text for the wizard log.
+clean_detail() {
+    local text
+    text="$(printf '%s' "${1:-}" | tr '\n\r|' '   ' | sed -e 's/  */ /g' -e 's/^ //' -e 's/ $//')"
+    if [ -z "$text" ]; then
+        text="done"
+    fi
+    printf '%s' "${text:0:220}"
+}
+
+# Last useful error line from a command's output.
+last_error_line() {
+    local text
+    text="$(printf '%s\n' "${1:-}" | tr -d '\r' | sed '/^[[:space:]]*$/d' | grep -v 'npm notice' | tail -n 2 | tr '\n' ' ')"
+    clean_detail "${text:-command failed}"
+}
+
+do_network_on() {
+    local out rc detail
+    log_line "NET|running|Turning network on"
+    if [ "$(id -u)" -eq 0 ]; then
+        out="$(/usr/bin/rigel-net on 2>&1)"
+    else
+        # Live user rigel has passwordless sudo; rigel-net needs root for ip/dhcpcd.
+        out="$(sudo -n /usr/bin/rigel-net on 2>&1)"
+    fi
+    rc=$?
+    if [ "$rc" -eq 0 ]; then
+        detail="$(printf '%s\n' "$out" | sed '/^[[:space:]]*$/d' | tail -n 1)"
+        log_line "NET|ok|$(clean_detail "${detail:-Network is on}")"
+        log_line "DONE|0"
+        exit 0
+    fi
+    detail="$(printf '%s\n' "$out" | tr -d '\r' | sed '/^[[:space:]]*$/d' | grep -v '^NET ' | tail -n 1)"
+    log_line "NET|failed|$(clean_detail "${detail:-Could not turn network on}")"
+    log_line "DONE|1"
+    exit 1
+}
+
+if [ "$NETWORK_MODE" = "network-on" ]; then
+    do_network_on
+fi
+
+case "$PROFILE" in
+    basics|web|agent) ;;
+    *)
+        echo "rigel-setup-apply: --profile basics|web|agent is required" >&2
+        usage >&2
+        exit 2
+        ;;
+esac
+case "$NETWORK" in
+    on|off) ;;
+    *)
+        echo "rigel-setup-apply: --network on|off is required" >&2
+        usage >&2
+        exit 2
+        ;;
+esac
+
+mkdir -p "$PREFIX" "$BIN" "$HOME/.cache" 2>/dev/null || true
+
+# Returns 0 when the pre-staged npm cache is available locally and npm should
+# run offline; 1 when there is no offline cache.
+prepare_offline_cache() {
+    if [ ! -d "$OFFLINE_SRC" ]; then
+        return 1
+    fi
+    if [ ! -f "$CACHE/.rigel-ready" ]; then
+        local tmp="$CACHE.tmp.$$"
+        rm -rf "$tmp" "$CACHE"
+        mkdir -p "$tmp" || return 1
+        # Do not use cp -a: the ISO files are owned by root and the live user
+        # cannot preserve that ownership. cp -R creates user-owned writable
+        # copies that npm can update.
+        if ! cp -R "$OFFLINE_SRC/." "$tmp/" 2>/dev/null; then
+            rm -rf "$tmp"
+            return 1
+        fi
+        chmod -R u+rwX "$tmp" 2>/dev/null || true
+        : > "$tmp/.rigel-ready" 2>/dev/null || true
+        mv "$tmp" "$CACHE" || { rm -rf "$tmp"; return 1; }
+    fi
+    return 0
+}
+
+# install_npm_package <spec> <display name>
+# Sets NPM_ERR on failure and NPM_OFFLINE=1 when the local cache was used.
+NPM_ERR=""
+NPM_OFFLINE=0
+install_npm_package() {
+    local spec="$1" out rc args=()
+    NPM_ERR=""
+    NPM_OFFLINE=0
+    if prepare_offline_cache; then
+        NPM_OFFLINE=1
+        args=(--offline --cache "$CACHE")
+    elif [ "$NETWORK" != "on" ]; then
+        NPM_ERR="network is off and no offline package cache is present"
+        return 1
+    fi
+    out="$(npm install -g --prefix "$PREFIX" "${args[@]}" \
+        --allow-scripts=@anthropic-ai/claude-code,@openai/codex,pnpm,bun \
+        --no-audit --no-fund --loglevel=error "$spec" 2>&1)"
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        NPM_ERR="$(last_error_line "$out")"
+        return 1
+    fi
+    if [ "$NPM_OFFLINE" -eq 0 ]; then
+        # Reclaim the download cache between items; the live root is RAM.
+        rm -rf "$HOME/.npm/_cacache" "$HOME/.npm/_logs" 2>/dev/null || true
+    fi
+    return 0
+}
+
+# version_line <path> [args...]
+version_line() {
+    local bin="$1" out
+    shift
+    out="$("$bin" "$@" --version 2>&1 | tr -d '\r' | sed '/^[[:space:]]*$/d' | head -n 1)"
+    printf '%s' "$out"
+}
+
+basic_check() {
+    local key="$1" bin
+    bin="$(command -v "$key" 2>/dev/null || true)"
+    if [ -z "$bin" ] && [ "$key" = "python" ]; then
+        bin="$(command -v python3 2>/dev/null || true)"
+    fi
+    if [ -z "$bin" ]; then
+        TOOL_ERR="$key is not installed in this live image"
+        return 1
+    fi
+    if [ "$key" = "python" ]; then
+        TOOL_OUT="$(python --version 2>&1 | tr -d '\r' | head -n 1)"
+    else
+        TOOL_OUT="$(version_line "$bin")"
+    fi
+    if [ -z "$TOOL_OUT" ]; then
+        TOOL_ERR="$key did not run --version"
+        return 1
+    fi
+    return 0
+}
+
+# npm_tool_check <key> <spec> <binary>
+npm_tool_check() {
+    local key="$1" spec="$2" bin="$3" ver
+    if [ ! -x "$BIN/$bin" ]; then
+        if ! install_npm_package "$spec" "$key"; then
+            TOOL_ERR="$NPM_ERR"
+            return 1
+        fi
+    fi
+    if [ ! -x "$BIN/$bin" ]; then
+        TOOL_ERR="$bin was not found in ~/.local/bin after install"
+        return 1
+    fi
+    ver="$(version_line "$BIN/$bin")"
+    if [ -z "$ver" ]; then
+        TOOL_ERR="$bin did not run --version"
+        return 1
+    fi
+    TOOL_OUT="$ver"
+    if [ "$NPM_OFFLINE" -eq 1 ]; then
+        TOOL_OUT="$TOOL_OUT (from offline cache)"
+    fi
+    return 0
+}
+
+agent_tool_check() {
+    local key="$1" spec="$2" bin="$3" ver
+    if [ "$NETWORK" != "on" ]; then
+        TOOL_SKIP_REASON="network is off"
+        return 2
+    fi
+    if [ ! -x "$BIN/$bin" ]; then
+        if ! install_npm_package "$spec" "$key"; then
+            TOOL_ERR="$NPM_ERR"
+            return 1
+        fi
+    fi
+    if [ ! -x "$BIN/$bin" ]; then
+        TOOL_ERR="$bin was not found in ~/.local/bin after install"
+        return 1
+    fi
+    ver="$(version_line "$BIN/$bin")"
+    if [ -z "$ver" ]; then
+        TOOL_ERR="$bin did not run --version"
+        return 1
+    fi
+    TOOL_OUT="$ver"
+    if [ "$NPM_OFFLINE" -eq 1 ]; then
+        TOOL_OUT="$TOOL_OUT (from offline cache)"
+    fi
+    return 0
+}
+
+has_agent() {
+    local wanted="$1" a
+    IFS=',' read -r -a _agents <<< "$AGENTS"
+    for a in "${_agents[@]}"; do
+        a="${a//[[:space:]]/}"
+        [ "$a" = "$wanted" ] && return 0
+    done
+    return 1
+}
+
+# Build the ordered item list for the chosen profile.
+ITEMS=(git node npm python curl)
+if [ "$PROFILE" = "web" ]; then
+    ITEMS+=(pnpm bun typescript vite)
+fi
+if [ "$PROFILE" = "agent" ]; then
+    has_agent claude && ITEMS+=(claude)
+    has_agent codex && ITEMS+=(codex)
+fi
+
+# --only retries just the selected keys.
+if [ -n "$ONLY" ]; then
+    FILTERED=()
+    IFS=',' read -r -a _only <<< "$ONLY"
+    for item in "${ITEMS[@]}"; do
+        for key in "${_only[@]}"; do
+            key="${key//[[:space:]]/}"
+            if [ "$key" = "$item" ]; then
+                FILTERED+=("$item")
+                break
+            fi
+        done
+    done
+    ITEMS=("${FILTERED[@]}")
+fi
+
+rc=0
+for key in "${ITEMS[@]}"; do
+    TOOL_ERR=""
+    TOOL_OUT=""
+    TOOL_SKIP_REASON=""
+    case "$key" in
+        git|node|npm|python|curl)
+            log_line "TOOL|$key|running|Checking $key"
+            basic_check "$key"
+            st=$?
+            ;;
+        pnpm)
+            log_line "TOOL|pnpm|running|Installing pnpm"
+            npm_tool_check pnpm "pnpm@$RIGEL_PNPM_VERSION" pnpm
+            st=$?
+            ;;
+        bun)
+            log_line "TOOL|bun|running|Installing bun"
+            npm_tool_check bun "bun@$RIGEL_BUN_VERSION" bun
+            st=$?
+            ;;
+        typescript)
+            log_line "TOOL|typescript|running|Installing TypeScript"
+            npm_tool_check typescript "typescript@$RIGEL_TYPESCRIPT_VERSION" tsc
+            st=$?
+            ;;
+        vite)
+            log_line "TOOL|vite|running|Installing Vite"
+            npm_tool_check vite "vite@$RIGEL_VITE_VERSION" vite
+            st=$?
+            ;;
+        claude)
+            log_line "TOOL|claude|running|Installing Claude Code"
+            agent_tool_check claude "@anthropic-ai/claude-code@$RIGEL_CLAUDE_VERSION" claude
+            st=$?
+            ;;
+        codex)
+            log_line "TOOL|codex|running|Installing Codex"
+            agent_tool_check codex "@openai/codex@$RIGEL_CODEX_VERSION" codex
+            st=$?
+            ;;
+        *)
+            continue
+            ;;
+    esac
+    case "$st" in
+        0)
+            log_line "TOOL|$key|ok|$(clean_detail "${TOOL_OUT:-ok}")"
+            ;;
+        2)
+            log_line "TOOL|$key|skipped|$(clean_detail "${TOOL_SKIP_REASON:-skipped}")"
+            ;;
+        *)
+            rc=1
+            log_line "TOOL|$key|failed|$(clean_detail "${TOOL_ERR:-failed}")"
+            ;;
+    esac
+done
+
+log_line "DONE|$rc"
+exit "$rc"

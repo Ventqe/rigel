@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Headless QEMU acceptance test for the Rigel 0.17 "Arch Base" live ISO.
+# Headless QEMU acceptance test for the Rigel 0.18 "Ready to Code" live ISO.
 #
 # Usage:
 #   scripts/arch_test.sh                    # test build/rigel-arch.iso (build it if missing)
@@ -10,8 +10,10 @@
 #   1. SeaBIOS (pc machine)
 #   2. UEFI (OVMF pflash; set RIGEL_OVMF_CODE and RIGEL_OVMF_VARS to override discovery)
 # Each boot waits for the Rigel desktop, checks the live system through the root
-# shell on ttyS0, checks privacy defaults, saves a QEMU screendump and tests
-# rigel-net on/off.
+# shell on ttyS0, checks privacy defaults, drives the first-boot setup wizard
+# with real QEMU monitor key events (offline defaults, reopen, network on, real
+# npm Claude Code + Codex install, setup.toml, Terminal versions, second-session
+# skip), saves screendumps and tests rigel-net on/off.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,7 +33,7 @@ if [[ "${RIGEL_REBUILD_ARCH:-0}" == "1" ]]; then
         echo "FAIL: missing executable scripts/build_arch_iso.sh" >&2
         exit 1
     fi
-    echo "==> Rebuilding Rigel 0.17 Arch ISO"
+    echo "==> Rebuilding Rigel 0.18 Arch ISO"
     if ! "$ROOT/scripts/build_arch_iso.sh"; then
         echo "FAIL: scripts/build_arch_iso.sh failed" >&2
         exit 1
@@ -45,7 +47,7 @@ elif [[ ! -f "$ISO" ]]; then
         echo "FAIL: missing $ISO and scripts/build_arch_iso.sh is not executable" >&2
         exit 1
     fi
-    echo "==> Missing $ISO; building Rigel 0.17 Arch ISO"
+    echo "==> Missing $ISO; building Rigel 0.18 Arch ISO"
     if ! "$ROOT/scripts/build_arch_iso.sh"; then
         echo "FAIL: scripts/build_arch_iso.sh failed" >&2
         exit 1
@@ -61,7 +63,7 @@ echo "==> Running headless Arch ISO QEMU acceptance test (SeaBIOS + UEFI)"
 python3 "$ROOT/tests/arch_qemu_test.py"
 status=$?
 if [[ $status -eq 0 ]]; then
-    echo "PASS: Rigel 0.17 Arch Base ISO booted under SeaBIOS and UEFI and passed the Arch QEMU checks"
+    echo "PASS: Rigel 0.18 Ready to Code ISO booted under SeaBIOS and UEFI and passed the Arch QEMU checks"
 else
     echo "FAIL: Rigel Arch QEMU test exited with status $status" >&2
 fi

@@ -1,4 +1,5 @@
-Welcome to Rigel 0.17!
+Welcome to Rigel 0.18!
 This is the Edit app. Type here and press Ctrl+S to save.
 The Terminal runs real bash in a pty.
 Network is OFF by default. Use the NET OFF badge or run: rigel-net on
+Run rigel-setup to reopen the first-boot setup wizard.
