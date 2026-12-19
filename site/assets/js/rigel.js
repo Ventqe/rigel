@@ -34,36 +34,56 @@
     var label = $('[data-nav-label]', toggle);
     var isOpen = false;
 
-    function setState(open, returnFocus) {
+    function setState(open, returnFocus, moveFocus) {
+      var wasOpen = isOpen;
       isOpen = !!open;
       nav.classList.toggle('is-open', isOpen);
       toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
       toggle.setAttribute('aria-label', isOpen ? 'Close menu' : 'Open menu');
       if (label) label.textContent = isOpen ? 'Close' : 'Menu';
-      if (!isOpen && returnFocus) toggle.focus();
+
+      if (isOpen) {
+        if (moveFocus) {
+          var first = $('a', nav);
+          if (first) {
+            window.requestAnimationFrame(function () {
+              try { first.focus({ preventScroll: true }); } catch (err) { first.focus(); }
+            });
+          }
+        }
+      } else if (wasOpen && returnFocus) {
+        toggle.focus();
+      }
     }
 
     on(toggle, 'click', function () {
-      setState(!isOpen, false);
+      setState(!isOpen, false, true);
     });
 
     on(nav, 'click', function (event) {
       var target = event.target;
       if (isOpen && target && typeof target.closest === 'function' && target.closest('a')) {
-        setState(false, false);
+        setState(false, false, false);
       }
     });
 
     on(document, 'keydown', function (event) {
       if (isOpen && (event.key === 'Escape' || event.key === 'Esc')) {
-        setState(false, true);
+        setState(false, true, false);
       }
+    });
+
+    on(document, 'click', function (event) {
+      if (!isOpen) return;
+      var target = event.target;
+      if (target && (nav.contains(target) || toggle.contains(target))) return;
+      setState(false, false, false);
     });
 
     if (typeof window.matchMedia === 'function') {
       var wide = window.matchMedia('(min-width: 1081px)');
       var onWide = function (event) {
-        if (event.matches && isOpen) setState(false, false);
+        if (event.matches && isOpen) setState(false, false, false);
       };
       if (typeof wide.addEventListener === 'function') {
         wide.addEventListener('change', onWide);
