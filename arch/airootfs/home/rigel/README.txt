@@ -1,4 +1,4 @@
-Rigel 0.20 - "Real Terminal"
+Rigel 0.21 - "Store and Browser"
 a private OS for people who code.
 
 This is a live Arch Linux system with the Rigel desktop.
@@ -8,6 +8,7 @@ This is a live Arch Linux system with the Rigel desktop.
 - The Rigel Setup wizard opens on first boot to install coding profiles and agents.
 - Reopen it any time with: rigel-setup
 - Network is OFF at boot. Use the NET OFF badge or /usr/sbin/rigel-net on|off|status.
+- Rigel Store: open the Store window with rigel-store (or Alt+5), or use the rigel-store CLI to search and install Arch packages.
 - Rigel Browser: run rigel-browser (WebKitGTK engine; needs an X11/Wayland display).
   Firefox is installed as the fallback browser for sites that fail in Rigel Browser.
 - Your live user is rigel and can use sudo. The root shell is on the serial tty.

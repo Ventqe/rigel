@@ -15,21 +15,19 @@ Terminal, a real file browser and a real text editor.
 Rigel is an early hobby OS. It installs to a disk and boots in QEMU under BIOS
 and UEFI today; it is not a daily-driver or hardened system yet.
 
-**Current release: Rigel 0.20 "Real Terminal"** - the built-in Rust Terminal
-is now a real terminal emulator, so full-screen programs work in the Rigel
-desktop: vim, htop, less, fzf, tmux and the Claude Code and Codex terminal
-interfaces. Cursor movement, colours (16, 256 and 24-bit truecolor), alternate
-screen, scroll regions, wide characters, scrollback, bracketed paste, mouse
-reporting, copy/paste and resizable windows are implemented. The 0.19 disk
-installer, encrypted home and normal login remain in place. The Alpine Linux
-0.16 "Linux Light" image and the earlier own-kernel **Aegis** prototype
+**Current release: Rigel 0.21 "Store and Browser"** - the parallel
+`rigel-store` and `rigel-browser` branches are merged into `main` on top of
+0.20 **Real Terminal**. Rigel 0.21 adds **Rigel Store**, a private app store
+window in the desktop (and `rigel-store` CLI) with a curated 54-app catalogue
+and real `pacman` install/remove, and **Rigel Browser**, a separate Rust
+browser binary (`browser/`) on WebKitGTK 4.1 with tabs, bookmarks, history,
+find, downloads, tracker blocking and a network-off page. The 0.20 real
+VT/xterm-compatible Terminal (vim, htop, less, fzf, tmux, Claude Code and Codex
+interfaces, copy/paste, mouse reporting, scrollback and resize), the 0.19 disk
+installer, encrypted home and normal login all remain in place. The Alpine
+Linux 0.16 "Linux Light" image and the earlier own-kernel **Aegis** prototype
 (milestones 1 to 15) remain in this repository as history and research,
 alongside the Arch path.
-
-The parallel branch `rigel-store` adds **Rigel Store**, a private app store
-window inside the desktop with a real `pacman` install/remove path, CLI and
-screenshot. See [Rigel Store](#rigel-store) below and
-[docs/ROUND-STORE.md](docs/ROUND-STORE.md).
 
 ![Rigel Setup wizard on first boot in QEMU](docs/assets/rigel-setup.png)
 
@@ -38,7 +36,7 @@ with the top bar still showing NET OFF.*
 
 ![Rigel installer in QEMU](docs/assets/rigel-installer.png)
 
-*Rigel 0.19 installer (kept in 0.20): a guided graphite/teal path from disk
+*Rigel installer (kept in 0.21): a guided graphite/teal path from disk
 choice to encrypted home, account and bootloader.*
 
 ![vim running in the Rigel Terminal in QEMU](docs/assets/rigel-terminal-vim.png)
@@ -56,7 +54,7 @@ redrawn without flicker.*
 *Fresh Rigel desktop: Terminal on a real bash pty, Files, Edit and the NET OFF
 badge.*
 
-## What Rigel 0.20 "Real Terminal" is
+## What Rigel 0.21 "Store and Browser" is
 
 - **Real Arch Linux base:** x86_64 Arch Linux packages from the standard
   `core` and `extra` repositories, the current Arch `linux` kernel, `systemd`,
@@ -144,13 +142,13 @@ badge.*
   `rigel-install` reopens the installer in the running desktop (or starts
   `rigel-desktop --install`).
 - **Live identity:** hostname `rigel`; `/etc/os-release` has `NAME="Rigel"`,
-  `PRETTY_NAME="Rigel 0.20"`, `VERSION="0.20 (Real Terminal)"`, `ID=rigel`
-  and `ID_LIKE=arch`.
+  `PRETTY_NAME="Rigel 0.21"`, `VERSION="0.21 (Store and Browser)"`,
+  `ID=rigel` and `ID_LIKE=arch`.
 - **Live session remains:** the live user `rigel` has passwordless sudo for
   the live demo; a root shell exists only on the serial console `ttyS0`.
   **Changes in the live session live in RAM and disappear on power-off.**
 
-## How to install Rigel 0.20
+## How to install Rigel 0.21
 
 ### Requirements
 
@@ -239,8 +237,8 @@ installer helper. The helper:
 The installer never touches host disks. The automated tests use only QEMU with
 sparse disk image files under `build/` (git-ignored). The guard also has
 non-destructive checks: the disk list and `--check-disk` refuse the live
-medium and partitions. The 0.20 Terminal changes do not touch the disk guard
-or any installer code path.
+medium and partitions. The 0.21 Store and Browser changes do not touch the
+disk guard or any installer code path.
 
 ## The desktop
 
@@ -272,18 +270,12 @@ or any installer code path.
 | Resize | Drag the bottom-right corner grip of the Terminal window. The grid resizes and the pty window size is updated so programs redraw to the new size. |
 
 The clipboard is **inside the Rigel desktop only**. There is no X11 or
-Wayland server and no external system clipboard in 0.20. Existing keys still
-work: `Alt+1`, `Alt+2`, `Alt+3` focus Terminal, Files and Edit; `Ctrl+S` saves
-in Edit; `Ctrl+Alt+Q` leaves the desktop loop cleanly. In the setup wizard and
-installer use `Up/Down/Tab/Shift+Tab/Left/Right` to move, `Enter` to
-activate, `Space` to tick a checkbox and normal typing in text fields;
-clicking works too.
-
-Useful keys: `Alt+1`, `Alt+2`, `Alt+3` focus Terminal, Files and Edit;
-`Alt+5` (or `Alt+4`) opens Store; `Ctrl+S` saves in Edit; `Ctrl+Alt+Q` leaves
-the desktop loop cleanly. In Store, just type to search, use `Tab` to switch
-panes, arrows to move, `Enter` to select or act, `Esc` to go back and `Ctrl+R`
-to reread installed state. In the setup wizard and installer use
+Wayland server and no external system clipboard in 0.21. Useful keys:
+`Alt+1`, `Alt+2`, `Alt+3` focus Terminal, Files and Edit; `Alt+5` (or `Alt+4`)
+opens Store; `Ctrl+S` saves in Edit; `Ctrl+Alt+Q` leaves the desktop loop
+cleanly. In Store, just type to search, use `Tab` to switch panes, arrows to
+move, `Enter` to select or act, `Esc` to go back and `Ctrl+R` to reread
+installed state. In the setup wizard and installer use
 `Up/Down/Tab/Shift+Tab/Left/Right` to move, `Enter` to activate, `Space` to
 tick a checkbox and normal typing in text fields; clicking works too.
 
@@ -318,7 +310,9 @@ the Terminal. The catalogue is plain TSV data (`linux/desktop/data/store.tsv`)
 compiled into `rigel-desktop`: 54 curated apps across Coding, Browsers, Privacy,
 Media, Office and Utilities. It includes the Coding sections (editors,
 terminals, git, tools, languages, databases, containers and agents), Firefox as
-the normal browser, and **Rigel Browser** (now shipped in 0.21).
+the normal browser. The Store catalogue entry for **Rigel Browser** still says
+"coming soon" because it is not a pacman package; Rigel Browser now ships in
+0.21 as a separate binary (see [Rigel Browser](#rigel-browser)).
 
 - **Honest labels:** every app shows **Written in Rust** or **Standard app**.
   Rust picks come first inside each Coding section; where no real Rust app
@@ -350,8 +344,7 @@ turns the network on, opens the Store window with `rigel-store`, installs
   runs `rg --version` as `rigel`, captures the Store window and sends a real
   `Alt+5`, removes `ripgrep` through the window with confirmation, confirms it
   is gone, then installs and removes `bat` through the CLI, and confirms the
-  offline install is refused. Result: **23/23 checks passed in 78.9 s** under
-  SeaBIOS/KVM on the rebuilt ISO.
+  offline install is refused. Result: **23/23 checks passed in 76.0 s** under SeaBIOS/KVM on the 0.21 ISO
 
 Details, exact commands and limits: [docs/ROUND-STORE.md](docs/ROUND-STORE.md).
 
@@ -360,8 +353,9 @@ Details, exact commands and limits: [docs/ROUND-STORE.md](docs/ROUND-STORE.md).
 ![Rigel Browser in QEMU under Xvfb loading https://example.com](docs/assets/rigel-browser.png)
 
 *Rigel Browser on the live Arch ISO (QEMU): real WebKitGTK 4.1 engine, real TLS,
-real page title "Example Domain". The live 0.18 desktop is raw framebuffer, so
-the test runs the window under Xvfb; see the display limit below.*
+real page title "Example Domain". The Rigel desktop is raw framebuffer with no
+X11/Wayland display, so the test runs the window under Xvfb; see the display
+limit below.*
 
 **Rigel Browser** is a separate Rust binary and crate in
 `browser/`, installed in the Arch image as `/usr/bin/rigel-browser`. It does not
@@ -392,11 +386,11 @@ touch the desktop build.
 - **Firefox stays installed** as the fallback browser for sites that fail in
   Rigel Browser.
 - **Launchers:** a standard desktop entry (`/usr/share/applications/rigel-browser.desktop`)
-  is installed for the desktop's Store/menu, and `rigel-browser` runs from the
-  Terminal. Rigel 0.18 has no Store app yet, and the live desktop draws directly
-  to the framebuffer with no X11/Wayland display: on that desktop
-  `rigel-browser` prints a plain message and exits. The browser window needs an
-  X11 or Wayland session; the QEMU check runs it under Xvfb.
+  is installed for the desktop menu, and `rigel-browser` runs from the
+  Terminal. The live desktop draws directly to the framebuffer with no
+  X11/Wayland display: on that desktop `rigel-browser` prints a plain message
+  and exits. The browser window needs an X11 or Wayland session; the QEMU check
+  runs it under Xvfb.
 
 ```sh
 rigel-browser                      # local start page (no network)
@@ -481,7 +475,7 @@ qemu-system-x86_64 -m 4096M -smp 2 \
   -vga none -device bochs-display
 ```
 
-To pre-stage npm packages into an ISO (optional, not used by the shipped 0.20
+To pre-stage npm packages into an ISO (optional, not used by the shipped 0.21
 ISO), put a populated npm cache in `build/rigel-npm-cache` before building;
 `scripts/arch_iso_inner.sh` copies it to `/usr/share/rigel/npm-cache` and
 `rigel-setup-apply` installs with `npm --offline` from a local user copy.
@@ -506,11 +500,11 @@ you can also run `sudo mkarchiso -v -w work -o out arch`; that direct
 root-host path was not tested here.
 
 Exact version, build details, package changes and ISO details: see
-[docs/ROUND20.md](docs/ROUND20.md). The 0.20 ISO is built to
+[docs/ROUND21.md](docs/ROUND21.md). The 0.21 ISO is built to
 `build/rigel-arch.iso`; ISO files are never committed (`.gitignore` excludes
 `*.iso`). The local ISO size and SHA-256 are printed by the build script and
 can be checked with `sha256sum build/rigel-arch.iso`; the verified values are
-recorded in `docs/ROUND20.md`.
+recorded in `docs/ROUND21.md`.
 
 ## Older Rigel paths kept for history
 
@@ -528,10 +522,9 @@ work:
 ```
 
 See [docs/ROUND16.md](docs/ROUND16.md). The shared Rust desktop reads the
-version from `/etc/os-release`; the setup wizard is disabled when the version
-is not 0.18, 0.19 or 0.20, and the installer is disabled when the version is
-not 0.19 or 0.20, so a rebuilt 0.16 image still identifies as Rigel 0.16 and
-does not show them.
+version from `/etc/os-release`; the setup wizard and installer are disabled
+when the version is not 0.18, 0.19, 0.20 or 0.21, so a rebuilt 0.16 image
+still identifies as Rigel 0.16 and does not show them.
 
 ### Research prototype: own-kernel Aegis (milestones 1 to 15)
 
@@ -539,7 +532,7 @@ The `kernel/` crate, `src/`, `user/`, `tests/qemu_serial_test.py`, old
 `./run.sh` modes (no argument, `bios`, `uefi`), `Makefile`, and
 `docs/ROUND2.md` to `docs/ROUND15.md` are the earlier own-kernel project
 (formerly named Aegis). It is a complete-for-scope learning kernel kept as a
-**research prototype**. Rigel 0.20 does not boot it and does not build on it.
+**research prototype**. Rigel 0.21 does not boot it and does not build on it.
 Internal names such as `AegisFS`, `AEGISFS2`, the `aegis` package and
 `AEGIS_*` hooks remain in the prototype for compatibility. It still builds
 with its pinned Rust offline dependencies and has its own tests:
@@ -553,20 +546,24 @@ cargo test -p aegis --test heap_alloc --offline
 
 ## Tests
 
-### Terminal parser unit tests (0.20)
+### Desktop, Terminal parser and Store unit tests (0.21)
 
-The VT parser and screen model in `linux/desktop/src/vt.rs` has host unit
-tests that run without QEMU. They cover cursor movement and addressing, erase,
-insert/delete, scroll regions, SGR colours (16, 256 and truecolor), alternate
-screen, wide and combining characters, resize, scrollback, bracketed paste,
-mouse encoding, OSC title/hyperlinks and DSR/DA replies.
+The VT parser and screen model in `linux/desktop/src/vt.rs` has **28** host
+unit tests that run without QEMU. They cover cursor movement and addressing,
+erase, insert/delete, scroll regions, SGR colours (16, 256 and truecolor),
+alternate screen, wide and combining characters, resize, scrollback, bracketed
+paste, mouse encoding, OSC title/hyperlinks and DSR/DA replies. The Store has
+**10** host unit tests in `linux/desktop/src/store.rs` covering catalogue
+parsing, validation, required apps, search and categories, honest Rust/Standard
+badges, honest source labels, install/remove command construction and layout
+helpers.
 
 ```sh
 cargo test --manifest-path linux/desktop/Cargo.toml
 ```
 
-Result: **28 passed; 0 failed**, exit 0. Full details are in
-[docs/ROUND20.md](docs/ROUND20.md).
+Result on the merged tree: **38 passed; 0 failed** (28 Terminal/VT + 10 Store),
+exit 0. Full details are in [docs/ROUND21.md](docs/ROUND21.md).
 
 ### Live ISO test
 
@@ -574,7 +571,7 @@ Headless Arch ISO QEMU test (boots `build/rigel-arch.iso` under both SeaBIOS
 and UEFI/OVMF, drives the first-boot wizard with real QEMU monitor key events,
 installs real Claude Code and Codex from npm over QEMU user networking, checks
 the saved setup file and the second-session skip, and saves screendumps). For
-0.20 it also drives the real desktop Terminal with keyboard and mouse events:
+0.21 it also drives the real desktop Terminal with keyboard and mouse events:
 vim edits, saves and `cat`s a file; htop shows live redraw; less pages a long
 file; fzf runs on a list; 256-colour and truecolor blocks are checked in
 screenshots; bracketed paste, mouse reporting, OSC title, copy/paste and
@@ -593,8 +590,7 @@ desktop screenshots `build/rigel-arch-{bios,uefi}.png` and logs in `build/`
 (build outputs stay in `build/` and are not committed). The committed
 `docs/assets/rigel-setup.png` and `docs/assets/rigel-desktop.png` were copied
 from verified QEMU screendumps (SeaBIOS run) and viewed during this milestone.
-Result for 0.20: **164/164 checks passed** (82/82 on SeaBIOS and 82/82 on
-UEFI/OVMF), exit 0.
+Result for 0.21: **164/164 checks passed** (82/82 SeaBIOS in 295.0 s and 82/82 UEFI/OVMF in 330.7 s), exit 0.
 
 Rigel Store acceptance test (uses the same `build/rigel-arch.iso`; boot once
 under SeaBIOS, network on, real `pacman` install/run/remove of ripgrep, Store
@@ -604,13 +600,27 @@ window screenshot and `Alt+5` check, offline install refusal):
 ./scripts/store_qemu_test.sh
 ```
 
-It writes `build/rigel-store-qemu.png` and `build/store-qemu-*.log`. Store
-branch result: **PASS, 23/23 checks** (SeaBIOS, KVM); `cargo test` Store unit
-tests **10/10**; `python3 scripts/verify_store_catalogue.py` **54/54**. See
-[docs/ROUND-STORE.md](docs/ROUND-STORE.md). The merged 0.21 results are
-recorded in [docs/ROUND21.md](docs/ROUND21.md).
+It writes `build/rigel-store-qemu.png` and `build/store-qemu-*.log`. Merged
+0.21 result: **PASS, 23/23 checks in 76.0 s** (SeaBIOS, KVM) on the 0.21 ISO. `cargo test` Store unit tests **10/10**;
+`python3 scripts/verify_store_catalogue.py` **54/54** (verified on the Store
+branch; schema and online checker unchanged). See
+[docs/ROUND21.md](docs/ROUND21.md) and
+[docs/ROUND-STORE.md](docs/ROUND-STORE.md).
 
-### Installer test (0.19 and 0.20)
+Rigel Browser acceptance test (uses the same `build/rigel-arch.iso`; SeaBIOS,
+network off then on, real `https://example.com` under Xvfb, screenshot):
+
+```sh
+./scripts/browser_test.sh
+```
+
+It writes `build/rigel-browser.png` and `build/rigel-browser-test.log`. Merged
+0.21 result: **PASS, 16/16 checks in 81.3 s** (SeaBIOS, KVM, network off then on, real `https://example.com` under Xvfb, screenshot saved). `cargo test --release` in `browser/` passes
+**32/32** unit tests (run by `scripts/build_browser.sh`). See
+[docs/ROUND21.md](docs/ROUND21.md) and
+[docs/ROUND-BROWSER.md](docs/ROUND-BROWSER.md).
+
+### Installer test (0.19 to 0.21)
 
 The installer test creates sparse disk images under `build/` (git-ignored)
 and runs QEMU only; it never touches host disks. Under **both BIOS and UEFI**
@@ -636,11 +646,10 @@ it:
 ./scripts/install_test.sh
 ```
 
-Exact installer test counts: **84/84 checks passed** (42/42 on BIOS and 42/42 on
-UEFI), exit 0. Each mode installs once and boots from the disk only twice; the
-test takes about 11 to 12 minutes in total. The committed
-`docs/assets/rigel-installer.png` is copied from a verified QEMU installer
-screendump.
+Exact installer test counts on the merged 0.21 tree: **84/84 checks passed** (42/42 on BIOS in 365.0 s and 42/42 on UEFI in 434.1 s), exit 0. Each
+mode installs once and boots from the disk only twice; the test takes about 11
+to 12 minutes in total. The committed `docs/assets/rigel-installer.png` is
+copied from a verified QEMU installer screendump.
 
 ### Preserved tests
 
@@ -660,7 +669,7 @@ unit tests passed** plus **229 QEMU check lines passed**, exit 0.
   boot menu.
 - Live session: `rigel-desktop` starts on `tty1` as user `rigel`; the Terminal
   opens a real bash pty and runs as a real VT/xterm-compatible terminal
-  emulator; Files and Edit work; the top bar shows `RIGEL 0.20`.
+  emulator; Files and Edit work; the top bar shows `RIGEL 0.21`.
 - Terminal emulator: parser unit tests pass for cursor, erase, scroll region,
   SGR (16/256/truecolor), alternate screen, wide and combining characters,
   resize, scrollback, bracketed paste, mouse and OSC; the QEMU live ISO test
@@ -688,12 +697,18 @@ unit tests passed** plus **229 QEMU check lines passed**, exit 0.
   against the real Arch repos, AUR and Flathub: 54/54 pass.
 - `rigel-net status` reports networking off at boot; `on` gets a DHCP lease
   and `off` stops it again.
-- `os-release` reports `NAME="Rigel"`, `PRETTY_NAME="Rigel 0.20"`,
-  `VERSION="0.20 (Real Terminal)"`, `ID=rigel`, `ID_LIKE=arch`; hostname on
+- Rigel Browser is installed as `/usr/bin/rigel-browser` with WebKitGTK 4.1
+  and GTK 3, Firefox as fallback and a standard `.desktop` entry. It prints a
+  plain "no display server" message on the framebuffer desktop, shows the local
+  "Network is off" page with no request while `rigel-net` is off, and opens
+  real `https://example.com` over TLS under Xvfb with the title "Example
+  Domain", a mode-600 plain history file and a saved screenshot.
+- `os-release` reports `NAME="Rigel"`, `PRETTY_NAME="Rigel 0.21"`,
+  `VERSION="0.21 (Store and Browser)"`, `ID=rigel`, `ID_LIKE=arch`; hostname on
   the live ISO is `rigel` and on the installed system is the hostname you
   chose.
 
-Exact test counts and versions are in [docs/ROUND20.md](docs/ROUND20.md).
+Exact test counts and versions are in [docs/ROUND21.md](docs/ROUND21.md).
 
 ## What is still unverified and limited
 
@@ -754,8 +769,20 @@ Exact test counts and versions are in [docs/ROUND20.md](docs/ROUND20.md).
 - **Store limits.** No cancel during a running `pacman` install or remove.
   AUR and Flatpak paths are untested (the ISO ships neither a helper nor
   Flatpak). Only a small set of packages was really installed and removed in
-  QEMU; the rest of the catalogue was verified by name and metadata. See
-  [docs/ROUND-STORE.md](docs/ROUND-STORE.md).
+  QEMU; the rest of the catalogue was verified by name and metadata. The
+  Store catalogue still labels Rigel Browser "coming soon" because it is not
+  a pacman package. See [docs/ROUND-STORE.md](docs/ROUND-STORE.md).
+- **Browser limits.** The engine is **WebKitGTK 4.1, not Servo**. The
+  `servo-backend` feature flag only refuses the build with the reason (Servo
+  0.9.0 has no prebuilt embeddable library, Arch ships only the demo shell and
+  a cold build takes hours). The Rigel desktop has no X11/Wayland display, so
+  the browser window is verified in QEMU under Xvfb, not on a native Rigel
+  display session. Only `https://example.com` and the local start/offline pages
+  were viewed in QEMU; downloads, live-page tracker blocking, error pages and
+  popups are not exercised by the automated QEMU test. Audio/video codecs and
+  DRM are not added to the ISO; cookies and site data are ephemeral by design;
+  there is no password manager, sync, DoH, proxy/VPN setting or extensions UI.
+  See [docs/ROUND-BROWSER.md](docs/ROUND-BROWSER.md).
 - **Build environment.** ISO built by real `mkarchiso` in a checksummed Arch
   bootstrap user-namespace chroot with mount shims. A direct `sudo mkarchiso`
   build on a normal Arch host and reproducible builds were not tested here.
@@ -771,15 +798,19 @@ Exact test counts and versions are in [docs/ROUND20.md](docs/ROUND20.md).
   verification); milestone 19 **Your Own Machine** (disk installer,
   persistence, encrypted home, normal login and sudo); milestone 20 **Real
   Terminal** (VT/xterm-compatible Terminal emulator, full-screen programs,
-  copy/paste, mouse, scrollback and resize).
-- **Next:** **milestone 21 real laptop hardware pass** with `linux-firmware`,
-  Wi-Fi picker, touchpad, brightness and suspend; then **milestone 22 agent
+  copy/paste, mouse, scrollback and resize); milestone 21 **Store and
+  Browser** (Rigel Store merged with real `pacman` install/remove, and Rigel
+  Browser merged on WebKitGTK 4.1 with the Servo backend still blocked).
+- **Next:** **milestone 22 real laptop hardware pass** with `linux-firmware`,
+  Wi-Fi picker, touchpad, brightness and suspend; then **milestone 23 agent
   hub and signed packs**; then **1.0**. After that: clearer network panel,
   richer desktop, broader hardware testing and an external security review.
 
 The full list and working rules are in [docs/ROADMAP.md](docs/ROADMAP.md). See
-[docs/ROUND20.md](docs/ROUND20.md) for the current milestone notes, exact
-versions, tests and limits. Earlier notes: [docs/ROUND19.md](docs/ROUND19.md).
+[docs/ROUND21.md](docs/ROUND21.md) for the current milestone notes, exact
+versions, tests and limits. Earlier notes: [docs/ROUND20.md](docs/ROUND20.md),
+[docs/ROUND-STORE.md](docs/ROUND-STORE.md) and
+[docs/ROUND-BROWSER.md](docs/ROUND-BROWSER.md).
 
 ## Repository layout
 
@@ -797,9 +828,6 @@ scripts/verify_store_catalogue.py  Verify catalogue entries against Arch, AUR an
 scripts/store_qemu_test.sh    Headless Store QEMU test on the Arch live ISO
 tests/store_qemu_test.py      Python driver for the Store QEMU test
 browser/                      Rigel Browser (Rust, WebKitGTK 4.1): tabs, address bar, bookmarks, history, find, downloads
-scripts/build_browser.sh      Build build/rigel-browser and run Browser unit tests
-scripts/browser_test.sh       Headless Browser QEMU test on the Arch live ISO
-tests/browser_qemu_test.py    Python driver for the Browser QEMU test
 scripts/build_desktop.sh      Build build/rigel-desktop
 scripts/build_browser.sh      Build build/rigel-browser in the Arch bootstrap chroot + unit tests
 scripts/browser_test.sh       Headless QEMU test for Rigel Browser on the Arch ISO
@@ -808,7 +836,7 @@ linux/rootfs/                 Overlay for the 0.16 Alpine rootfs (preserved)
 scripts/build_linux.sh        Build the 0.16 Alpine Linux image (preserved)
 scripts/linux_test.sh         Headless 0.16 Alpine QEMU test (preserved)
 tests/linux_qemu_test.py      Python test driver for the 0.16 image
-docs/                         Roadmap, round notes (ROUND-BROWSER.md for the browser), assets
+docs/                         Roadmap, round notes (ROUND21.md current; ROUND-STORE.md and ROUND-BROWSER.md for the merged branches), assets
 kernel/, src/, user/, tests/, run.sh   Own-kernel research prototype (milestones 1-15) plus run modes
 build/                        Local build outputs, ISO, disk images and caches (git ignored)
 ```

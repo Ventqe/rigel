@@ -68,9 +68,9 @@ fn distro_info() -> &'static DistroInfo {
         let name = os_release_value(&text, "NAME").unwrap_or_default();
         let is_rigel = name == "Rigel";
         let version = if is_rigel {
-            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.20".to_string())
+            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.21".to_string())
         } else {
-            "0.20".to_string()
+            "0.21".to_string()
         };
         // Never borrow an edition name from a non-Rigel host's os-release
         // (for example Ubuntu's "noble" during --render-test).
@@ -85,7 +85,8 @@ fn distro_info() -> &'static DistroInfo {
                 "0.17" => "Arch Base".to_string(),
                 "0.18" => "Ready to Code".to_string(),
                 "0.19" => "Your Own Machine".to_string(),
-                _ => "Real Terminal".to_string(),
+                "0.20" => "Real Terminal".to_string(),
+                _ => "Store and Browser".to_string(),
             }
         });
         DistroInfo { is_rigel, version, codename }

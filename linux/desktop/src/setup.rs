@@ -1,4 +1,4 @@
-//! Rigel 0.18 first-boot setup wizard.
+//! Rigel first-boot setup wizard (0.18 and later).
 //!
 //! The wizard is drawn by the same software renderer as the rest of the
 //! desktop and is driven by the same evdev mouse/keyboard input. It talks to
@@ -234,7 +234,7 @@ impl SetupWizard {
 
     fn supported() -> bool {
         let ver = version();
-        if ver != "0.18" && ver != "0.19" && ver != "0.20" {
+        if ver != "0.18" && ver != "0.19" && ver != "0.20" && ver != "0.21" {
             return false;
         }
         fs::metadata(HELPER)

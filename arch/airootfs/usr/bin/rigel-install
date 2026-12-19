@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rigel 0.20: open the Rigel Installer in the desktop (or start the desktop
+# Rigel 0.21: open the Rigel Installer in the desktop (or start the desktop
 # in installer mode if it is not running). Run as the live user rigel from a
 # Terminal; it does not run destructive commands itself.
 set -u

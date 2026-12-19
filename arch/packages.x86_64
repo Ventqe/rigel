@@ -1,4 +1,4 @@
-# Rigel 0.20 "Real Terminal" live image packages.
+# Rigel 0.21 "Store and Browser" live image packages.
 # One package name per line. The build script installs these into the live
 # root filesystem with pacman from the standard Arch repositories.
 #

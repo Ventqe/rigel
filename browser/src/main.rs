@@ -51,7 +51,7 @@ fn help_text() -> String {
 
 fn no_display_message() -> &'static str {
     "rigel-browser: no display server found (DISPLAY and WAYLAND_DISPLAY are not set).\n\
-     The Rigel 0.18 live desktop draws straight to the framebuffer and has no X11 or\n\
+     The Rigel live desktop draws straight to the framebuffer and has no X11 or\n\
      Wayland display, so a browser window cannot open on it.\n\
      Run rigel-browser inside an X11 or Wayland session, or try it headlessly:\n\
        xvfb-run -s \"-screen 0 1280x800x24\" rigel-browser --url https://example.com\n\

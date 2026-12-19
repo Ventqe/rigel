@@ -512,7 +512,7 @@ def main() -> int:
         "-device", "bochs-display",
         *accel_args,
         "-drive", f"file={ISO},media=cdrom,readonly=on,format=raw",
-        "-netdev", "user,id=n0",
+        "-netdev", "user,id=n0,ipv6=off",
         "-device", "e1000,netdev=n0",
         "-serial", f"unix:{serial_sock},server=on,wait=off",
         "-monitor", f"unix:{monitor_sock},server=on,wait=off",

@@ -15,7 +15,10 @@ setup wizard and real agent installs on top of that base. Milestone 19 adds a
 guided disk installer with persistence, an encrypted home, a normal user login
 and normal password-required `sudo`. Milestone 20 replaces the simple pty text
 view with a real VT/xterm-compatible terminal emulator so full-screen coding
-tools and agent interfaces work in the Rigel desktop.
+tools and agent interfaces work in the Rigel desktop. Milestone 21 merges the
+parallel Store and Browser work into main on top of that base: a private app
+store window with real `pacman` install/remove and a separate Rust browser on
+WebKitGTK 4.1.
 
 ## How to read this roadmap
 
@@ -261,11 +264,56 @@ Codex terminal interfaces) run correctly on the live and installed system.
 
 ---
 
-## M21: Real laptop hardware pass (Wi-Fi, touchpad and suspend)
+## M21: Rigel Store and Rigel Browser merged into main (complete in milestone 21)
+
+**Size:** Medium
+
+**Status: complete for the scope below; see `docs/ROUND21.md` for exact
+counts, commands, screenshots and unverified items.** The two parallel branches
+`rigel-store` and `rigel-browser` were merged into `main` in that order, on top
+of the 0.20 Terminal; all 0.20 features remain.
+
+- Done: **Rigel Store** window in the Rust desktop (`Alt+5` or the Store
+  button) and `rigel-store` CLI. The plain-TSX catalogue
+  (`linux/desktop/data/store.tsv`) has 54 curated apps across Coding, Browsers,
+  Privacy, Media, Office and Utilities with honest "Written in Rust" /
+  "Standard app" labels, keyboard search, category and list panes, detail pane
+  and real `pacman` install/remove through the live passwordless sudo. No
+  accounts, telemetry or Store network code. Offline installs are refused with
+  plain text. `scripts/verify_store_catalogue.py` checks all entries against
+  the Arch repos, AUR RPC and Flathub.
+- Done: **Rigel Browser** separate Rust crate and binary (`browser/` ->
+  `/usr/bin/rigel-browser`), built on WebKitGTK 4.1 (`webkit2gtk-4.1` + `gtk3`)
+  with a `servo-backend` Cargo feature flag that is blocked for now with the
+  reason written down. Graphite/teal window with tabs, address/search bar,
+  Back/Forward/Reload/Home, plain-file bookmarks and history, Clear History,
+  Find in page and downloads. Privacy by default: no request until a page is
+  opened, no telemetry, ephemeral session, honest user agent, small
+  third-party tracker blocklist, and a local "Network is off" page while
+  `rigel-net` is off. Firefox stays installed as the fallback. Standard
+  `.desktop` entry installed.
+- Done: both branches resolved into the 0.20 tree: the desktop keeps the
+  0.20 VT/xterm Terminal, copy/paste, mouse reporting and resize grip and adds
+  the Store window; the Arch package list and ISO script keep 0.20 Terminal
+  packages plus WebKitGTK/GTK/Xvfb test tools; the ISO ships
+  `/usr/bin/rigel-store` and `/usr/bin/rigel-browser` plus the browser desktop
+  entry.
+- Limits: QEMU/OVMF only, no physical laptop pass yet. Store has no cancel
+  during a running `pacman` action and its AUR/Flatpak install paths are
+  untested (the ISO ships neither an AUR helper nor Flatpak); only a small set
+  of packages was really installed/removed in QEMU. Browser uses WebKitGTK, not
+  Servo (blocked), and was tested under Xvfb in QEMU because the Rigel desktop
+  draws directly to the framebuffer with no X11/Wayland display; audio/video
+  codecs and DRM are not included. See `docs/ROUND21.md`,
+  `docs/ROUND-STORE.md` and `docs/ROUND-BROWSER.md`.
+
+---
+
+## M22: Real laptop hardware pass (Wi-Fi, touchpad and suspend)
 
 **Size:** Large
 
-**Status: next.**
+**Status:** next (after M21).
 
 **Goal:** Make Rigel usable on common x86_64 laptops, not only QEMU, and tune
 the installed system for real portable machines.
@@ -294,11 +342,11 @@ level with battery status shown.
 
 ---
 
-## M22: Agent hub and signed packs
+## M23: Agent hub and signed packs
 
 **Size:** Large
 
-**Status: planned after M21 (the laptop hardware pass), before 1.0.**
+**Status: planned after M22 (the laptop hardware pass), before 1.0.**
 
 **Goal:** Make coding agents and tool packs easy to discover and update
 without weakening Rigel's privacy rules.
