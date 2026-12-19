@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rigel · A private OS for people who code</title>
-  <meta name="description" content="Rigel is a Linux distro built on Arch, with a desktop written in Rust. 0.17 Arch Base and 0.18 Ready to Code are built. The disk installer is in progress. No public download yet.">
+  <meta name="description" content="Rigel is a Linux distro on Arch with a desktop written in Rust. 0.17 Arch Base and 0.18 Ready to Code are built. The disk installer is in progress. No public download yet.">
   <meta name="theme-color" content="#070808">
   <meta name="color-scheme" content="dark">
   <meta property="og:title" content="Rigel · A private OS for people who code">
-  <meta property="og:description" content="Arch Linux underneath. A Rust desktop on top. Network off at boot. 0.18 adds a setup wizard that installs Claude Code and Codex on request.">
+  <meta property="og:description" content="Arch Linux underneath. A Rust desktop on top. Network off at boot. 0.18 Ready to Code installs Claude Code 2.1.353 and Codex 0.179.0 when you choose them.">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
@@ -29,8 +29,9 @@
 
       <nav id="site-nav" class="site-nav" aria-label="Primary">
         <a class="nav-link" href="#desktop">Desktop</a>
+        <a class="nav-link" href="#setup">Setup</a>
         <a class="nav-link" href="#try">Terminal</a>
-        <a class="nav-link" href="#workflows">Workflows</a>
+        <a class="nav-link" href="#commands">Commands</a>
         <a class="nav-link" href="#roadmap">Roadmap</a>
         <a class="nav-link" href="#faq">FAQ</a>
         <a class="nav-github" href="https://github.com/Ventqe/rigel" target="_blank" rel="noopener noreferrer">
@@ -47,7 +48,7 @@
     </div>
   </header>
 
-  <main id="main">
+  <main id="main" tabindex="-1">
 
     <!-- ============================== HERO ============================== -->
     <section class="hero" id="top" aria-labelledby="hero-title">
@@ -55,7 +56,7 @@
         <div class="hero__meta">
           <span><b>RIGEL</b> / LINUX DISTRO</span>
           <span>0.18 &ldquo;Ready to Code&rdquo; built</span>
-          <span>x86_64 / BIOS + UEFI</span>
+          <span>X86_64 / BIOS + UEFI</span>
           <span>MIT LICENCE</span>
         </div>
 
@@ -63,18 +64,17 @@
           <div class="hero__main">
             <p class="kicker"><span class="kicker__mark" aria-hidden="true"></span>ARCH BASE / RUST DESKTOP / NO TELEMETRY</p>
             <h1 id="hero-title">
-              <span>A private OS</span>
-              <span>for people</span>
-              <span>who code<span class="caret" aria-hidden="true"></span></span>
+              <span class="hero__line">A private OS</span>
+              <span class="hero__line">for people<span class="hero__br" aria-hidden="true"></span> who code<span class="caret" aria-hidden="true"></span></span>
             </h1>
-            <p class="hero__lede">Rigel is a Linux distro built on Arch, with its own desktop written in Rust. It boots with the network off, gives you a real bash shell, and does not phone home. <strong>0.18 &ldquo;Ready to Code&rdquo;</strong> adds a first-boot wizard that installs Claude Code and Codex when you ask for them. There is no public download yet.</p>
+            <p class="hero__lede">Rigel is a Linux distro on Arch with its own Rust desktop. It boots with the network off, gives you a real bash shell, and sends nothing home. <strong>0.18 &ldquo;Ready to Code&rdquo;</strong> adds a setup wizard for Claude Code and Codex. No public download yet.</p>
             <div class="hero__actions">
               <a class="btn btn--primary" href="https://github.com/Ventqe/rigel" target="_blank" rel="noopener noreferrer">
                 Follow the build on GitHub
                 <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 11.5l7-7M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></svg>
                 <span class="visually-hidden">(opens in a new tab)</span>
               </a>
-              <a class="text-link" href="#try">Try the terminal preview <span aria-hidden="true">-&gt;</span></a>
+              <a class="text-link" href="#try">Try the terminal <span aria-hidden="true">-&gt;</span></a>
             </div>
           </div>
 
@@ -104,7 +104,7 @@ ID_LIKE=<span class="a">arch</span></pre>
             <img src="assets/img/screens/rigel-desktop.png" alt="Real Rigel 0.17 desktop in QEMU. The top bar shows RIGEL 0.17, buttons for Terminal, Files and Edit, and NET OFF. The Terminal shows the prompt rigel:~$. Files lists /home/rigel with projects, hello.sh, notes.txt and README.txt. Edit shows notes.txt." width="1280" height="800" decoding="async">
           </div>
           <figcaption class="shot__caption">
-            <span>Rigel 0.17 &ldquo;Arch Base&rdquo;. Top bar, Terminal, Files, Edit and the NET OFF badge.</span>
+            <span>Rigel 0.17 &ldquo;Arch Base&rdquo;. Top bar, Terminal, Files, Edit and the network badge.</span>
             <span>No mockup. This is the build.</span>
           </figcaption>
         </figure>
@@ -117,34 +117,34 @@ ID_LIKE=<span class="a">arch</span></pre>
         <header class="sec__head">
           <span class="sec__num">01</span>
           <span class="sec__name">What it is</span>
-          <span class="sec__meta">ARCH LINUX + RIGEL DESKTOP</span>
+          <span class="sec__meta">ARCH LINUX x86_64 / RIGEL DESKTOP</span>
         </header>
 
         <div class="about__grid">
           <div class="about__copy">
             <h2 class="h2" id="about-title">Arch underneath.<br>Rigel on top.<br><span class="a">Your call.</span></h2>
-            <p class="lede">Most systems ask for trust before they have earned it. Rigel starts with the network down, collects no telemetry, and gives you the tools you already reach for. The base is Arch Linux. The desktop is ours, written in Rust, not a theme on top of someone else&rsquo;s shell.</p>
+            <p class="lede">Rigel is a working Linux distro with its own desktop. The base is Arch, so the kernel, bash, git, Node, Python, pacman and the AUR behave as you expect. The desktop is ours, written in Rust. The network starts off and nothing phones home.</p>
 
             <ol class="claims">
               <li>
                 <span class="claims__n">01</span>
                 <div>
-                  <h3>Real Linux. Real tools.</h3>
-                  <p>The kernel, bash, git, Node, Python, pacman and the AUR behave the way they do on any Arch machine. Nothing is emulated. Nothing needs a compatibility layer.</p>
+                  <h3>Arch, not a wrapper.</h3>
+                  <p>Kernel 7.3.9, bash, git 2.56.1, Node 26, npm 12, Python 3.14, pacman and the AUR. Standard Arch packages, no compatibility layer.</p>
                 </div>
               </li>
               <li>
                 <span class="claims__n">02</span>
                 <div>
-                  <h3>A desktop we own.</h3>
-                  <p>The top bar, Terminal, Files, Edit and network badge are one Rust program. When the whole desktop is yours, privacy can be the default instead of a setting to hunt for.</p>
+                  <h3>One Rust desktop.</h3>
+                  <p>Top bar, Terminal, Files, Edit and the network badge are one program. Not an extension stack, not a theme on another shell.</p>
                 </div>
               </li>
               <li>
                 <span class="claims__n">03</span>
                 <div>
-                  <h3>Ready before you are.</h3>
-                  <p>The 0.18 wizard asks what you want to install, sets up Claude Code or Codex, and leaves the network off until you say otherwise. Nothing installs itself behind your back.</p>
+                  <h3>Offline until you say so.</h3>
+                  <p>The network is down at boot. <code>rigel-net on</code> brings it up. The 0.18 wizard installs Claude Code 2.1.353 and Codex 0.179.0 only when you choose them.</p>
                 </div>
               </li>
             </ol>
@@ -153,16 +153,16 @@ ID_LIKE=<span class="a">arch</span></pre>
           <div class="about__side">
             <p class="aside-label">SPEC / RIGEL 0.18</p>
             <dl class="spec">
-              <div class="spec__row"><dt>Base</dt><dd>Arch Linux. Kernel, pacman, AUR.</dd></div>
-              <div class="spec__row"><dt>Desktop</dt><dd>Rigel, written in Rust. Top bar, Terminal, Files, Edit.</dd></div>
-              <div class="spec__row"><dt>Shell</dt><dd>Real bash on a pty. Pipes work.</dd></div>
-              <div class="spec__row"><dt>Agents</dt><dd>Claude Code and Codex, installed on request by the 0.18 wizard.</dd></div>
-              <div class="spec__row"><dt>Network</dt><dd>Off at boot. Turn it on with the badge or <code>rigel-net on</code>.</dd></div>
-              <div class="spec__row"><dt>Telemetry</dt><dd>None.</dd></div>
+              <div class="spec__row"><dt>Base</dt><dd>Arch Linux x86_64. Kernel 7.3.9, pacman, AUR.</dd></div>
+              <div class="spec__row"><dt>Desktop</dt><dd>Rigel, one Rust program. Top bar, Terminal, Files, Edit.</dd></div>
+              <div class="spec__row"><dt>Shell</dt><dd>bash on a pty. Pipes and git work.</dd></div>
+              <div class="spec__row"><dt>Agents</dt><dd>Claude Code 2.1.353 and Codex 0.179.0, installed by the wizard on request.</dd></div>
+              <div class="spec__row"><dt>Network</dt><dd>Off at boot. <code>rigel-net on</code> enables it for the session.</dd></div>
+              <div class="spec__row"><dt>Telemetry</dt><dd>None. No analytics, no accounts.</dd></div>
               <div class="spec__row"><dt>Licence</dt><dd>MIT.</dd></div>
-              <div class="spec__row"><dt>Download</dt><dd>None yet. Built, not published.</dd></div>
+              <div class="spec__row"><dt>Download</dt><dd>None yet. Built and tested, not published.</dd></div>
             </dl>
-            <p class="side-note">What we refuse: telemetry, network on by default, silent installs, and unmarked mockups. Real captures say real. Previews say preview.</p>
+            <p class="side-note">The live image keeps changes in RAM. Reboot resets it. The live user has passwordless sudo, so do not enter real secrets.</p>
           </div>
         </div>
       </div>
@@ -177,59 +177,92 @@ ID_LIKE=<span class="a">arch</span></pre>
           <span class="sec__meta">FIVE PARTS / ONE RUST PROGRAM</span>
         </header>
 
-        <div class="desktop__grid">
-          <div>
-            <h2 class="h2" id="desktop-title">Five parts.<br>Built as one piece.</h2>
-            <p class="lede">The Rigel desktop is not a theme stacked on another desktop. It is one program with a small set of jobs. Every part knows whether the network is up, and every part keeps out of your way.</p>
+        <div class="split-head">
+          <h2 class="h2" id="desktop-title">Five parts.<br>One Rust program.</h2>
+          <p class="lede">Top bar, Terminal, Files, Edit and the network badge are one program. Every part knows the network state, and every part can be read at a glance.</p>
+        </div>
 
-            <div class="parts">
-              <article class="part">
-                <span class="part__n">01</span>
-                <h3>Top bar</h3>
-                <p>Version, app buttons, clock and network state in one line. <code>NET OFF</code> is the default after every boot, so the machine is never a guess.</p>
-              </article>
-              <article class="part">
-                <span class="part__n">02</span>
-                <h3>Terminal</h3>
-                <p>bash on a real pty. The commands you type go to a real Linux shell. Pipes, git and build tools work because they are already installed.</p>
-              </article>
-              <article class="part">
-                <span class="part__n">03</span>
-                <h3>Files</h3>
-                <p>A plain file browser for the live system. Places on the left, contents on the right. Open a text file in Edit and get back to the shell.</p>
-              </article>
-              <article class="part">
-                <span class="part__n">04</span>
-                <h3>Edit</h3>
-                <p>A small editor for quick changes. Open, change, save with Ctrl+S. It does not turn a one-line fix into a project.</p>
-              </article>
-              <article class="part">
-                <span class="part__n">05</span>
-                <h3>Network badge</h3>
-                <p>Off at boot. Click the badge or run <code>rigel-net on</code>. Run <code>rigel-net off</code> or click again to shut it down. <code>rigel-net status</code> tells the truth.</p>
-              </article>
+        <figure class="bar-fig">
+          <div class="fig-meta">
+            <span>FIG. 02 / TOP BAR</span>
+            <span>FLAT SKETCH / 1280 x 800 LAYOUT</span>
+          </div>
+          <div class="bar-sketch" role="img" aria-label="Top bar from left to right: Rigel beacon mark and RIGEL 0.18, app tabs Terminal, Files and Edit, session clock up 00:01, and the network badge NET OFF.">
+            <div class="bar-sketch__side">
+              <img src="assets/img/mark.svg" alt="" width="16" height="16" class="bar-sketch__mark">
+              <span class="bar-sketch__brand">RIGEL <span class="bar-sketch__ver">0.18</span></span>
+            </div>
+            <div class="bar-sketch__tabs">
+              <span class="bar-sketch__tab is-on">Terminal</span>
+              <span class="bar-sketch__tab">Files</span>
+              <span class="bar-sketch__tab">Edit</span>
+            </div>
+            <div class="bar-sketch__end">
+              <span class="bar-sketch__clock">up 00:01</span>
+              <span class="bar-sketch__net"><span class="led" aria-hidden="true"></span>NET OFF</span>
             </div>
           </div>
+          <div class="bar-sketch__notes">
+            <span><b>01</b> Mark and version</span>
+            <span><b>02</b> App tabs. Terminal is active.</span>
+            <span><b>03</b> Session clock</span>
+            <span><b>04</b> Network badge. Off at boot.</span>
+          </div>
+          <figcaption>Flat sketch of the top bar, not a screenshot. The real 0.18 bar is in the setup capture below.</figcaption>
+        </figure>
 
-          <aside class="desktop__aside" aria-label="Example shell output">
+        <div class="desktop__grid">
+          <div class="parts-wrap">
+            <p class="aside-label">PARTS / WHAT EACH ONE DOES</p>
+            <table class="parts-table">
+              <caption class="visually-hidden">The five parts of the Rigel desktop</caption>
+              <thead>
+                <tr><th scope="col">#</th><th scope="col">Part</th><th scope="col">Job</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>01</td>
+                  <th scope="row">Top bar</th>
+                  <td>Version, app tabs, clock and network state. <code>NET OFF</code> after every boot.</td>
+                </tr>
+                <tr>
+                  <td>02</td>
+                  <th scope="row">Terminal</th>
+                  <td>bash on a real pty. Pipes, git, Node and agents run here.</td>
+                </tr>
+                <tr>
+                  <td>03</td>
+                  <th scope="row">Files</th>
+                  <td>File browser for the live system. Places on the left, folder contents on the right.</td>
+                </tr>
+                <tr>
+                  <td>04</td>
+                  <th scope="row">Edit</th>
+                  <td>Small text editor for quick changes. Open, change, save with Ctrl+S.</td>
+                </tr>
+                <tr>
+                  <td>05</td>
+                  <th scope="row">Network badge</th>
+                  <td>Click it, or run <code>rigel-net on</code> and <code>rigel-net off</code>. <code>rigel-net status</code> reports the state.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <aside class="desktop__aside" aria-label="Example shell output and release state">
             <p class="aside-label">SHELL / EXAMPLE OUTPUT</p>
 <pre class="out"><span class="p">rigel:~$</span> <span class="k">rigel-net status</span>
-network: off
-telemetry: none
-agents: install on request
+NET OFF: eth0 is down
+(no DHCP client, no traffic)
 
 <span class="p">rigel:~$</span> <span class="k">ls /home/rigel</span>
-README.txt  hello.sh  notes.txt  projects
-
-<span class="p">rigel:~$</span> <span class="k">uname -sr</span>
-Linux 6.12.4-arch1-1
-<span class="d"># preview: example output</span></pre>
+README.txt  hello.sh  notes.txt  projects</pre>
             <div class="aside-rule">
-              <p class="aside-label">STATUS</p>
+              <p class="aside-label">STATE / RELEASES</p>
               <ul class="status-list">
                 <li><span class="st st--on">BUILT</span> 0.17 Arch Base</li>
                 <li><span class="st st--on">BUILT</span> 0.18 Ready to Code</li>
-                <li><span class="st">WIP</span> Disk installer</li>
+                <li><span class="st st--now">WIP</span> Disk installer</li>
                 <li><span class="st">NONE</span> Public ISO</li>
               </ul>
             </div>
@@ -238,87 +271,257 @@ Linux 6.12.4-arch1-1
       </div>
     </section>
 
-    <!-- ============================== 03 TRY IT ============================== -->
-    <section class="term-demo sec" id="try" aria-labelledby="try-title" data-term>
+    <!-- ============================== 03 SETUP 0.18 ============================== -->
+    <section class="sec setup" id="setup" aria-labelledby="setup-title">
       <div class="wrap">
         <header class="sec__head">
           <span class="sec__num">03</span>
-          <span class="sec__name">Try it</span>
+          <span class="sec__name">Ready to Code</span>
+          <span class="sec__meta">0.18 WIZARD / REAL CAPTURE</span>
+        </header>
+
+        <div class="setup__head">
+          <h2 class="h2" id="setup-title">Six screens.<br><span class="a">Then the shell.</span></h2>
+          <div>
+            <p class="lede">0.18 &ldquo;Ready to Code&rdquo; starts <code>rigel-setup</code> on first boot. The network stays off unless you turn it on. Pick a profile, tick Claude Code or Codex, read the privacy page. The wizard runs real npm installs and writes <code>~/.config/rigel/setup.toml</code>.</p>
+            <p class="setup__facts">
+              <span><b>CLAUDE CODE</b> 2.1.353</span>
+              <span><b>CODEX</b> 0.179.0</span>
+              <span><b>SETUP.TOML</b> mode 0600</span>
+            </p>
+          </div>
+        </div>
+
+        <figure class="setup-shot">
+          <div class="shot__meta">
+            <span>FIG. 03 / REAL RIGEL 0.18 SETUP</span>
+            <span>QEMU / BIOS BOOT / 1280 x 800</span>
+            <span class="shot__real">REAL CAPTURE</span>
+          </div>
+          <div class="shot__frame">
+            <img src="assets/img/screens/rigel-setup.png" alt="Real Rigel 0.18 setup wizard over the desktop. The Rigel Setup window shows STEP 1 OF 6, Welcome to Rigel, Rigel 0.18 Ready to Code, and a list titled What setup will do: keep the network off or turn it on just for setup, pick a coding profile, review privacy then install and finish. The top bar behind it shows RIGEL 0.18, Terminal, Files, Edit, up 00:01 and NET OFF." width="1280" height="800" decoding="async">
+          </div>
+          <figcaption class="shot__caption">
+            <span>Rigel Setup, step 1 of 6, over the live desktop. Network still off.</span>
+            <span>Real capture. 0.18 build.</span>
+          </figcaption>
+        </figure>
+
+        <figure class="flow">
+          <div class="fig-meta">
+            <span>FIG. 04 / BOOT FLOW</span>
+            <span>0.18 FIRST BOOT</span>
+          </div>
+          <ol class="flow__row">
+            <li>
+              <span class="flow__arrow" aria-hidden="true">-&gt;</span>
+              <span class="flow__n">01</span>
+              <span class="flow__name">0.18 ISO</span>
+              <span class="flow__text">Arch Linux boots to the Rigel desktop.</span>
+            </li>
+            <li>
+              <span class="flow__arrow" aria-hidden="true">-&gt;</span>
+              <span class="flow__n">02</span>
+              <span class="flow__name">rigel-setup</span>
+              <span class="flow__text">First boot opens the wizard.</span>
+            </li>
+            <li>
+              <span class="flow__arrow" aria-hidden="true">-&gt;</span>
+              <span class="flow__n">03</span>
+              <span class="flow__name">Network off</span>
+              <span class="flow__text">Stays off unless you enable it for setup.</span>
+            </li>
+            <li>
+              <span class="flow__arrow" aria-hidden="true">-&gt;</span>
+              <span class="flow__n">04</span>
+              <span class="flow__name">Profile + agents</span>
+              <span class="flow__text">Pick a profile. Tick Claude Code or Codex.</span>
+            </li>
+            <li>
+              <span class="flow__arrow" aria-hidden="true">-&gt;</span>
+              <span class="flow__n">05</span>
+              <span class="flow__name">Terminal</span>
+              <span class="flow__text">Agents start in the same bash shell.</span>
+            </li>
+          </ol>
+        </figure>
+
+        <div class="setup__grid">
+          <div class="steps-wrap">
+            <p class="aside-label">SETUP / SIX SCREENS</p>
+            <table class="steps-table">
+              <caption class="visually-hidden">What the six setup screens ask</caption>
+              <tbody>
+                <tr>
+                  <td>01</td>
+                  <th scope="row">Welcome</th>
+                  <td>Shows what setup will do. Enter starts it.</td>
+                </tr>
+                <tr>
+                  <td>02</td>
+                  <th scope="row">Network</th>
+                  <td>Off by default. Turn it on only for setup.</td>
+                </tr>
+                <tr>
+                  <td>03</td>
+                  <th scope="row">Profile</th>
+                  <td>Just the basics, Web dev, or Agent coder preloaded.</td>
+                </tr>
+                <tr>
+                  <td>04</td>
+                  <th scope="row">Agents</th>
+                  <td>Tick Claude Code 2.1.353, Codex 0.179.0, or both. Agents need the network on.</td>
+                </tr>
+                <tr>
+                  <td>05</td>
+                  <th scope="row">Privacy</th>
+                  <td>No telemetry, no stored keys, live-only storage.</td>
+                </tr>
+                <tr>
+                  <td>06</td>
+                  <th scope="row">Install</th>
+                  <td>Real npm installs with per-tool progress. Finish writes <code>setup.toml</code>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <aside class="setup__side" aria-label="Setup details">
+            <p class="aside-label">AFTER SETUP</p>
+            <p>Setup writes <code>~/.config/rigel/setup.toml</code> when it finishes. Mode 0600, owner <code>rigel</code>. Later boots skip the wizard when <code>completed = true</code>.</p>
+            <p>Run <code>rigel-setup</code> to open it again. The wizard never asks for API keys. Sign in to Claude Code or Codex yourself, later, in the Terminal.</p>
+            <p class="setup__tag"><span class="st st--on">BUILT</span> 0.18 Ready to Code. Not published yet.</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== 04 TRY IT ============================== -->
+    <section class="term-demo sec" id="try" aria-labelledby="try-title" data-term>
+      <div class="wrap">
+        <header class="sec__head">
+          <span class="sec__num">04</span>
+          <span class="sec__name">Terminal preview</span>
           <span class="sec__meta">SIMULATED OUTPUT / NOTHING LEAVES YOUR BROWSER</span>
         </header>
 
-        <div class="term-demo__layout">
-          <div class="term-demo__copy">
-            <h2 class="h2" id="try-title">A shell you can try before you boot.</h2>
-            <p class="lede">This is a small simulation of the Rigel Terminal. Pick a command or type one. The output is canned, and no network request is made. Real bash, git and agents run on the live image.</p>
-            <ul class="term-demo__notes">
-              <li>Try <code>uname -a</code>, <code>pacman -Q</code> or <code>claude</code>.</li>
-              <li>ArrowUp and ArrowDown recall earlier commands.</li>
-              <li>Type <code>help</code> for the full list.</li>
-            </ul>
-          </div>
+        <div class="term-demo__top">
+          <h2 class="h2" id="try-title">A shell you can try before you boot.</h2>
+          <p class="lede">Pick a command or type one. Output is simulated in your browser. Real bash, git and agents run on the live image.</p>
+        </div>
 
-          <div class="term-demo__stage">
-            <div class="term-window">
-              <div class="term-window__bar">
-                <span class="term-window__title">rigel@site: ~</span>
+        <div class="term-demo__stage">
+          <div class="term-window">
+            <div class="term-window__bar">
+              <span class="term-window__title">rigel@site: ~</span>
+              <span class="term-window__actions">
+                <button class="term-reset" type="button" data-term-reset hidden title="Clear the screen and command history">Reset</button>
                 <span class="term-window__tag" aria-hidden="true">PREVIEW</span>
-              </div>
-
-              <div class="term-demo__picker" data-term-picker hidden>
-                <span class="term-demo__picker-label" id="term-picker-label">RUN:</span>
-                <button class="term-chip" type="button" data-term-cmd="uname -a" aria-describedby="term-picker-label">uname -a</button>
-                <button class="term-chip" type="button" data-term-cmd="pacman -Q" aria-describedby="term-picker-label">pacman -Q</button>
-                <button class="term-chip" type="button" data-term-cmd="git status -sb" aria-describedby="term-picker-label">git status -sb</button>
-                <button class="term-chip" type="button" data-term-cmd="claude" aria-describedby="term-picker-label">claude</button>
-                <button class="term-chip" type="button" data-term-cmd="codex" aria-describedby="term-picker-label">codex</button>
-                <button class="term-chip" type="button" data-term-cmd="help" aria-describedby="term-picker-label">help</button>
-              </div>
-
-              <div class="term-out" data-term-output role="region" aria-label="Terminal output" tabindex="0">
-                <div class="term-line term-line--cmd"><span class="term-prompt">rigel:~$</span> <span class="term-cmd">uname -a</span></div>
-                <div class="term-line term-line--out">Linux rigel 6.12.4-arch1-1 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux</div>
-                <div class="term-line term-line--cmd"><span class="term-prompt">rigel:~$</span> <span class="term-cmd">help</span></div>
-                <div class="term-line term-line--out">uname -a, cat /etc/os-release, whoami, ls, git status, git status -sb, pacman -Q, claude, codex, clear</div>
-                <div class="term-line term-line--dim">Pick a command above, or type help for the full list.</div>
-              </div>
-
-              <form class="term-form" data-term-form hidden autocomplete="off">
-                <label class="visually-hidden" for="term-input">Type a command</label>
-                <span class="term-form__prompt" aria-hidden="true">rigel:~$</span>
-                <input class="term-form__input" id="term-input" data-term-input name="command" type="text" placeholder="Type a command" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="send">
-                <button class="term-form__run" type="submit">Run</button>
-              </form>
-
-              <noscript>
-                <p class="term-demo__noscript">JavaScript is off. This is a static transcript. Turn JavaScript on to type commands here.</p>
-              </noscript>
+              </span>
             </div>
 
-            <p class="term-demo__hint" data-term-hint hidden>
-              <span><kbd>Enter</kbd> run</span>
-              <span><kbd>Up</kbd><kbd>Down</kbd> history</span>
-              <span><kbd>Tab</kbd> move between controls</span>
-            </p>
-            <p class="term-demo__caveat">Preview only. Output is simulated in your browser. Commands and agent sessions run in the real Rigel Terminal on the live image.</p>
+            <div class="term-demo__picker" data-term-picker hidden>
+              <span class="term-demo__picker-label" id="term-picker-label">RUN:</span>
+              <button class="term-chip" type="button" data-term-cmd="uname -a" aria-describedby="term-picker-label">uname -a</button>
+              <button class="term-chip" type="button" data-term-cmd="cat /etc/os-release" aria-describedby="term-picker-label">cat /etc/os-release</button>
+              <button class="term-chip" type="button" data-term-cmd="pacman -Q" aria-describedby="term-picker-label">pacman -Q</button>
+              <button class="term-chip" type="button" data-term-cmd="claude --version" aria-describedby="term-picker-label">claude --version</button>
+              <button class="term-chip" type="button" data-term-cmd="codex --version" aria-describedby="term-picker-label">codex --version</button>
+              <button class="term-chip" type="button" data-term-cmd="help" aria-describedby="term-picker-label">help</button>
+            </div>
+
+            <div class="term-out" data-term-output role="region" aria-label="Terminal output" tabindex="0">
+              <div class="term-line term-line--cmd"><span class="term-prompt">rigel:~$</span> <span class="term-cmd">rigel-net status</span></div>
+              <div class="term-line term-line--out">NET OFF: eth0 is down (no DHCP client, no traffic)</div>
+              <div class="term-line term-line--cmd"><span class="term-prompt">rigel:~$</span> <span class="term-cmd">claude --version</span></div>
+              <div class="term-line term-line--out">2.1.353 (Claude Code)</div>
+              <div class="term-line term-line--cmd"><span class="term-prompt">rigel:~$</span> <span class="term-cmd">codex --version</span></div>
+              <div class="term-line term-line--out">codex-cli 0.179.0</div>
+              <div class="term-line term-line--cmd"><span class="term-prompt">rigel:~$</span> <span class="term-cmd">help</span></div>
+              <div class="term-line term-line--out">uname -a, cat /etc/os-release, whoami, ls, git status, git status -sb, pacman -Q, rigel-net status, claude --version, codex --version, claude, codex, clear</div>
+              <div class="term-line term-line--dim">Pick a command above, or type help for the full list.</div>
+            </div>
+
+            <form class="term-form" data-term-form hidden autocomplete="off">
+              <label class="visually-hidden" for="term-input">Type a command</label>
+              <span class="term-form__prompt" aria-hidden="true">rigel:~$</span>
+              <input class="term-form__input" id="term-input" data-term-input name="command" type="text" placeholder="Type a command" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="send">
+              <button class="term-form__run" type="submit">Run</button>
+            </form>
+
+            <noscript>
+              <p class="term-demo__noscript">JavaScript is off. This is a static transcript. Turn JavaScript on to type commands here.</p>
+            </noscript>
           </div>
+
+          <p class="term-demo__hint" data-term-hint hidden>
+            <span><kbd>Enter</kbd> run</span>
+            <span><kbd>Up</kbd><kbd>Down</kbd> history</span>
+            <span><kbd>Tab</kbd> move between controls</span>
+            <span>Reset clears the screen and history</span>
+          </p>
+          <p class="term-demo__caveat">Preview only. Output is simulated in your browser.</p>
         </div>
         <p class="visually-hidden" data-term-live aria-live="polite" aria-atomic="true"></p>
       </div>
     </section>
 
-    <!-- ============================== 04 WORKFLOWS ============================== -->
+    <!-- ============================== 05 TRY THE COMMANDS ============================== -->
+    <section class="sec commands" id="commands" aria-labelledby="commands-title">
+      <div class="wrap">
+        <header class="sec__head">
+          <span class="sec__num">05</span>
+          <span class="sec__name">Try the commands</span>
+          <span class="sec__meta">LIVE ISO / RIGEL 0.18</span>
+        </header>
+
+        <div class="cmd-head">
+          <h2 class="h2" id="commands-title">Try the commands.</h2>
+          <p class="lede">These run in the Rigel Terminal on the live image. Changes stay in RAM and reset on reboot.</p>
+        </div>
+
+        <dl class="cmd-sheet">
+          <div class="cmd-row">
+            <dt><span class="cmd-prompt" aria-hidden="true">$</span> <code>rigel-net status</code></dt>
+            <dd>Print the network state. At boot: <code>NET OFF</code>.</dd>
+          </div>
+          <div class="cmd-row">
+            <dt><span class="cmd-prompt" aria-hidden="true">$</span> <code>rigel-net on</code></dt>
+            <dd>Enable networking for this session.</dd>
+          </div>
+          <div class="cmd-row">
+            <dt><span class="cmd-prompt" aria-hidden="true">$</span> <code>rigel-setup</code></dt>
+            <dd>Open the setup wizard again after first boot.</dd>
+          </div>
+          <div class="cmd-row">
+            <dt><span class="cmd-prompt" aria-hidden="true">$</span> <code>claude --version</code></dt>
+            <dd>Print <code>2.1.353 (Claude Code)</code> after the wizard installs it.</dd>
+          </div>
+          <div class="cmd-row">
+            <dt><span class="cmd-prompt" aria-hidden="true">$</span> <code>codex --version</code></dt>
+            <dd>Print <code>codex-cli 0.179.0</code> after the wizard installs it.</dd>
+          </div>
+          <div class="cmd-row">
+            <dt><span class="cmd-prompt" aria-hidden="true">$</span> <code>pacman -Q</code></dt>
+            <dd>List installed packages.</dd>
+          </div>
+        </dl>
+        <p class="cmd-foot">Agent installs and version commands need the network on and the wizard install.</p>
+      </div>
+    </section>
+
+    <!-- ============================== 06 WORKFLOWS ============================== -->
     <section class="sec workflows" id="workflows" aria-labelledby="workflows-title">
       <div class="wrap">
         <header class="sec__head">
-          <span class="sec__num">04</span>
-          <span class="sec__name">Real Linux workflows</span>
-          <span class="sec__meta">PREVIEWS / EXAMPLE OUTPUT</span>
+          <span class="sec__num">06</span>
+          <span class="sec__name">Workflows</span>
+          <span class="sec__meta">EXAMPLE SESSIONS</span>
         </header>
 
         <div class="wf-head">
           <h2 class="h2" id="workflows-title">The shell does the work.<br>The agents use it.</h2>
-          <p class="lede">Rigel runs the Linux kernel and the Arch base. bash, git, pipes and Node behave as they do on any Arch machine. In 0.18 the setup wizard installs Claude Code and Codex, and you start them from the same prompt. The transcripts below are previews with example output, not live captures.</p>
+          <p class="lede">bash, git, pipes and Node work as on any Arch machine. In 0.18, Claude Code and Codex run in the same shell, on the same project folder as your code.</p>
         </div>
 
         <div class="wf-list">
@@ -327,40 +530,30 @@ Linux 6.12.4-arch1-1
             <div class="wf-copy">
               <p class="wf-kicker">SYSTEM</p>
               <h3>Know what you are running.</h3>
-              <p>Under the desktop is the Linux kernel and an Arch Linux base. Check the kernel, read <code>/etc/os-release</code>, inspect a package. Rigel never hides the system from you.</p>
-              <ul class="wf-points">
-                <li>Linux kernel, Arch base</li>
-                <li>pacman and the AUR</li>
-                <li>Plain files and standard tools</li>
-              </ul>
+              <p>Kernel 7.3.9 and the Arch base. Read <code>/etc/os-release</code>, check a package, inspect the system. Nothing is hidden.</p>
             </div>
             <div class="wf-out">
-              <p class="wf-out__tag">PREVIEW / EXAMPLE OUTPUT</p>
-<pre class="term-print"><span class="p">rigel:~$</span> uname -a
-Linux rigel 6.12.4-arch1-1 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux
+              <p class="wf-out__tag">EXAMPLE OUTPUT</p>
+<pre class="term-print"><span class="p">rigel:~$</span> uname -sr
+Linux 7.3.9-arch1-1
 
 <span class="p">rigel:~$</span> cat /etc/os-release
 NAME=<span class="k">"Rigel"</span>
+PRETTY_NAME=<span class="k">"Rigel 0.18"</span>
 ID=rigel
-ID_LIKE=<span class="a">arch</span>
-PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
+ID_LIKE=<span class="a">arch</span></pre>
             </div>
           </figure>
 
           <figure class="wf-row">
             <span class="wf-row__n">02</span>
             <div class="wf-copy">
-              <p class="wf-kicker">EVERYDAY WORK</p>
+              <p class="wf-kicker">SHELL</p>
               <h3>Real git. Real pipes.</h3>
-              <p>The Terminal runs a real shell. Branch, diff and commit your work. Pipe a log into <code>head</code>, run Node, run your build. It is the same Linux shell you already use.</p>
-              <ul class="wf-points">
-                <li>bash, pipes and redirection</li>
-                <li>git, Node and build tools</li>
-                <li>No wrapper between you and the system</li>
-              </ul>
+              <p>bash on a pty. Branch, diff, commit, pipe a log into <code>head</code>, run Node and your build. No wrapper between you and the Linux kernel.</p>
             </div>
             <div class="wf-out">
-              <p class="wf-out__tag">PREVIEW / EXAMPLE OUTPUT</p>
+              <p class="wf-out__tag">EXAMPLE OUTPUT</p>
 <pre class="term-print"><span class="p">rigel:~$</span> git status -sb
 ## net-badge...origin/net-badge
  <span class="a">M</span> desktop/src/bar.rs
@@ -377,47 +570,48 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
           <figure class="wf-row">
             <span class="wf-row__n">03</span>
             <div class="wf-copy">
-              <p class="wf-kicker">AGENTS / 0.18 FLOW</p>
+              <p class="wf-kicker">AGENTS / 0.18</p>
               <h3>Bring your own agent.</h3>
-              <p>Start Claude Code or Codex in your project folder and give it a task. The agent reads and edits the same files you do. git shows every change it makes. The wizard installs the agent only when you choose it.</p>
-              <ul class="wf-points">
-                <li>Claude Code and Codex in the Terminal</li>
-                <li>Diffs you can review in git</li>
-                <li>No silent installs or sign-ins</li>
-              </ul>
+              <p>Install Claude Code or Codex from the setup wizard. Start either one in your project folder. The agent edits the same files you do, and git shows every change.</p>
             </div>
             <div class="wf-out">
-              <p class="wf-out__tag">PREVIEW / EXAMPLE OUTPUT</p>
-<pre class="term-print"><span class="p">rigel:~$</span> claude
+              <p class="wf-out__tag">EXAMPLE OUTPUT</p>
+<pre class="term-print"><span class="p">rigel:~$</span> claude --version
+2.1.353 (Claude Code)
+
+<span class="p">rigel:~$</span> codex --version
+codex-cli 0.179.0
+
+<span class="p">rigel:~$</span> claude
 <span class="a">Claude Code</span> <span class="d">/ session in ~/projects/rigel</span>
 <span class="k">&gt; add a NET OFF badge to the top bar</span>
 
 <span class="a">+</span> let label = if net.is_up() { <span class="k">"NET ON"</span> } else { <span class="k">"NET OFF"</span> };
-<span class="a">+</span> bar.push(Chip::new(label).tone(Tone::Net));
-<span class="d">- bar.push(Chip::new("ONLINE"));</span>
+<span class="a">+</span> draw_badge(ctx, label, net.is_up());
+<span class="d">- draw_net_state(ctx, cramped);</span>
 
 <span class="a">+</span> Done. 1 file changed, 4 insertions(+), 1 deletion(-)</pre>
             </div>
           </figure>
         </div>
-        <p class="wf-foot">Example output only. The hero screenshot above is a real 0.17 capture. The 0.18 agent flow is shown as a preview.</p>
+        <p class="wf-foot">Example sessions. The 0.18 setup capture above is a real QEMU capture.</p>
       </div>
     </section>
 
-    <!-- ============================== 05 ROADMAP ============================== -->
+    <!-- ============================== 07 ROADMAP ============================== -->
     <section class="sec roadmap" id="roadmap" aria-labelledby="roadmap-title">
       <div class="wrap">
         <header class="sec__head">
-          <span class="sec__num">05</span>
+          <span class="sec__num">07</span>
           <span class="sec__name">Story and roadmap</span>
-          <span class="sec__meta">SHIPPED WHEN IT WORKS / NO DATES</span>
+          <span class="sec__meta">BUILT IN PUBLIC / NO DATES</span>
         </header>
 
         <div class="road__intro">
           <h2 class="h2" id="roadmap-title">Built in public.<br>Shipped when it works.</h2>
           <div class="road__copy">
-            <p class="lede">Rigel started as an operating system written from scratch in Rust. Versions 0.01 to 0.15 taught us how a machine fits together. They also showed the limit: a small kernel cannot carry browsers, drivers and today&rsquo;s toolchains. We kept that work in the repo as research and moved to Linux. 0.16 proved the boot on Alpine. 0.17 moved to Arch. 0.18 is built.</p>
-            <p class="proto-line"><span>RESEARCH PROTOTYPE / KEPT IN REPO</span> 0.01 First Light &middot; 0.02 Second Light &middot; 0.03 Third Light &middot; 0.04 Fourth Light &middot; 0.05 Fifth Light &middot; 0.06 Sixth Light &middot; 0.07 Seventh Light &middot; 0.08 Eighth Light &middot; 0.09 Ninth Light &middot; 0.10 Tenth Light &middot; 0.11 Eleventh Light &middot; 0.12 Twelfth Light &middot; 0.13 Thirteenth Light &middot; 0.14 Fourteenth Light &middot; 0.15 Fifteenth Light</p>
+            <p class="lede">Rigel began as an operating system written from scratch in Rust. Versions 0.01 to 0.15 taught us how a kernel, scheduler and shell fit together. A small kernel could not carry browsers, drivers and modern toolchains. We kept that work as research and moved to Linux. 0.16 booted on Alpine. 0.17 moved to Arch. 0.18 is built.</p>
+            <p class="proto-line"><span>RESEARCH PROTOTYPE / KEPT IN REPO</span> 0.01 to 0.15, own-kernel builds.</p>
           </div>
         </div>
 
@@ -436,17 +630,17 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
               <tr>
                 <td data-label="Release">0.17 &ldquo;Arch Base&rdquo;</td>
                 <td data-label="Status"><span class="st st--on">DONE</span></td>
-                <td data-label="What it is">Real Arch Linux live ISO with the Rigel desktop, bash, git, Node, Python and pacman. Boots on BIOS and UEFI in QEMU. This is the build in the screenshot above. Built and pushed, not published.</td>
+                <td data-label="What it is">Real Arch Linux live ISO with the Rigel desktop, bash, git, Node, Python and pacman. Boots on BIOS and UEFI in QEMU. This is the desktop in the hero capture. Built and pushed, not published.</td>
               </tr>
               <tr>
                 <td data-label="Release">0.18 &ldquo;Ready to Code&rdquo;</td>
                 <td data-label="Status"><span class="st st--on">BUILT</span></td>
-                <td data-label="What it is">First-boot setup wizard with real npm installs for Claude Code and Codex on request. Privacy-safe setup.toml, 0.18 identity and no silent network or sign-ins. Built and pushed, not published.</td>
+                <td data-label="What it is">First-boot setup wizard. Real npm installs of Claude Code 2.1.353 and Codex 0.179.0 when chosen. Privacy-safe setup.toml written with mode 0600. Built and pushed, not published.</td>
               </tr>
               <tr>
                 <td data-label="Release">Disk installer</td>
                 <td data-label="Status"><span class="st st--now">IN PROGRESS</span></td>
-                <td data-label="What it is">Install Rigel to a disk with an encrypted home option, real user accounts and files that stay after reboot. The live ISO stays as a try-without-installing mode.</td>
+                <td data-label="What it is">Install Rigel to a disk with a LUKS-encrypted home option, real user accounts and files that survive reboot. The live ISO stays as a try-without-installing mode.</td>
               </tr>
               <tr>
                 <td data-label="Release">Laptop hardware pass</td>
@@ -456,28 +650,28 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
               <tr>
                 <td data-label="Release">Rigel 1.0</td>
                 <td data-label="Status"><span class="st">PLANNED</span></td>
-                <td data-label="What it is">The first release we would call a daily driver: documented, tested on real laptops, built for working developers.</td>
+                <td data-label="What it is">The first release we would call a daily driver: tested on real laptops, documented, built for working developers.</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p class="road__foot"><b>STATUS:</b> 0.17 and 0.18 are built and tested in QEMU only. No public ISO exists. Nothing on this page can be downloaded except the source.</p>
+        <p class="road__foot"><b>STATUS:</b> 0.17 and 0.18 are built and tested in QEMU only. No public ISO. The source is the only download.</p>
       </div>
     </section>
 
-    <!-- ============================== 06 FAQ ============================== -->
+    <!-- ============================== 08 FAQ ============================== -->
     <section class="sec faq" id="faq" aria-labelledby="faq-title">
       <div class="wrap">
         <header class="sec__head">
-          <span class="sec__num">06</span>
+          <span class="sec__num">08</span>
           <span class="sec__name">FAQ</span>
           <span class="sec__meta">PLAIN ANSWERS</span>
         </header>
 
         <div class="faq__grid">
           <div class="faq__intro">
-            <h2 class="h2" id="faq-title">Questions people actually ask.</h2>
-            <p class="lede">If your question is not here, open an issue on GitHub. We would rather answer it in public than pretend the answers are obvious.</p>
+            <h2 class="h2" id="faq-title">Questions.<br><span class="a">Plain answers.</span></h2>
+            <p class="lede">If yours is not here, open an issue on GitHub.</p>
           </div>
 
           <div class="faq__list">
@@ -487,7 +681,7 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
                 <span class="faq__plus" aria-hidden="true"></span>
               </summary>
               <div class="faq__a">
-                <p>No. 0.17 &ldquo;Arch Base&rdquo; and 0.18 &ldquo;Ready to Code&rdquo; are built and tested in QEMU, but the images are not published. Follow the repository on GitHub for the day that changes.</p>
+                <p>No. 0.17 &ldquo;Arch Base&rdquo; and 0.18 &ldquo;Ready to Code&rdquo; are built and tested in QEMU, but the images are not published. Watch the repository on GitHub for the day that changes.</p>
               </div>
             </details>
 
@@ -497,7 +691,7 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
                 <span class="faq__plus" aria-hidden="true"></span>
               </summary>
               <div class="faq__a">
-                <p>A first-boot setup wizard that installs Claude Code, Codex, or both, with real npm installs only when you ask. It keeps a privacy-safe setup.toml, asks before it turns the network on, and never signs you in silently. 0.18 is built. The disk installer comes next.</p>
+                <p>A six-screen first-boot wizard. It keeps the network off by default, offers three coding profiles, and installs Claude Code 2.1.353 or Codex 0.179.0 with npm only when you tick them. It writes setup.toml with mode 0600 and never asks for API keys. 0.18 is built. The disk installer is next.</p>
               </div>
             </details>
 
@@ -507,7 +701,7 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
                 <span class="faq__plus" aria-hidden="true"></span>
               </summary>
               <div class="faq__a">
-                <p>No. Arch Linux supplies the kernel, pacman and the AUR. Rigel adds its own Rust desktop, privacy-first defaults, the network badge and the 0.18 setup wizard. You get Arch&rsquo;s packages without Arch&rsquo;s default desktop choices.</p>
+                <p>No. Arch Linux supplies the kernel, pacman and the AUR. Rigel adds its own Rust desktop, network off by default, the network badge and the 0.18 setup wizard. You get Arch packages without another desktop&rsquo;s defaults.</p>
               </div>
             </details>
 
@@ -517,7 +711,7 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
                 <span class="faq__plus" aria-hidden="true"></span>
               </summary>
               <div class="faq__a">
-                <p>Yes, once you install them with the 0.18 wizard. They run in the Terminal like any other command line tool, in the same project folder as your code. Nothing is preinstalled or signed in behind your back.</p>
+                <p>Yes, after the 0.18 wizard installs them and you turn the network on. They run in the Terminal like any other command line tool, in the same project folder as your code. The wizard stores no keys. Sign in yourself.</p>
               </div>
             </details>
 
@@ -527,7 +721,7 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
                 <span class="faq__plus" aria-hidden="true"></span>
               </summary>
               <div class="faq__a">
-                <p>Yes. Rigel is open source under the MIT licence. You can read it, build it, change it and share it. The code is on GitHub.</p>
+                <p>Yes. Rigel is open source under the MIT licence. Read it, build it, change it and share it. The code is on GitHub.</p>
               </div>
             </details>
 
@@ -538,7 +732,7 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
               </summary>
               <div class="faq__a">
                 <p>Rigel collects no telemetry and keeps the network off at boot. Your files stay on the machine. Nothing leaves it unless you turn networking on and run something that uses it.</p>
-                <p>The current live image is not hardened yet: the live user has passwordless sudo, so do not enter secrets on it. An encrypted home option is planned with the disk installer, and clear permission prompts are a later step.</p>
+                <p>The live image is not hardened yet: changes live in RAM and reset on reboot, and the live user has passwordless sudo. Do not enter real secrets on it. An encrypted home option is planned with the disk installer.</p>
               </div>
             </details>
 
@@ -558,7 +752,7 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
                 <span class="faq__plus" aria-hidden="true"></span>
               </summary>
               <div class="faq__a">
-                <p>It is still in the repository as a research prototype at 0.15 Fifteenth Light. It taught us how an operating system fits together, but a from-scratch kernel cannot carry today&rsquo;s tools and drivers at the pace a working developer needs. Rigel now builds on Linux and keeps that work as research, not as the product.</p>
+                <p>It is in the repository as a research prototype at 0.15 Fifteenth Light. It taught us how an operating system fits together, but a from-scratch kernel could not carry today&rsquo;s tools and drivers at the pace a working developer needs. Rigel now builds on Linux and keeps that work as research.</p>
               </div>
             </details>
           </div>
@@ -573,7 +767,7 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
           <div class="cta__copy">
             <p class="kicker"><span class="kicker__mark" aria-hidden="true"></span>NEXT / GITHUB</p>
             <h2 id="cta-title">Read the source.<br>Follow the build.</h2>
-            <p>Rigel is built in the open under the MIT licence. Commits land as the disk installer and the laptop pass take shape. Start at the README, read the roadmap, judge the code.</p>
+            <p>Rigel is MIT-licensed and built in the open. Commits land as the disk installer and the laptop pass take shape. Start with the README, then judge the code.</p>
             <div class="cta__actions">
               <a class="btn btn--primary" href="https://github.com/Ventqe/rigel" target="_blank" rel="noopener noreferrer">
                 Open Ventqe/rigel on GitHub
@@ -598,7 +792,7 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
           <a class="brand" href="#top" aria-label="Rigel home">
             <img src="assets/img/logo-horizontal.svg" alt="Rigel" width="236" height="64">
           </a>
-          <p>Rigel is a private Linux distro built on Arch, with a desktop written in Rust. 0.18 &ldquo;Ready to Code&rdquo; is built. The disk installer is in progress. No public ISO yet.</p>
+          <p>Rigel is a private Linux distro on Arch, with a desktop written in Rust. 0.18 &ldquo;Ready to Code&rdquo; is built. The disk installer is in progress. No public ISO yet.</p>
         </div>
 
         <nav class="footer__col" aria-label="Page sections">
@@ -606,7 +800,9 @@ PRETTY_NAME=<span class="k">"Rigel 0.18"</span></pre>
           <ul class="footer__links">
             <li><a href="#why">What it is</a></li>
             <li><a href="#desktop">Desktop</a></li>
+            <li><a href="#setup">0.18 Setup</a></li>
             <li><a href="#try">Terminal preview</a></li>
+            <li><a href="#commands">Try the commands</a></li>
             <li><a href="#workflows">Workflows</a></li>
             <li><a href="#roadmap">Roadmap</a></li>
             <li><a href="#faq">FAQ</a></li>
