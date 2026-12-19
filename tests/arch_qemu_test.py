@@ -1047,8 +1047,11 @@ def run_wizard_checks(
     wait_desktop_log(serial, state, "Rigel Setup: install started", 15)
     time.sleep(1.0)
     capture_screen(monitor, workdir, wiz("install"))
-    wait_desktop_log(serial, state, "Rigel Setup: install done", 300)
-    wait_desktop_log(serial, state, "Rigel Setup: step=finish", 30, min_count=2)
+    # Wait for the SECOND "install done" (the first one is the offline Basics
+    # install above). Without min_count=2 a slower online npm download makes
+    # this return immediately on the old line and the next 30 s wait fails.
+    wait_desktop_log(serial, state, "Rigel Setup: install done", 300, min_count=2)
+    wait_desktop_log(serial, state, "Rigel Setup: step=finish", 45, min_count=2)
     finish = capture_screen(monitor, workdir, wiz("finish"))
     checks.require(
         f"online Agent coder install reaches the Finish screen with all 7 items verified ({wiz('finish').name})",

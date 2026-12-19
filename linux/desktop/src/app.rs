@@ -1,4 +1,4 @@
-//! Rigel desktop: top bar, Terminal, Files and Edit windows.
+//! Rigel desktop: top bar, Terminal, Files, Edit and Store windows.
 //!
 //! The version and edition name come from /etc/os-release, so the same
 //! binary shows 0.17 "Arch Base" on Rigel 0.17 and still shows 0.16
@@ -20,6 +20,7 @@ use crate::gfx::{
 use crate::input::{Event, Input, key_to_char};
 use crate::pty::PtyShell;
 use crate::setup::SetupWizard;
+use crate::store::Store;
 
 pub const TOP_HEIGHT: i32 = 44;
 pub const BOTTOM_HEIGHT: i32 = 26;
@@ -116,6 +117,7 @@ pub enum Kind {
     Terminal,
     Files,
     Edit,
+    Store,
 }
 
 impl Kind {
@@ -124,6 +126,7 @@ impl Kind {
             Kind::Terminal => "Terminal",
             Kind::Files => "Files",
             Kind::Edit => "Edit",
+            Kind::Store => "Store",
         }
     }
 
@@ -132,10 +135,11 @@ impl Kind {
             Kind::Terminal => 0,
             Kind::Files => 1,
             Kind::Edit => 2,
+            Kind::Store => 3,
         }
     }
 
-    pub const ALL: [Kind; 3] = [Kind::Terminal, Kind::Files, Kind::Edit];
+    pub const ALL: [Kind; 4] = [Kind::Terminal, Kind::Files, Kind::Edit, Kind::Store];
 }
 
 // ---------------------------------------------------------------------------
@@ -627,7 +631,7 @@ struct WindowState {
 pub struct App {
     pub width: i32,
     pub height: i32,
-    windows: [WindowState; 3],
+    windows: [WindowState; 4],
     z: Vec<Kind>,
     focus: Kind,
     dragging: Option<(Kind, i32, i32)>,
@@ -648,21 +652,35 @@ pub struct App {
     pub quit: bool,
     default_path: PathBuf,
     pub setup: SetupWizard,
+    pub store: Store,
     terminal_dump_seen: Option<String>,
 }
 
-fn layout_for(width: i32, height: i32) -> [Rect; 3] {
+fn store_rect(width: i32, height: i32) -> Rect {
+    if width >= 1200 && height <= 760 {
+        Rect::new(90, 62, width - 180, height - 110)
+    } else if width >= 1000 {
+        Rect::new(32, 58, width - 64, height - 104)
+    } else {
+        Rect::new(10, 52, (width - 20).max(300), (height - 96).max(240))
+    }
+}
+
+fn layout_for(width: i32, height: i32) -> [Rect; 4] {
+    let store = store_rect(width, height);
     if width >= 1200 && height <= 760 {
         [
             Rect::new(36, 76, 610, 366),
             Rect::new(670, 76, 574, 366),
             Rect::new(160, 470, 960, 220),
+            store,
         ]
     } else if width >= 1100 {
         [
             Rect::new(32, 72, 590, 370),
             Rect::new(640, 72, 600, 370),
             Rect::new(120, 466, 1000, 240),
+            store,
         ]
     } else {
         // Typical 1024x768 / 800x600 fallback.
@@ -672,12 +690,14 @@ fn layout_for(width: i32, height: i32) -> [Rect; 3] {
                 Rect::new(12, 62, (width - 24).max(320), 220),
                 Rect::new(12, 296, (width - 24).max(320), 200),
                 Rect::new(12, 510, (width - 24).max(320), (height - 548).max(120)),
+                store,
             ]
         } else {
             [
                 Rect::new(24, 66, 560, 336),
                 Rect::new(604, 66, width - 628, 336),
                 Rect::new(80, 420, width - 160, (height - 470).max(140)),
+                store,
             ]
         }
     }
@@ -785,6 +805,7 @@ impl App {
             app.focus = Kind::Terminal;
             app.z = vec![Kind::Files, Kind::Edit, Kind::Terminal];
         }
+        app.store.set_network(app.net_on);
         app
     }
 
@@ -832,10 +853,12 @@ impl App {
     fn base(width: i32, height: i32, home: PathBuf, terminal: Terminal, files: Files, edit: EditBuffer) -> Self {
         let rects = layout_for(width, height);
         let setup = SetupWizard::new(&home);
+        let store = Store::new(&home);
         let windows = [
             WindowState { rect: rects[0], open: true },
             WindowState { rect: rects[1], open: true },
             WindowState { rect: rects[2], open: true },
+            WindowState { rect: rects[3], open: false },
         ];
         let default_path = PathBuf::from("/home/rigel/notes.txt");
         Self {
@@ -862,6 +885,7 @@ impl App {
             quit: false,
             default_path,
             setup,
+            store,
             terminal_dump_seen: None,
         }
     }
@@ -881,6 +905,14 @@ impl App {
         let net = read_network_state();
         if net != self.net_on {
             self.net_on = net;
+            self.store.set_network(net);
+            changed = true;
+        }
+        if self.store.take_reopen_request() {
+            self.open_kind(Kind::Store);
+            changed = true;
+        }
+        if self.store.tick(self.net_on) {
             changed = true;
         }
         let request = Path::new("/tmp/rigel-terminal-dump.request");
@@ -934,6 +966,10 @@ impl App {
         self.focus = kind;
         if kind == Kind::Terminal {
             self.start_terminal();
+        }
+        if kind == Kind::Store {
+            self.store.set_network(self.net_on);
+            self.store.on_open();
         }
         self.dirty = true;
     }
@@ -1085,14 +1121,15 @@ impl App {
         );
     }
 
-    fn top_buttons(&self) -> [(Kind, Rect); 3] {
+    fn top_buttons(&self) -> [(Kind, Rect); 4] {
         let start = 196;
-        let bw = 108;
-        let gap = 10;
+        let bw = 92;
+        let gap = 8;
         [
             (Kind::Terminal, Rect::new(start, 7, bw, 30)),
             (Kind::Files, Rect::new(start + bw + gap, 7, bw, 30)),
             (Kind::Edit, Rect::new(start + (bw + gap) * 2, 7, bw, 30)),
+            (Kind::Store, Rect::new(start + (bw + gap) * 3, 7, bw, 30)),
         ]
     }
 
@@ -1141,13 +1178,14 @@ impl App {
         canvas.fill_rect(rect, BG_DARK);
         canvas.fill_rect(Rect::new(0, rect.y, w, 1), BORDER);
         let clip = Rect::new(0, rect.y, w, BOTTOM_HEIGHT);
+        let left_clip = Rect::new(0, rect.y, (w - 270).max(200), BOTTOM_HEIGHT);
         canvas.draw_text_clip(
             14,
             rect.y + 4,
-            "Click Terminal, Files or Edit. Network starts off; use the NET badge to turn it on.",
+            "Click a top-bar button. Network starts off; use the NET badge.",
             DIM,
             Font::Body,
-            clip,
+            left_clip,
         );
         canvas.draw_text_right(
             w - 14,
@@ -1196,6 +1234,7 @@ impl App {
             }
             Kind::Files => "real files on the Linux disk",
             Kind::Edit => "save real text files",
+            Kind::Store => "curated apps, real pacman, no account",
         };
         canvas.draw_text_right(
             close.x - 10,
@@ -1209,6 +1248,7 @@ impl App {
             Kind::Terminal => self.draw_terminal(canvas, win, active),
             Kind::Files => self.draw_files(canvas, win, active),
             Kind::Edit => self.draw_edit(canvas, win, active),
+            Kind::Store => self.store.draw(canvas, win.rect, active),
         }
     }
 
@@ -1545,6 +1585,7 @@ impl App {
                 Kind::Terminal => {}
                 Kind::Files => self.files_click(kind, &win, x, y),
                 Kind::Edit => self.edit_click(&win, x, y),
+                Kind::Store => self.store.handle_click(x, y, win.rect),
             }
             return;
         }
@@ -1688,6 +1729,12 @@ impl App {
                     self.open_kind(Kind::Edit);
                     return;
                 }
+                // Alt+4 (key 5) and Alt+5 (key 6) both open Store. Alt+5 is
+                // the shortcut shown in the docs; Alt+4 is the next free slot.
+                5 | 6 => {
+                    self.open_kind(Kind::Store);
+                    return;
+                }
                 _ => {}
             }
         }
@@ -1729,6 +1776,12 @@ impl App {
             Kind::Edit => {
                 self.edit_key(code);
                 self.dirty = true;
+            }
+            Kind::Store => {
+                let rect = self.windows[Kind::Store.index()].rect;
+                if self.store.handle_key(code, self.shift, self.ctrl, rect) {
+                    self.dirty = true;
+                }
             }
         }
     }

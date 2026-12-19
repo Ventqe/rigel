@@ -51,7 +51,9 @@ if [[ ! -x "$BOOTSTRAP_ROOT/usr/bin/pacman" ]]; then
     echo "==> Extracting Arch bootstrap"
     rm -rf "$BOOTSTRAP_DIR"
     mkdir -p "$BOOTSTRAP_DIR"
-    unshare -Urpf bash -c 'tar --zstd --numeric-owner -xpf "$1" -C "$2"' _ "$BOOTSTRAP_TAR" "$BOOTSTRAP_DIR"
+    # --no-same-owner keeps extraction working in single-uid user namespaces,
+    # where tar cannot chown to the archive's other numeric uids.
+    unshare -Urpf bash -c 'tar --zstd --no-same-owner -xpf "$1" -C "$2"' _ "$BOOTSTRAP_TAR" "$BOOTSTRAP_DIR"
 fi
 
 # Write the helper mount wrapper used only inside the bootstrap. pacstrap and

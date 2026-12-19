@@ -29,7 +29,7 @@ install -m 644 /usr/share/rigel/mirrorlist /etc/pacman.d/mirrorlist
 printf 'uninitialized\n' > /etc/machine-id
 chmod 444 /etc/machine-id
 
-chmod 755 /usr/bin/rigel-net /usr/bin/rigel-desktop /usr/bin/rigel-setup /usr/bin/rigel-setup-apply /home/rigel/hello.sh 2>/dev/null || true
+chmod 755 /usr/bin/rigel-net /usr/bin/rigel-desktop /usr/bin/rigel-setup /usr/bin/rigel-setup-apply /usr/bin/rigel-store /home/rigel/hello.sh 2>/dev/null || true
 chmod 440 /etc/sudoers.d/10-rigel-live
 chmod 600 /etc/shadow /etc/gshadow
 chmod 644 /etc/passwd /etc/group
