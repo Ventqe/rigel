@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rigel · A private OS for people who code</title>
-  <meta name="description" content="Rigel is a private Linux distro built on Arch Linux, with its own desktop written in Rust. Rigel 0.17 \"Arch Base\" boots a real Arch live ISO on BIOS and UEFI. 0.18 \"Ready to Code\" is in progress. No public ISO yet.">
+  <meta name="description" content="Rigel is a private Linux distro built on Arch Linux, with its own desktop written in Rust. Rigel 0.17 "Arch Base" boots a real Arch live ISO on BIOS and UEFI. 0.18 "Ready to Code" is in progress. No public ISO yet.">
   <meta name="theme-color" content="#080a0c">
   <meta name="color-scheme" content="dark">
   <meta property="og:title" content="Rigel · A private OS for people who code">
@@ -332,9 +332,9 @@
                 <div class="dsk-edit__line"><span class="dsk-edit__ln">2</span><span class="dsk-edit__tx"> </span></div>
                 <div class="dsk-edit__line"><span class="dsk-edit__ln">3</span><span class="dsk-edit__tx"><span class="dsk-kw">fn</span> <span class="dsk-fn">badge</span>(up: <span class="dsk-kw">bool</span>) -&gt; Chip {</span></div>
                 <div class="dsk-edit__line"><span class="dsk-edit__ln">4</span><span class="dsk-edit__tx">    <span class="dsk-kw">if</span> up {</span></div>
-                <div class="dsk-edit__line"><span class="dsk-edit__ln">5</span><span class="dsk-edit__tx">        Chip::on(<span class="dsk-str">\"NET ON\"</span>)</span></div>
+                <div class="dsk-edit__line"><span class="dsk-edit__ln">5</span><span class="dsk-edit__tx">        Chip::on(<span class="dsk-str">"NET ON"</span>)</span></div>
                 <div class="dsk-edit__line"><span class="dsk-edit__ln">6</span><span class="dsk-edit__tx">    } <span class="dsk-kw">else</span> {</span></div>
-                <div class="dsk-edit__line is-on"><span class="dsk-edit__ln">7</span><span class="dsk-edit__tx">        Chip::off(<span class="dsk-str">\"NET OFF\"</span>)</span></div>
+                <div class="dsk-edit__line is-on"><span class="dsk-edit__ln">7</span><span class="dsk-edit__tx">        Chip::off(<span class="dsk-str">"NET OFF"</span>)</span></div>
                 <div class="dsk-edit__line"><span class="dsk-edit__ln">8</span><span class="dsk-edit__tx">    }</span></div>
                 <div class="dsk-edit__line"><span class="dsk-edit__ln">9</span><span class="dsk-edit__tx">}</span></div>
               </div>
@@ -555,11 +555,11 @@
                 <span class="wf-line"><span class="wf-o">Linux rigel 6.12.4-arch1-1 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux</span></span>
                 <span class="wf-line wf-gap"></span>
                 <span class="wf-line"><span class="wf-p">rigel</span><span class="wf-sig">:~$</span> <span class="wf-cmd">cat /etc/os-release</span></span>
-                <span class="wf-line"><span class="wf-o">NAME=</span><span class="wf-w">\"Rigel Linux\"</span></span>
+                <span class="wf-line"><span class="wf-o">NAME=</span><span class="wf-w">"Rigel Linux"</span></span>
                 <span class="wf-line"><span class="wf-o">ID=</span><span class="wf-w">rigel</span></span>
                 <span class="wf-line"><span class="wf-o">ID_LIKE=</span><span class="wf-ok">arch</span></span>
-                <span class="wf-line"><span class="wf-o">PRETTY_NAME=</span><span class="wf-w">\"Rigel Linux\"</span></span>
-                <span class="wf-line"><span class="wf-o">HOME_URL=</span><span class="wf-w">\"https://github.com/Ventqe/rigel\"</span></span>
+                <span class="wf-line"><span class="wf-o">PRETTY_NAME=</span><span class="wf-w">"Rigel Linux"</span></span>
+                <span class="wf-line"><span class="wf-o">HOME_URL=</span><span class="wf-w">"https://github.com/Ventqe/rigel"</span></span>
               </div>
             </div>
           </div>
@@ -665,8 +665,8 @@
                 <span class="wf-line"><span class="wf-ok">●</span> <span class="wf-o">Edit</span> <span class="wf-k">desktop/src/bar.rs</span>  <span class="wf-ok">+14</span> <span class="wf-w">-2</span></span>
                 <span class="wf-line wf-gap"></span>
                 <span class="wf-line"><span class="wf-dim">@@ desktop/src/bar.rs @@</span></span>
-                <span class="wf-line wf-del">-    bar.push(Chip::new(\"ONLINE\"));</span>
-                <span class="wf-line wf-add">+    let label = if net.is_up() { \"NET ON\" } else { \"NET OFF\" };</span>
+                <span class="wf-line wf-del">-    bar.push(Chip::new("ONLINE"));</span>
+                <span class="wf-line wf-add">+    let label = if net.is_up() { "NET ON" } else { "NET OFF" };</span>
                 <span class="wf-line wf-add">+    bar.push(Chip::new(label).tone(Tone::Net));</span>
                 <span class="wf-line wf-gap"></span>
                 <span class="wf-line"><span class="wf-ok">●</span> <span class="wf-o">Done. Restart the desktop to see the new badge.</span></span>
