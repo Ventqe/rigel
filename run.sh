@@ -11,8 +11,15 @@
 #   ./run.sh                  # build, then boot the old own-kernel prototype in QEMU
 #   ./run.sh bios             # same as above
 #   ./run.sh uefi             # boot the UEFI prototype image (needs OVMF firmware)
+#   ./run.sh arch             # build the Rigel 0.17 Arch live ISO and boot it in QEMU (SeaBIOS)
 #   ./run.sh linux            # build and boot the Rigel 0.16 Linux image (Rigel desktop on Alpine Linux)
 #   ./run.sh bios -full-screen   # extra arguments go to QEMU
+#
+# Arch ISO options (environment):
+#   RIGEL_REBUILD_ARCH=1   force a rebuild of build/rigel-arch.iso
+#   RIGEL_SKIP_ARCH_BUILD=1 use the existing ISO even if sources are newer
+#   RIGEL_ARCH_UEFI=1      boot the ISO with UEFI (OVMF pflash)
+#   RIGEL_NO_NET=1         do not attach an e1000 NIC (default attaches one, guest link DOWN)
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,6 +32,66 @@ export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 # desktop userspace app. This mode does not build or use the old own-kernel
 # prototype. Networking is attached but the guest leaves eth0 DOWN by default.
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Rigel 0.17 "Arch Base": real Arch Linux live ISO with the Rigel desktop,
+# systemd, pacman and privacy defaults. The ISO is built by
+# scripts/build_arch_iso.sh; see arch/ for the archiso profile.
+# ---------------------------------------------------------------------------
+if [[ "${1:-}" == "arch" ]]; then
+    shift
+    ISO="$ROOT/build/rigel-arch.iso"
+    arch_need_build=0
+    if [[ ! -f "$ISO" ]]; then
+        arch_need_build=1
+    elif [[ "${RIGEL_SKIP_ARCH_BUILD:-0}" == "1" ]]; then
+        arch_need_build=0
+    elif [[ "${RIGEL_REBUILD_ARCH:-0}" == "1" ]]; then
+        arch_need_build=1
+    else
+        for f in "$ROOT/arch" "$ROOT/scripts/build_arch_iso.sh" "$ROOT/scripts/arch_iso_inner.sh" "$ROOT/linux/desktop" "$ROOT/build/rigel-desktop"; do
+            [[ -e "$f" ]] || continue
+            if [[ -n "$(find "$f" -newer "$ISO" -print -quit 2>/dev/null)" ]]; then
+                arch_need_build=1
+            fi
+        done
+    fi
+    if [[ "$arch_need_build" == "1" ]]; then
+        "$ROOT/scripts/build_arch_iso.sh"
+    fi
+    if [[ ! -f "$ISO" ]]; then
+        echo "==> Missing $ISO; run ./scripts/build_arch_iso.sh first" >&2
+        exit 1
+    fi
+    QEMU_BIN="${QEMU:-$(command -v qemu-system-x86_64)}"
+    qemu_args=(
+        -m 2048M
+        -smp 2
+        -drive "file=$ISO,media=cdrom,readonly=on,format=raw"
+        -boot d
+        -vga none
+        -device bochs-display
+        -no-reboot
+    )
+    if [[ "${RIGEL_ARCH_UEFI:-0}" == "1" ]]; then
+        OVMF_CODE="$ROOT/build/arch-tools/ovmf/OVMF_CODE.fd"
+        OVMF_VARS="$ROOT/build/arch-tools/ovmf/OVMF_VARS.fd"
+        if [[ ! -f "$OVMF_CODE" || ! -f "$OVMF_VARS" ]]; then
+            echo "==> Missing OVMF firmware in build/arch-tools/ovmf (run scripts/build_arch_iso.sh once)" >&2
+            exit 1
+        fi
+        cp -f "$OVMF_VARS" "$ROOT/build/arch-tools/ovmf/OVMF_VARS.run.fd"
+        qemu_args+=(
+            -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE"
+            -drive "if=pflash,format=raw,file=$ROOT/build/arch-tools/ovmf/OVMF_VARS.run.fd"
+        )
+    fi
+    if [[ "${RIGEL_NO_NET:-0}" != "1" ]]; then
+        qemu_args+=(-netdev user,id=n0 -device e1000,netdev=n0)
+    fi
+    echo "==> Starting QEMU with Rigel 0.17 Arch Base live ISO. Close the QEMU window to stop."
+    exec "$QEMU_BIN" "${qemu_args[@]}" "$@"
+fi
+
 if [[ "${1:-}" == "linux" ]]; then
     shift
     # Rebuild if artifacts are missing, if RIGEL_REBUILD_LINUX=1, or if the

@@ -1,0 +1,35 @@
+# Rigel 0.17 "Arch Base" live image packages.
+# One package name per line. The build script installs these into the live
+# root filesystem with pacman from the standard Arch repositories.
+#
+# Base system
+base
+systemd
+pacman
+mkinitcpio
+mkinitcpio-archiso
+linux
+ca-certificates
+tzdata
+# Required day-one developer tools
+bash
+coreutils
+git
+curl
+nano
+less
+nodejs
+npm
+python
+openssh
+sudo
+# Network: interface management and the on-demand DHCP client.
+# No NetworkManager and no automatically started network daemon.
+iproute2
+dhcpcd
+# linux-firmware is left out of the live image for now to keep it small.
+# Wi-Fi and laptop firmware support is tracked for a later milestone.
+
+syslinux
+archlinux-keyring
+inetutils

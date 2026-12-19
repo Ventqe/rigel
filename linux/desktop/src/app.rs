@@ -1,10 +1,15 @@
-//! Rigel 0.16 desktop: top bar, Terminal, Files and Edit windows.
+//! Rigel desktop: top bar, Terminal, Files and Edit windows.
+//!
+//! The version and edition name come from /etc/os-release, so the same
+//! binary shows 0.17 "Arch Base" on Rigel 0.17 and still shows 0.16
+//! "Linux Light" when rebuilt for the preserved Alpine image.
 
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use crate::gfx::{
@@ -18,7 +23,87 @@ use crate::pty::PtyShell;
 pub const TOP_HEIGHT: i32 = 44;
 pub const BOTTOM_HEIGHT: i32 = 26;
 pub const TITLE_HEIGHT: i32 = 30;
-pub const VERSION: &str = "0.16";
+struct DistroInfo {
+    is_rigel: bool,
+    version: String,
+    codename: String,
+}
+
+fn os_release_value(text: &str, key: &str) -> Option<String> {
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('#') {
+            continue;
+        }
+        let Some((name, value)) = line.split_once('=') else {
+            continue;
+        };
+        if name.trim() != key {
+            continue;
+        }
+        let value = value.trim();
+        let unquoted = if value.len() >= 2
+            && ((value.starts_with('"') && value.ends_with('"'))
+                || (value.starts_with('\'') && value.ends_with('\'')))
+        {
+            &value[1..value.len() - 1]
+        } else {
+            value
+        };
+        if !unquoted.is_empty() {
+            return Some(unquoted.to_string());
+        }
+    }
+    None
+}
+
+fn distro_info() -> &'static DistroInfo {
+    static INFO: OnceLock<DistroInfo> = OnceLock::new();
+    INFO.get_or_init(|| {
+        let text = fs::read_to_string("/etc/os-release").unwrap_or_default();
+        let name = os_release_value(&text, "NAME").unwrap_or_default();
+        let is_rigel = name == "Rigel";
+        let version = if is_rigel {
+            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.17".to_string())
+        } else {
+            "0.17".to_string()
+        };
+        // Never borrow an edition name from a non-Rigel host's os-release
+        // (for example Ubuntu's "noble" during --render-test).
+        let codename = if is_rigel {
+            os_release_value(&text, "VERSION_CODENAME")
+        } else {
+            None
+        }
+        .unwrap_or_else(|| {
+            if version == "0.16" {
+                "Linux Light".to_string()
+            } else {
+                "Arch Base".to_string()
+            }
+        });
+        DistroInfo { is_rigel, version, codename }
+    })
+}
+
+/// Running Rigel version, taken from /etc/os-release on a Rigel system.
+pub fn version() -> &'static str {
+    &distro_info().version
+}
+
+/// Edition name ("Arch Base" for 0.17, "Linux Light" for 0.16).
+pub fn codename() -> &'static str {
+    &distro_info().codename
+}
+
+pub fn edition_title() -> String {
+    format!("Rigel {} - {}", version(), codename())
+}
+
+/// True when /etc/os-release identifies this system as Rigel.
+pub fn is_rigel_distro() -> bool {
+    distro_info().is_rigel
+}
 
 pub fn log_line(text: &str) {
     println!("{text}");
@@ -64,8 +149,7 @@ pub struct Terminal {
     pub cols: i32,
     pub rows: i32,
     pub scroll: usize,
-    escape: bool,
-    escape_buf: String,
+    escape_kind: u8,
     pub spawn_error: Option<String>,
 }
 
@@ -79,8 +163,7 @@ impl Terminal {
             cols: 80,
             rows: 24,
             scroll: 0,
-            escape: false,
-            escape_buf: String::new(),
+            escape_kind: 0,
             spawn_error: None,
         }
     }
@@ -95,7 +178,7 @@ impl Terminal {
                 Some(pid)
             }
             Err(err) => {
-                self.spawn_error = Some(format!("Could not start /bin/sh in a pty: {err}"));
+                self.spawn_error = Some(format!("Could not start a shell in a pty: {err}"));
                 log_line(&format!("Rigel Terminal: shell failed: {err}"));
                 None
             }
@@ -105,21 +188,46 @@ impl Terminal {
     pub fn feed(&mut self, bytes: &[u8]) {
         let text = String::from_utf8_lossy(bytes);
         for ch in text.chars() {
-            if self.escape {
-                self.escape_buf.push(ch);
-                if ch.is_ascii_alphabetic() || ch == '~' {
-                    self.escape = false;
-                    self.escape_buf.clear();
-                } else if self.escape_buf.len() > 16 {
-                    self.escape = false;
-                    self.escape_buf.clear();
+            match self.escape_kind {
+                // Saw ESC: choose the control sequence type.
+                1 => {
+                    self.escape_kind = match ch {
+                        '[' => 2, // CSI: ends at a final byte in @..~
+                        ']' => 3, // OSC: ends at BEL or ST (ESC backslash)
+                        _ => 0,
+                    };
+                    continue;
                 }
-                continue;
+                // CSI sequence (cursor movement, bracketed paste, colours).
+                2 => {
+                    if ('@'..='~').contains(&ch) {
+                        self.escape_kind = 0;
+                    }
+                    continue;
+                }
+                // OSC payload (window title, shell integration markers).
+                3 => {
+                    if ch == '\x07' {
+                        self.escape_kind = 0;
+                    } else if ch == '\x1b' {
+                        self.escape_kind = 4;
+                    }
+                    continue;
+                }
+                // ESC inside an OSC: a backslash makes ST and ends the OSC.
+                4 => {
+                    if ch == '\\' || ch == '\x07' {
+                        self.escape_kind = 0;
+                    } else if ch != '\x1b' {
+                        self.escape_kind = 3;
+                    }
+                    continue;
+                }
+                _ => {}
             }
             match ch {
                 '\x1b' => {
-                    self.escape = true;
-                    self.escape_buf.clear();
+                    self.escape_kind = 1;
                 }
                 '\r' => {}
                 '\n' => {
@@ -173,7 +281,7 @@ impl Terminal {
     pub fn set_sample(&mut self, lines: Vec<String>) {
         self.sample = true;
         self.lines = lines;
-        self.current = "rigel:~# ".to_string();
+        self.current = "rigel:~$ ".to_string();
     }
 
     fn visual_lines(&self) -> Vec<String> {
@@ -585,19 +693,28 @@ fn default_home() -> PathBuf {
                 if !notes.exists() {
                     let _ = fs::write(
                         &notes,
-                        "Welcome to Rigel 0.16!\n\nThis is the Edit app. Type here, then press Ctrl+S to save.\nThe Terminal runs real Linux commands in /bin/sh.\n",
+                        format!(
+                            "Welcome to Rigel {}!\n\nThis is the Edit app. Type here, then press Ctrl+S to save.\nThe Terminal runs real Linux commands in a shell.\n",
+                            version()
+                        ),
                     );
                 }
                 let hello = home.join("hello.sh");
                 if !hello.exists() {
-                    let _ = fs::write(&hello, "#!/bin/sh\necho \"Hello from Rigel 0.16!\"\n");
+                    let _ = fs::write(
+                        &hello,
+                        format!("#!/bin/sh\necho \"Hello from Rigel {}!\"\n", version()),
+                    );
                     let _ = fs::set_permissions(&hello, fs::Permissions::from_mode(0o755));
                 }
                 let readme = home.join("README.txt");
                 if !readme.exists() {
                     let _ = fs::write(
                         &readme,
-                        "Rigel 0.16 - Linux Light\n\nDesktop: Terminal, Files and Edit in the top bar.\nNetwork is OFF by default. Use the NET OFF badge or /usr/sbin/rigel-net on.\n",
+                        format!(
+                            "{}\n\nDesktop: Terminal, Files and Edit in the top bar.\nNetwork is OFF by default. Use the NET OFF badge or /usr/sbin/rigel-net on.\n",
+                            edition_title()
+                        ),
                     );
                 }
                 return home;
@@ -616,9 +733,24 @@ unsafe extern "C" {
 }
 
 fn read_network_state() -> bool {
-    if let Ok(flags) = fs::read_to_string("/sys/class/net/eth0/flags") {
-        if let Ok(value) = u32::from_str_radix(flags.trim().trim_start_matches("0x"), 16) {
-            return (value & 1) != 0;
+    // Any non-loopback interface with IFF_UP set means the user turned the
+    // network on. This covers eth0 and predictable names such as ens3/enp0s3.
+    let Ok(entries) = fs::read_dir("/sys/class/net") else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name == "lo" {
+            continue;
+        }
+        let flags_path = entry.path().join("flags");
+        if let Ok(flags) = fs::read_to_string(flags_path) {
+            if let Ok(value) = u32::from_str_radix(flags.trim().trim_start_matches("0x"), 16) {
+                if (value & 1) != 0 {
+                    return true;
+                }
+            }
         }
     }
     false
@@ -656,24 +788,26 @@ impl App {
     pub fn new_render(width: i32, height: i32) -> Self {
         let mut terminal = Terminal::new();
         terminal.set_sample(vec![
-            "Rigel 0.16 - Linux Light".into(),
+            edition_title(),
             "a private OS for people who code.".into(),
             String::new(),
-            "rigel:~# uname -a".into(),
-            "Linux rigel 7.3.9-0-virt #1 SMP x86_64 Linux".into(),
-            "rigel:~# cat /etc/os-release".into(),
+            "rigel:~$ uname -a".into(),
+            "Linux rigel 7.x x86_64 GNU/Linux".into(),
+            "rigel:~$ cat /etc/os-release".into(),
             "NAME=\"Rigel\"".into(),
-            "PRETTY_NAME=\"Rigel 0.16\"".into(),
+            format!("PRETTY_NAME=\"Rigel {}\"", version()),
             "ID=rigel".into(),
-            "rigel:~# echo hello | tr a-z A-Z".into(),
+            "ID_LIKE=arch".into(),
+            "rigel:~$ echo hello | tr a-z A-Z".into(),
             "HELLO".into(),
         ]);
         let mut files = Files::new(PathBuf::from("/"));
         files.set_sample();
         let mut edit = EditBuffer::from_text(PathBuf::from("/home/rigel/notes.txt"), "");
-        edit.set_sample(
-            "Welcome to Rigel 0.16!\n\nThis is the Edit app. Type here, then press Ctrl+S to save.\nThe Terminal runs real Linux commands in /bin/sh.\n",
-        );
+        edit.set_sample(&format!(
+            "Welcome to Rigel {}!\n\nThis is the Edit app. Type here, then press Ctrl+S to save.\nThe Terminal runs real Linux commands in a shell.\n",
+            version()
+        ));
         let mut app = Self::base(
             width,
             height,
@@ -914,7 +1048,7 @@ impl App {
         canvas.fill_rect(Rect::new(0, TOP_HEIGHT - 2, w, 2), TOP_LINE);
         canvas.draw_mark(28, 21, 17.0, 255);
         canvas.draw_text_font(54, 7, "RIGEL", TEXT, Font::Brand);
-        canvas.draw_text_font(54 + text_width("RIGEL", Font::Brand) + 10, 19, VERSION, ACCENT, Font::Body);
+        canvas.draw_text_font(54 + text_width("RIGEL", Font::Brand) + 10, 19, version(), ACCENT, Font::Body);
         let full = Rect::new(0, 0, w, TOP_HEIGHT);
         for (kind, rect) in self.top_buttons() {
             let active = self.focus == kind && self.windows[kind.index()].open;
@@ -960,7 +1094,7 @@ impl App {
         canvas.draw_text_right(
             w - 14,
             rect.y + 4,
-            "Rigel 0.16 - Linux Light",
+            edition_title().as_str(),
             FAINT,
             Font::Body,
             clip,
@@ -995,7 +1129,13 @@ impl App {
         canvas.draw_text_center(close.x + close.w / 2, close.y + 3, "x", TEXT, Font::Body, close);
         // Header subtitle.
         let subtitle = match kind {
-            Kind::Terminal => "real /bin/sh on a pty",
+            Kind::Terminal => {
+                if Path::new("/bin/bash").is_file() {
+                    "real bash on a pty"
+                } else {
+                    "real /bin/sh on a pty"
+                }
+            }
             Kind::Files => "real files on the Linux disk",
             Kind::Edit => "save real text files",
         };
@@ -1032,29 +1172,32 @@ impl App {
         let mut y = clip.y;
         for (i, line) in visual.iter().skip(start).enumerate() {
             let is_prompt_line = line.starts_with("rigel:");
-            let color = if line.starts_with("Rigel 0.16") || line.starts_with("a private") {
+            let color = if line.starts_with("Rigel ") || line.starts_with("a private") {
                 ACCENT
             } else if is_prompt_line {
                 TEXT
             } else {
                 DIM
             };
-            // Prompt part in teal, rest in text.
-            if let Some(pos) = line.find('#') {
-                if is_prompt_line {
-                    let (prompt, rest) = line.split_at(pos + 1);
-                    canvas.draw_text_clip(clip.x, y, prompt, ACCENT, Font::Body, clip);
-                    let offset = prompt.chars().count() as i32 * cw;
-                    canvas.draw_text_clip(clip.x + offset, y, rest, TEXT, Font::Body, clip);
-                    if i == rows - 1 && active {
-                        let cx = clip.x + line.chars().count() as i32 * cw;
-                        if cx < clip.right() - 2 {
-                            canvas.fill_rect_clip(Rect::new(cx + 1, y + 1, 8, 15), clip, ACCENT);
-                        }
+            // Prompt part in teal, rest in text. Prompts end in $ (user) or # (root).
+            let prompt_end = if is_prompt_line {
+                line.find('#').or_else(|| line.find('$'))
+            } else {
+                None
+            };
+            if let Some(pos) = prompt_end {
+                let (prompt, rest) = line.split_at(pos + 1);
+                canvas.draw_text_clip(clip.x, y, prompt, ACCENT, Font::Body, clip);
+                let offset = prompt.chars().count() as i32 * cw;
+                canvas.draw_text_clip(clip.x + offset, y, rest, TEXT, Font::Body, clip);
+                if i == rows - 1 && active {
+                    let cx = clip.x + line.chars().count() as i32 * cw;
+                    if cx < clip.right() - 2 {
+                        canvas.fill_rect_clip(Rect::new(cx + 1, y + 1, 8, 15), clip, ACCENT);
                     }
-                    y += lh;
-                    continue;
                 }
+                y += lh;
+                continue;
             }
             canvas.draw_text_clip(clip.x, y, line, color, Font::Body, clip);
             y += lh;

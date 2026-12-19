@@ -1,0 +1,8 @@
+# Rigel live ISO: the live root is already mounted from the ISO squashfs by the
+# archiso initramfs. systemd 262's 99-systemd.rules asks systemd to attach the
+# boot CD (/dev/sr0) to a loop device to expose El Torito GPT partitions. On
+# OVMF that unit fails and leaves the live system in "degraded" state, and the
+# live image does not need it. Clear that want for optical drives after
+# 99-systemd.rules has run.
+SUBSYSTEM=="block", ENV{ID_CDROM}=="1", ENV{ID_PART_GPT_AUTO_ROOT_DISK_NEEDS_LOOP}=="1", \
+  ENV{SYSTEMD_WANTS}=""

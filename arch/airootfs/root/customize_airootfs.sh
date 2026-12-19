@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Runs inside the new live rootfs during the Arch ISO build.
+# Creates the live user rigel. File ownership of /home/rigel is applied at
+# boot by systemd-tmpfiles (etc/tmpfiles.d/rigel.conf), because the cloud
+# build runs in a user namespace and cannot chown to uid 1000.
+set -euo pipefail
+
+for grp in wheel input video audio render tty; do
+    groupadd -f "$grp"
+done
+
+if ! id rigel >/dev/null 2>&1; then
+    useradd -M -u 1000 -d /home/rigel -s /bin/bash \
+        -G wheel,input,video,audio,render,tty rigel
+fi
+
+# Keep the live account passwordless for autologin and NOPASSWD sudo.
+passwd -d rigel >/dev/null 2>&1 || true
+usermod -aG wheel,input,video,audio,render,tty rigel
+
+# Overwrite package-owned files with the Rigel versions now that the packages
+# are installed (putting them in airootfs would conflict with pacstrap).
+rm -f /etc/os-release /etc/issue /etc/hosts
+install -m 644 /usr/share/rigel/os-release /etc/os-release
+install -m 644 /usr/share/rigel/issue /etc/issue
+install -m 644 /usr/share/rigel/hosts /etc/hosts
+install -m 644 /usr/share/rigel/pacman.conf /etc/pacman.conf
+install -m 644 /usr/share/rigel/mirrorlist /etc/pacman.d/mirrorlist
+printf 'uninitialized\n' > /etc/machine-id
+chmod 444 /etc/machine-id
+
+chmod 755 /usr/bin/rigel-net /usr/bin/rigel-desktop /home/rigel/hello.sh 2>/dev/null || true
+chmod 440 /etc/sudoers.d/10-rigel-live
+chmod 600 /etc/shadow /etc/gshadow
+chmod 644 /etc/passwd /etc/group
+chmod 755 /root 2>/dev/null || true
+
+# Make sure the live desktop and serial rescue gettys are enabled.
+systemctl enable getty@tty1.service serial-getty@ttyS0.service >/dev/null 2>&1 || true
+
+# Populate the pacman keyring now (the live ISO has no network at boot;
+# this lets pacman -Sy / -S work later once the user runs `rigel-net on`).
+if [ ! -s /etc/pacman.d/gnupg/trustdb.gpg ]; then
+    pacman-key --init
+    pacman-key --populate archlinux
+fi

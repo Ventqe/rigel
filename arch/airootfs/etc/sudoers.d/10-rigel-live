@@ -1,0 +1,3 @@
+# Rigel live image: the live desktop user may run commands as root with sudo.
+# The live user has no password because the image is a read-only demo/live ISO.
+rigel ALL=(ALL:ALL) NOPASSWD: ALL

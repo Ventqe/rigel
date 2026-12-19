@@ -3,6 +3,8 @@
 use std::ffi::{CStr, CString};
 use std::io;
 use std::os::raw::{c_char, c_int, c_short, c_ulong, c_void};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 const O_RDWR: c_int = 2;
@@ -55,6 +57,17 @@ unsafe extern "C" {
 
 static LAST_CHILD: AtomicI32 = AtomicI32::new(0);
 
+/// Pick bash when it is installed and executable, otherwise the POSIX shell.
+pub fn shell_program() -> &'static str {
+    let bash = Path::new("/bin/bash");
+    if let Ok(meta) = bash.metadata() {
+        if meta.is_file() && (meta.permissions().mode() & 0o111) != 0 {
+            return "/bin/bash";
+        }
+    }
+    "/bin/sh"
+}
+
 pub struct PtyShell {
     pub master: c_int,
     pub child: c_int,
@@ -89,17 +102,32 @@ impl PtyShell {
         let ws = WinSize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 };
         unsafe { ioctl(master, TIOCSWINSZ, &ws as *const WinSize) };
 
-        let sh_path = CString::new("/bin/sh").unwrap();
-        let arg0 = CString::new("sh").unwrap();
+        let program = shell_program();
+        let sh_path = CString::new(program).unwrap();
+        let arg0 = CString::new(program.rsplit('/').next().unwrap_or("sh")).unwrap();
         let arg1 = CString::new("-l").unwrap();
+        let shell_name = CString::new("SHELL").unwrap();
+        let shell_val = CString::new(program).unwrap();
         let term = CString::new("TERM").unwrap();
         let term_val = CString::new("xterm-256color").unwrap();
         let cols_env_name = CString::new("COLUMNS").unwrap();
         let cols_env_val = CString::new(cols.to_string()).unwrap();
         let rows_env_name = CString::new("LINES").unwrap();
         let rows_env_val = CString::new(rows.to_string()).unwrap();
+        // Keep the current user's home directory. The desktop runs as the
+        // live user (rigel) on Arch and as root on the Alpine image.
+        let home = std::env::var("HOME")
+            .ok()
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| {
+                if Path::new("/home/rigel").is_dir() {
+                    "/home/rigel".to_string()
+                } else {
+                    "/root".to_string()
+                }
+            });
         let home_name = CString::new("HOME").unwrap();
-        let home_val = CString::new("/root").unwrap();
+        let home_val = CString::new(home.clone()).unwrap();
         let path_name = CString::new("PATH").unwrap();
         let path_val = CString::new("/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin").unwrap();
 
@@ -118,6 +146,7 @@ impl PtyShell {
             }
         }
         let extras = [
+            (shell_name, shell_val),
             (term, term_val),
             (cols_env_name, cols_env_val),
             (rows_env_name, rows_env_val),
@@ -153,7 +182,7 @@ impl PtyShell {
                     close(slave);
                 }
                 close(master);
-                let _ = std::env::set_current_dir("/");
+                let _ = std::env::set_current_dir(&home);
                 execve(sh_path.as_ptr(), argv_vec.as_mut_ptr(), envp_vec.as_ptr());
                 _exit(127);
             }

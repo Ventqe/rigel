@@ -1,4 +1,4 @@
-//! Rigel 0.16 desktop entry point.
+//! Rigel desktop entry point. The version string comes from /etc/os-release.
 //!
 //! Modes:
 //!   rigel-desktop                 framebuffer desktop (Terminal, Files, Edit)
@@ -17,7 +17,7 @@ use std::os::raw::{c_int, c_ulong};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use app::{App, EditBuffer, Kind, VERSION, log_line};
+use app::{App, EditBuffer, Kind, log_line, version};
 use gfx::{Canvas, Framebuffer, Rect, find_framebuffer, write_ppm};
 use pty::PtyShell;
 
@@ -67,11 +67,11 @@ fn main() {
                 }
             }
             "--version" => {
-                println!("Rigel desktop {VERSION}");
+                println!("Rigel desktop {}", version());
                 return;
             }
             "--help" | "-h" => {
-                println!("Rigel desktop {VERSION}");
+                println!("Rigel desktop {}", version());
                 println!("Usage: rigel-desktop [--fb PATH] [--serial-input]");
                 println!("       rigel-desktop --selftest");
                 println!("       rigel-desktop --render-test OUT.ppm [--size WxH]");
@@ -200,11 +200,12 @@ fn run_desktop(fb_arg: Option<&str>, serial_input: bool) -> i32 {
 fn run_serial_shell_fallback() -> i32 {
     // If there is no framebuffer, a logged-in serial or console shell is the
     // fallback. If stdin is not a terminal, print a clear message and fail.
-    let status = std::process::Command::new("/bin/sh").arg("-l").status();
+    let program = pty::shell_program();
+    let status = std::process::Command::new(program).arg("-l").status();
     match status {
         Ok(s) => s.code().unwrap_or(0),
         Err(err) => {
-            log_line(&format!("Rigel desktop: could not start /bin/sh fallback: {err}"));
+            log_line(&format!("Rigel desktop: could not start {program} fallback: {err}"));
             1
         }
     }
@@ -273,7 +274,7 @@ fn run_selftest() -> i32 {
     let verbose = |text: &str| {
         log_line(text);
     };
-    verbose(&format!("Rigel desktop {VERSION} selftest: start"));
+    verbose(&format!("Rigel desktop {} selftest: start", version()));
 
     // System facts (host or guest).
     let uname = std::process::Command::new("uname").arg("-a").output()
@@ -319,7 +320,8 @@ fn run_selftest() -> i32 {
     ];
     let require_rigel = Path::new("/etc/rigel-release").exists()
         || std::env::var("RIGEL_REQUIRE_DISTRO").ok().as_deref() == Some("1")
-        || hostname.trim() == "rigel";
+        || hostname.trim() == "rigel"
+        || app::is_rigel_distro();
     for (name, command, expected) in checks {
         match shell_command(&mut shell, command, Duration::from_secs(10)) {
             Ok(output) => {
@@ -332,8 +334,25 @@ fn run_selftest() -> i32 {
                 }
                 if name == "os-release" {
                     if require_rigel {
-                        if !cleaned.contains("NAME=\"Rigel\"") || !cleaned.contains("PRETTY_NAME=\"Rigel 0.16\"") {
-                            log_line("RIGEL_LINUX_SELFTEST_FAIL: /etc/os-release is not Rigel 0.16");
+                        let value_of = |key: &str| {
+                            cleaned
+                                .lines()
+                                .filter_map(|line| line.trim().split_once('='))
+                                .find(|(k, _)| k.trim() == key)
+                                .map(|(_, v)| v.trim().trim_matches('"').to_string())
+                                .unwrap_or_default()
+                        };
+                        let os_name = value_of("NAME");
+                        let os_version = value_of("VERSION_ID");
+                        let os_pretty = value_of("PRETTY_NAME");
+                        if os_name != "Rigel"
+                            || os_version != version()
+                            || !os_pretty.starts_with("Rigel ")
+                        {
+                            log_line(&format!(
+                                "RIGEL_LINUX_SELFTEST_FAIL: /etc/os-release is not Rigel {} (NAME={os_name:?}, VERSION_ID={os_version:?}, PRETTY_NAME={os_pretty:?})",
+                                version()
+                            ));
                             return 1;
                         }
                     } else {

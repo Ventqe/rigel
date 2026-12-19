@@ -585,9 +585,12 @@ impl Framebuffer {
                             dst.add(2).write((value >> 16) as u8);
                         }
                         16 => {
-                            let r5 = (r * 31 / 255) << self.red.offset;
-                            let g6 = (g * 63 / 255) << self.green.offset;
-                            let b5 = (b * 31 / 255) << self.blue.offset;
+                            let rl = self.red.length.clamp(1, 8);
+                            let gl = self.green.length.clamp(1, 8);
+                            let bl = self.blue.length.clamp(1, 8);
+                            let r5 = ((r * ((1 << rl) - 1)) / 255) << self.red.offset;
+                            let g6 = ((g * ((1 << gl) - 1)) / 255) << self.green.offset;
+                            let b5 = ((b * ((1 << bl) - 1)) / 255) << self.blue.offset;
                             let value = (r5 | g6 | b5) as u16;
                             let dst = row.add(x * bytes_per_pixel) as *mut u16;
                             dst.write_unaligned(value);
@@ -608,6 +611,17 @@ impl Drop for Framebuffer {
     }
 }
 
+fn framebuffer_openable(path: &str) -> bool {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .is_ok()
+}
+
+/// Finds a usable framebuffer. KMS drivers such as bochs-drm and simpledrm,
+/// and the firmware efifb, all expose /dev/fbN through fbdev emulation.
+/// Prefer bochs-drm and simpledrm over efifb when more than one exists.
 pub fn find_framebuffer(explicit: Option<&str>) -> Option<String> {
     if let Some(value) = explicit {
         if !value.is_empty() {
@@ -619,9 +633,46 @@ pub fn find_framebuffer(explicit: Option<&str>) -> Option<String> {
             return Some(value);
         }
     }
-    for candidate in ["/dev/fb0", "/dev/graphics/fb0"] {
-        if std::path::Path::new(candidate).exists() {
-            return Some(candidate.to_string());
+    let mut found: Vec<(u8, u32, String)> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir("/sys/class/graphics") {
+        for entry in entries.flatten() {
+            let sys_name = entry.file_name().to_string_lossy().to_string();
+            let Some(index_text) = sys_name.strip_prefix("fb") else {
+                continue;
+            };
+            let Ok(index) = index_text.parse::<u32>() else {
+                continue;
+            };
+            let driver = std::fs::read_to_string(entry.path().join("name"))
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_lowercase();
+            let rank = if driver.contains("bochs") {
+                0
+            } else if driver.contains("simpledrm") {
+                1
+            } else if driver.contains("efifb") {
+                2
+            } else {
+                3
+            };
+            let dev = format!("/dev/{sys_name}");
+            if framebuffer_openable(&dev) {
+                found.push((rank, index, dev));
+            }
+        }
+    }
+    found.sort();
+    if let Some((_, _, path)) = found.into_iter().next() {
+        return Some(path);
+    }
+    // No sysfs entry (or unreadable): try the usual device nodes in order.
+    for index in 0..8 {
+        for pattern in ["/dev/fb{}", "/dev/graphics/fb{}"] {
+            let candidate = pattern.replace("{}", &index.to_string());
+            if framebuffer_openable(&candidate) {
+                return Some(candidate);
+            }
         }
     }
     None

@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+# Rigel 0.17 network helper: networking is OFF at boot and only turns on when
+# the user asks for it. No NetworkManager and no automatic DHCP client run at
+# boot; this script calls dhcpcd only for the "on" action.
+#
+# Usage:
+#   rigel-net on [iface]      bring the first non-loopback link up and run dhcpcd
+#   rigel-net off [iface]     stop dhcpcd, flush IPv4 addresses and set link down
+#   rigel-net status [iface]  print link state and IPv4 address (always exits 0)
+#   rigel-net toggle [iface]  run "on" when down, "off" when up
+#
+# The desktop top-bar NET OFF / NET ON badge uses this script at
+# /usr/sbin/rigel-net. It reads the interface flags from sysfs to decide the
+# badge state, so this script does not need special output for the badge; the
+# output below is for people and for scripts.
+
+set -u
+
+DHCPCD="${RIGEL_DHCPCD:-/usr/bin/dhcpcd}"
+WAIT_STEPS="${RIGEL_NET_WAIT_STEPS:-24}"   # 24 * 0.5 s = 12 s
+WAIT_STEP_SECS="${RIGEL_NET_WAIT_SECS:-0.5}"
+
+usage() {
+    cat <<'EOF'
+Usage: rigel-net on|off|status|toggle [interface]
+
+Networking is OFF after every boot. No DHCP client runs until you run
+"rigel-net on" (or click the NET OFF badge in the desktop).
+EOF
+}
+
+# Pick the first real non-loopback interface. QEMU may name it eth0 or ens3.
+pick_iface() {
+    local requested="${1:-}" path name
+    if [ -n "$requested" ]; then
+        printf '%s\n' "$requested"
+        return 0
+    fi
+    if [ -d /sys/class/net/eth0 ]; then
+        printf '%s\n' "eth0"
+        return 0
+    fi
+    for path in /sys/class/net/*; do
+        [ -e "$path" ] || continue
+        name="${path##*/}"
+        [ "$name" = "lo" ] && continue
+        [ -e "$path/device" ] || continue
+        printf '%s\n' "$name"
+        return 0
+    done
+    for path in /sys/class/net/*; do
+        [ -e "$path" ] || continue
+        name="${path##*/}"
+        [ "$name" = "lo" ] && continue
+        printf '%s\n' "$name"
+        return 0
+    done
+    return 1
+}
+
+iface_exists() {
+    [ -n "$1" ] && [ -e "/sys/class/net/$1" ]
+}
+
+iface_is_up() {
+    local state
+    state="$(cat "/sys/class/net/$1/operstate" 2>/dev/null || true)"
+    [ "$state" = "up" ]
+}
+
+first_ipv4() {
+    ip -4 -o addr show dev "$1" scope global 2>/dev/null \
+        | awk '{print $4}' | head -n 1
+}
+
+print_status() {
+    local iface="$1" state addr
+    if ! iface_exists "$iface"; then
+        echo "NET OFF: no network interface found"
+        return 0
+    fi
+    state="$(cat "/sys/class/net/$iface/operstate" 2>/dev/null || echo unknown)"
+    addr="$(first_ipv4 "$iface")"
+    if [ "$state" = "up" ] && [ -n "$addr" ]; then
+        echo "NET ON: $iface is up, IPv4 $addr (DHCP via dhcpcd)"
+    elif [ "$state" = "up" ]; then
+        echo "NET IDLE: $iface is up, no IPv4 address"
+    else
+        echo "NET OFF: $iface is down (no DHCP client, no traffic)"
+    fi
+    return 0
+}
+
+# Stop dhcpcd for an interface and make sure its proxy helper processes are
+# gone too. dhcpcd can leave privileged/control proxy children alive for a
+# moment after the main process exits; networking is "off" only when none run.
+stop_dhcpcd() {
+    local iface="$1" i
+    "$DHCPCD" -x "$iface" >/dev/null 2>&1 || true
+    i=0
+    while [ "$i" -lt 20 ]; do
+        pgrep -x dhcpcd >/dev/null 2>&1 || break
+        i=$((i + 1))
+        sleep 0.1
+    done
+    if pgrep -x dhcpcd >/dev/null 2>&1; then
+        pkill -TERM -x dhcpcd 2>/dev/null || true
+        sleep 0.2
+        pkill -KILL -x dhcpcd 2>/dev/null || true
+    fi
+}
+
+action_on() {
+    local iface="$1" addr i
+    if ! iface_exists "$iface"; then
+        echo "rigel-net: network interface '$iface' does not exist" >&2
+        return 1
+    fi
+    if ! ip link set dev "$iface" up; then
+        echo "rigel-net: could not bring $iface up" >&2
+        return 1
+    fi
+    if [ ! -x "$DHCPCD" ]; then
+        echo "rigel-net: dhcpcd is not installed at $DHCPCD" >&2
+        ip link set dev "$iface" down 2>/dev/null || true
+        return 1
+    fi
+    # Ask dhcpcd for a lease on this interface only. It is the only process
+    # that talks DHCP, and only after this explicit action.
+    "$DHCPCD" -4 -b "$iface" >/dev/null 2>&1 || true
+    i=0
+    addr=""
+    while [ "$i" -lt "$WAIT_STEPS" ]; do
+        addr="$(first_ipv4 "$iface")"
+        if [ -n "$addr" ]; then
+            break
+        fi
+        i=$((i + 1))
+        sleep "$WAIT_STEP_SECS"
+    done
+    if [ -z "$addr" ]; then
+        stop_dhcpcd "$iface"
+        ip -4 addr flush dev "$iface" scope global 2>/dev/null || true
+        ip link set dev "$iface" down 2>/dev/null || true
+        echo "rigel-net: $iface is up but no IPv4 lease arrived; network left off" >&2
+        return 1
+    fi
+    print_status "$iface"
+    return 0
+}
+
+action_off() {
+    local iface="$1"
+    if ! iface_exists "$iface"; then
+        echo "NET OFF: network interface '$iface' does not exist"
+        return 0
+    fi
+    stop_dhcpcd "$iface"
+    ip -4 addr flush dev "$iface" scope global 2>/dev/null || true
+    ip link set dev "$iface" down 2>/dev/null || true
+    print_status "$iface"
+    return 0
+}
+
+main() {
+    local action="${1:-status}" iface rc
+    case "$action" in
+        -h|--help|help)
+            usage
+            return 0
+            ;;
+    esac
+    if [ "$#" -gt 2 ]; then
+        usage >&2
+        return 2
+    fi
+    iface="$(pick_iface "${2:-}")" || iface=""
+    case "$action" in
+        on)
+            [ -n "$iface" ] || { echo "rigel-net: no network interface found" >&2; return 1; }
+            action_on "$iface"
+            ;;
+        off)
+            [ -n "$iface" ] || { echo "NET OFF: no network interface found"; return 0; }
+            action_off "$iface"
+            ;;
+        status)
+            if [ -z "$iface" ]; then
+                echo "NET OFF: no network interface found"
+            else
+                print_status "$iface"
+            fi
+            return 0
+            ;;
+        toggle)
+            [ -n "$iface" ] || { echo "rigel-net: no network interface found" >&2; return 1; }
+            if iface_is_up "$iface"; then
+                action_off "$iface"
+            else
+                action_on "$iface"
+            fi
+            ;;
+        *)
+            echo "rigel-net: unknown action '$action'" >&2
+            usage >&2
+            return 2
+            ;;
+    esac
+}
+
+main "$@"

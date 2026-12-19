@@ -1,0 +1,9 @@
+Rigel 0.17 - "Arch Base"
+a private OS for people who code.
+
+pacman is installed and its database is populated in this live image.
+The network is OFF at boot (no DHCP, no telemetry). Turn it on when you need it:
+  rigel-net on | off | status
+or click the NET OFF badge in the desktop top bar.
+
+Desktop user: rigel (passwordless sudo). Root shell: this serial console tty.

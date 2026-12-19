@@ -1,0 +1,15 @@
+NAME="Rigel"
+PRETTY_NAME="Rigel 0.17"
+ID=rigel
+ID_LIKE=arch
+BUILD_ID=rolling
+VERSION_ID="0.17"
+VERSION="0.17 (Arch Base)"
+VERSION_CODENAME="Arch Base"
+ANSI_COLOR="1;36"
+HOME_URL="https://github.com/Ventqe/rigel"
+DOCUMENTATION_URL="https://github.com/Ventqe/rigel/blob/main/README.md"
+SUPPORT_URL="https://github.com/Ventqe/rigel"
+BUG_REPORT_URL="https://github.com/Ventqe/rigel/issues"
+PRIVACY_POLICY_URL="https://github.com/Ventqe/rigel/blob/main/docs/ROUND17.md"
+LOGO=rigel
