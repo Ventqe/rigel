@@ -26,6 +26,11 @@ installer, encrypted home and normal login remain in place. The Alpine Linux
 (milestones 1 to 15) remain in this repository as history and research,
 alongside the Arch path.
 
+The parallel branch `rigel-store` adds **Rigel Store**, a private app store
+window inside the desktop with a real `pacman` install/remove path, CLI and
+screenshot. See [Rigel Store](#rigel-store) below and
+[docs/ROUND-STORE.md](docs/ROUND-STORE.md).
+
 ![Rigel Setup wizard on first boot in QEMU](docs/assets/rigel-setup.png)
 
 *Rigel first-boot setup: graphite/teal wizard in front of the live desktop,
@@ -245,7 +250,8 @@ or any installer code path.
 
 | Part | What it does |
 | --- | --- |
-| **Top bar** | Rigel wordmark, version from `/etc/os-release` (`0.20` on the live ISO and installed system), buttons for **Terminal**, **Files** and **Edit**, the **NET OFF / NET ON** badge (click to toggle the network), and the clock. |
+| **Top bar** | Rigel wordmark, version from `/etc/os-release` (`0.21` on the live ISO and installed system), buttons for **Terminal**, **Files**, **Edit** and **Store**, the **NET OFF / NET ON** badge (click to toggle the network), and the clock. |
+| **Store** | Curated app catalogue with categories, keyboard search, detail pane with honest "Written in Rust" / "Standard app" badges, and real `pacman` install/remove. `rigel-store` opens it or runs the same code as a CLI. No account or telemetry. See [Rigel Store](#rigel-store). |
 | **Setup wizard** | Modal first-boot window drawn by the same renderer: Welcome, Network, Coding, Agents, Privacy, Install and Finish. Reopen with `rigel-setup`. |
 | **Installer** | Guided graphite/teal disk installer: Disk, Account, Encryption, Summary, Progress and Done. Open from the setup Finish screen or with `rigel-install`. |
 | **Terminal** | Real VT/xterm-compatible terminal emulator on a pty: `bash` on Arch, `/bin/sh` fallback on Alpine. Draws a live cell grid with colours and cursor; runs full-screen programs such as vim, htop, less, fzf, tmux, `claude` and `codex`. Has scrollback, mouse selection, copy/paste, mouse reporting and a resize grip. |
@@ -273,6 +279,14 @@ installer use `Up/Down/Tab/Shift+Tab/Left/Right` to move, `Enter` to
 activate, `Space` to tick a checkbox and normal typing in text fields;
 clicking works too.
 
+Useful keys: `Alt+1`, `Alt+2`, `Alt+3` focus Terminal, Files and Edit;
+`Alt+5` (or `Alt+4`) opens Store; `Ctrl+S` saves in Edit; `Ctrl+Alt+Q` leaves
+the desktop loop cleanly. In Store, just type to search, use `Tab` to switch
+panes, arrows to move, `Enter` to select or act, `Esc` to go back and `Ctrl+R`
+to reread installed state. In the setup wizard and installer use
+`Up/Down/Tab/Shift+Tab/Left/Right` to move, `Enter` to activate, `Space` to
+tick a checkbox and normal typing in text fields; clicking works too.
+
 You can also start the desktop by hand in the guest:
 
 ```sh
@@ -281,9 +295,66 @@ rigel-desktop --setup         # start with the setup wizard open
 rigel-desktop --install       # start with the installer open
 rigel-desktop --selftest      # non-interactive Terminal/Files/Edit self-test
 rigel-desktop --render-test out.ppm --size 1280x800   # draw UI to a PPM file
+rigel-desktop --render-store out.ppm --store-query ripgrep --store-detail
 rigel-setup                   # reopen the setup wizard in the running desktop
 rigel-install                 # reopen the installer in the running desktop
+rigel-store                   # open Store in the running desktop
+rigel-store search ripgrep    # search the catalogue from the Terminal
+rigel-store info ripgrep      # show source, badge, licence, command, state
+rigel-store install ripgrep   # real pacman install (network must be on)
+rigel-store remove ripgrep    # real pacman -Rns removal
 ```
+
+## Rigel Store
+
+![Rigel Store in the Rigel desktop, captured from QEMU](docs/assets/rigel-store.png)
+
+*Real QEMU screendump: Store window after ripgrep was installed through the
+window's own Install action (real PS/2 key events) in the live ISO, with the
+network on and the installed state read back from pacman.*
+
+Rigel Store is a window in the same graphite-and-teal desktop and a command in
+the Terminal. The catalogue is plain TSV data (`linux/desktop/data/store.tsv`)
+compiled into `rigel-desktop`: 54 curated apps across Coding, Browsers, Privacy,
+Media, Office and Utilities. It includes the Coding sections (editors,
+terminals, git, tools, languages, databases, containers and agents), Firefox as
+the normal browser, and **Rigel Browser** marked coming soon on Servo (not
+built here).
+
+- **Honest labels:** every app shows **Written in Rust** or **Standard app**.
+  Rust picks come first inside each Coding section; where no real Rust app
+exists, the normal app is listed. Claude Code and Codex stay in the Setup
+wizard and Store links to it.
+- **Verified catalogue:** `scripts/verify_store_catalogue.py` checks all 47
+official package names against the live Arch repos, the 2 AUR names against
+the AUR RPC, and the 2 Flatpak ids on Flathub. Current result: **54/54 PASS**.
+- **Real install and remove:** official packages run
+  `pacman -Sy --noconfirm`, then `pacman -S --noconfirm --needed <pkg>`, then
+  verify with `pacman -Q`; removal runs `pacman -Rns --noconfirm <pkg>` and
+  checks it is gone. The live ISO's passwordless `sudo -n` is used; no password
+  is prompted or stored. AUR apps work only if `yay` or `paru` is already
+  installed; Flatpak apps only if `flatpak` is installed. Otherwise the button
+  plainly says what is missing.
+- **Network off:** UI installs say "Network is off. Turn it on with
+  rigel-net on." and start nothing. The CLI prints `network is off, turn it on
+  with rigel-net on` and exits non-zero.
+- **Private:** no accounts, no telemetry, no ratings, no reviews and no Store
+  network code. Browsing, search and installed-state checks work offline.
+- **Keyboard and mouse:** `Alt+5` or the Store button opens it; type to search
+  (typing from Categories/List/Detail starts a fresh search across All
+  categories); `Tab` switches Search/Categories/List/Detail; arrows move;
+  `Enter` selects or acts; `Esc` goes back; `Ctrl+R` refreshes. Removal asks
+  for a second Enter or click. Clicking rows and buttons works too.
+- **QEMU check:** `tests/store_qemu_test.py` boots the real Arch live ISO,
+turns the network on, opens the Store window with `rigel-store`, installs
+  `ripgrep` by typing and pressing Enter in the window (real PS/2 key events),
+  runs `rg --version` as `rigel`, captures the Store window and sends a real
+  `Alt+5`, removes `ripgrep` through the window with confirmation, confirms it
+  is gone, then installs and removes `bat` through the CLI, and confirms the
+  offline install is refused. Result: **23/23 checks passed in 78.9 s** under
+  SeaBIOS/KVM on the rebuilt ISO.
+
+Details, exact commands and limits: [docs/ROUND-STORE.md](docs/ROUND-STORE.md).
 
 ## Privacy defaults
 
@@ -462,9 +533,27 @@ RIGEL_SKIP_ARCH_BUILD=1 ./scripts/arch_test.sh
 ./scripts/arch_test.sh        # builds the ISO first if missing
 ```
 
+It writes wizard screenshots `build/rigel-wizard-{bios,uefi}-*.png`, fresh
+desktop screenshots `build/rigel-arch-{bios,uefi}.png` and logs in `build/`
+(build outputs stay in `build/` and are not committed). The committed
+`docs/assets/rigel-setup.png` and `docs/assets/rigel-desktop.png` were copied
+from verified QEMU screendumps (SeaBIOS run) and viewed during this milestone.
 Result for 0.20: **164/164 checks passed** (82/82 on SeaBIOS and 82/82 on
-UEFI/OVMF), exit 0. The 0.19 baseline was 88/88 checks passed (44/44 on
-SeaBIOS and 44/44 on UEFI/OVMF).
+UEFI/OVMF), exit 0.
+
+Rigel Store acceptance test (uses the same `build/rigel-arch.iso`; boot once
+under SeaBIOS, network on, real `pacman` install/run/remove of ripgrep, Store
+window screenshot and `Alt+5` check, offline install refusal):
+
+```sh
+./scripts/store_qemu_test.sh
+```
+
+It writes `build/rigel-store-qemu.png` and `build/store-qemu-*.log`. Store
+branch result: **PASS, 23/23 checks** (SeaBIOS, KVM); `cargo test` Store unit
+tests **10/10**; `python3 scripts/verify_store_catalogue.py` **54/54**. See
+[docs/ROUND-STORE.md](docs/ROUND-STORE.md). The merged 0.21 results are
+recorded in [docs/ROUND21.md](docs/ROUND21.md).
 
 ### Installer test (0.19 and 0.20)
 
@@ -536,6 +625,12 @@ unit tests passed** plus **229 QEMU check lines passed**, exit 0.
   sudo. Exact checks: **84/84** (42/42 BIOS, 42/42 UEFI).
 - `pacman -Q` / `pacman -Qi` work offline from the populated local and sync
   databases; `core` and `extra` are configured.
+- Rigel Store opens from the top bar, `Alt+5` or `rigel-store`, lists the
+  54-entry curated catalogue, searches with the keyboard, shows honest Rust /
+  Standard badges, and installs/removes a real official package (`ripgrep`)
+  through real pacman and sudo in the live ISO.
+- `python3 scripts/verify_store_catalogue.py` checks all 54 catalogue entries
+  against the real Arch repos, AUR and Flathub: 54/54 pass.
 - `rigel-net status` reports networking off at boot; `on` gets a DHCP lease
   and `off` stops it again.
 - `os-release` reports `NAME="Rigel"`, `PRETTY_NAME="Rigel 0.20"`,
@@ -600,7 +695,12 @@ Exact test counts and versions are in [docs/ROUND20.md](docs/ROUND20.md).
   live image.
 - **Desktop limits.** Software framebuffer rendering only; no GPU
   acceleration, DRM dumb-buffer, Unicode input method or window manager. Edit
-  has a 512 KiB limit. No visual package manager or full network panel.
+  has a 512 KiB limit. No full network panel.
+- **Store limits.** No cancel during a running `pacman` install or remove.
+  AUR and Flatpak paths are untested (the ISO ships neither a helper nor
+  Flatpak). Only a small set of packages was really installed and removed in
+  QEMU; the rest of the catalogue was verified by name and metadata. See
+  [docs/ROUND-STORE.md](docs/ROUND-STORE.md).
 - **Build environment.** ISO built by real `mkarchiso` in a checksummed Arch
   bootstrap user-namespace chroot with mount shims. A direct `sudo mkarchiso`
   build on a normal Arch host and reproducible builds were not tested here.
@@ -635,8 +735,12 @@ scripts/arch_test.sh          Headless live Arch ISO QEMU test (SeaBIOS + UEFI/O
 scripts/install_test.sh       Headless install + two disk boots QEMU test (BIOS + UEFI, encrypted home)
 tests/arch_qemu_test.py       Python test driver for the live Arch ISO (including the real Terminal programs)
 tests/arch_install_test.py    Python test driver for the installer and installed-disk boots
-linux/desktop/                Rigel desktop app (Rust, static musl): fbdev, evdev, pty, VT emulator, Files, Edit, setup wizard, installer
+linux/desktop/                Rigel desktop app (Rust, static musl): fbdev, evdev, pty, VT emulator, Files, Edit, Store, setup wizard, installer
 linux/desktop/src/vt.rs       Dependency-free VT/xterm parser, screen model, scrollback, mouse/paste encoding and unit tests
+linux/desktop/data/store.tsv  Curated Rigel Store catalogue (plain TSV, verified online)
+scripts/verify_store_catalogue.py  Verify catalogue entries against Arch, AUR and Flathub
+scripts/store_qemu_test.sh    Headless Store QEMU test on the Arch live ISO
+tests/store_qemu_test.py      Python driver for the Store QEMU test
 scripts/build_desktop.sh      Build build/rigel-desktop
 linux/rootfs/                 Overlay for the 0.16 Alpine rootfs (preserved)
 scripts/build_linux.sh        Build the 0.16 Alpine Linux image (preserved)

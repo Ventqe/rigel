@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Rigel Store command.
+#
+#   rigel-store                  ask the running desktop to open the Store window
+#   rigel-store --help           usage
+#   rigel-store list|search|info|installed|install|remove ...
+#                                run the same Real pacman-backed Store code as a CLI
+#
+# All catalogue, search, install and remove logic lives in rigel-desktop
+# (--store-cli). This script only opens the window request file or forwards
+# arguments. No account, telemetry, ratings or reviews are involved.
+
+set -u
+
+BIN="/usr/bin/rigel-desktop"
+CONFIG_DIR="${HOME:-/home/rigel}/.config/rigel"
+
+if [ "$#" -gt 0 ]; then
+    if [ ! -x "$BIN" ]; then
+        echo "rigel-store: $BIN is not installed" >&2
+        exit 1
+    fi
+    exec "$BIN" --store-cli "$@"
+fi
+
+if [ ! -x "$BIN" ]; then
+    echo "rigel-store: $BIN is not installed" >&2
+    exit 1
+fi
+
+if pgrep -x rigel-desktop >/dev/null 2>&1; then
+    mkdir -p "$CONFIG_DIR" 2>/dev/null || true
+    chmod 700 "${HOME:-/home/rigel}/.config" "$CONFIG_DIR" 2>/dev/null || true
+    : > "$CONFIG_DIR/store-reopen" 2>/dev/null || {
+        echo "rigel-store: cannot write $CONFIG_DIR/store-reopen" >&2
+        exit 1
+    }
+    echo "Rigel Store: opening in the desktop"
+    exit 0
+fi
+
+echo "Rigel Store: the desktop is not running. Use rigel-store --help for the command line." >&2
+exit 1

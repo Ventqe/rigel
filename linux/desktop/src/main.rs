@@ -4,6 +4,8 @@
 //!   rigel-desktop                 framebuffer desktop (Terminal, Files, Edit)
 //!   rigel-desktop --selftest      non-interactive terminal/Files/Edit checks
 //!   rigel-desktop --render-test F render the UI into a PPM file (no fb needed)
+//!   rigel-desktop --render-store F render the Store window into a PPM file
+//!   rigel-desktop --store-cli ...  run the rigel-store command line
 
 mod app;
 mod gfx;
@@ -11,6 +13,7 @@ mod input;
 mod install;
 mod pty;
 mod setup;
+mod store;
 mod vt;
 
 use std::fs;
@@ -35,9 +38,16 @@ unsafe extern "C" {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--store-cli") {
+        std::process::exit(store::run_store_cli(&args[1..]));
+    }
     let mut selftest = false;
     let mut render_path: Option<PathBuf> = None;
     let mut render_setup_path: Option<PathBuf> = None;
+    let mut render_store_path: Option<PathBuf> = None;
+    let mut store_query = String::new();
+    let mut store_category = String::new();
+    let mut store_detail = false;
     let mut setup_preview = "welcome".to_string();
     let mut render_install_path: Option<PathBuf> = None;
     let mut install_preview = "disk".to_string();
@@ -74,6 +84,28 @@ fn main() {
                     setup_preview = args[i].clone();
                 }
             }
+            "--render-store" => {
+                i += 1;
+                if i < args.len() {
+                    render_store_path = Some(PathBuf::from(&args[i]));
+                } else {
+                    eprintln!("rigel-desktop: --render-store needs an output PPM path");
+                    std::process::exit(2);
+                }
+            }
+            "--store-query" => {
+                i += 1;
+                if i < args.len() {
+                    store_query = args[i].clone();
+                }
+            }
+            "--store-category" => {
+                i += 1;
+                if i < args.len() {
+                    store_category = args[i].clone();
+                }
+            }
+            "--store-detail" => store_detail = true,
             "--fb" => {
                 i += 1;
                 if i < args.len() {
@@ -122,6 +154,8 @@ fn main() {
                 println!("       rigel-desktop --render-test OUT.ppm [--size WxH]");
                 println!("       rigel-desktop --render-setup OUT.ppm [--setup-preview STEP] [--size WxH]");
                 println!("       rigel-desktop --render-install OUT.ppm [--install-preview STEP] [--size WxH]");
+                println!("       rigel-desktop --render-store OUT.ppm [--store-query TEXT] [--store-category NAME] [--store-detail] [--size WxH]");
+                println!("       rigel-store [list|search|info|installed|install|remove] ...");
                 return;
             }
             other => {
@@ -148,7 +182,23 @@ fn main() {
         let code = run_render_install(&path, size.0, size.1, &install_preview);
         std::process::exit(code);
     }
-    let code = run_desktop(fb_path.as_deref(), serial_input, force_setup, force_install);
+    if let Some(path) = render_store_path {
+        let code = run_render_store(
+            &path,
+            size.0,
+            size.1,
+            &store_query,
+            &store_category,
+            store_detail,
+        );
+        std::process::exit(code);
+    }
+    let code = run_desktop(
+        fb_path.as_deref(),
+        serial_input,
+        force_setup,
+        force_install,
+    );
     std::process::exit(code);
 }
 
@@ -200,6 +250,31 @@ fn run_render_install(path: &Path, width: usize, height: usize, step: &str) -> i
         canvas.width,
         canvas.height,
         step
+    ));
+    0
+}
+
+fn run_render_store(
+    path: &Path,
+    width: usize,
+    height: usize,
+    query: &str,
+    category: &str,
+    detail: bool,
+) -> i32 {
+    let mut app = App::new_render(width as i32, height as i32);
+    app.store.preview(query, category, detail);
+    app.open_kind(Kind::Store);
+    let canvas = app.draw();
+    if let Err(err) = write_ppm(path, &canvas) {
+        eprintln!("Rigel desktop render-store failed: {err}");
+        return 1;
+    }
+    log_line(&format!(
+        "Rigel desktop render-store saved {} ({}x{})",
+        path.display(),
+        canvas.width,
+        canvas.height
     ));
     0
 }

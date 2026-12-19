@@ -1,0 +1,77 @@
+# Rigel Store curated catalogue. Plain TSV data, compiled into rigel-desktop.
+# Columns (tab separated, exactly 11):
+# id	name	description	category	section	source	package	command	rust	open_source	license
+#
+# source: arch (official Arch repo), aur (needs yay/paru), flatpak (needs flatpak),
+#         setup (installed by the Rigel Setup wizard), coming-soon (not installable yet).
+# rust: yes only when the app itself is written in Rust; otherwise no ("Standard app").
+# Every arch, aur and flatpak row is checked by scripts/verify_store_catalogue.py
+# against the real Arch repos, AUR and Flathub. No invented packages.
+#
+# Coding / Editors
+zed	Zed	Fast Rust code editor with built-in collaboration.	Coding	Editors	arch	zed	zed	yes	yes	AGPL-3.0-or-later OR Apache-2.0 OR GPL-3.0-or-later
+lapce	Lapce	Fast code editor written in Rust with remote support.	Coding	Editors	arch	lapce	lapce	yes	yes	Apache-2.0
+helix	Helix	Modal text editor written in Rust, inspired by Neovim.	Coding	Editors	arch	helix	hx	yes	yes	MPL-2.0
+neovim	Neovim	Modern Vim fork for extensible terminal editing.	Coding	Editors	arch	neovim	nvim	no	yes	Apache-2.0 AND LicenseRef-vim
+vscodium	VSCodium	Community build of VS Code without tracking.	Coding	Editors	aur	vscodium-bin	codium	no	yes	MIT
+vscode	VS Code	Microsoft's full code editor with extensions.	Coding	Editors	arch	code	code	no	no	Proprietary
+# Coding / Terminals
+alacritty	Alacritty	Fast GPU-accelerated terminal emulator written in Rust.	Coding	Terminals	arch	alacritty	alacritty	yes	yes	Apache-2.0 OR MIT
+wezterm	WezTerm	GPU-accelerated terminal emulator and multiplexer.	Coding	Terminals	arch	wezterm	wezterm	yes	yes	MIT
+kitty	Kitty	Fast, featureful OpenGL terminal emulator.	Coding	Terminals	arch	kitty	kitty	no	yes	GPL-3.0-only
+ghostty	Ghostty	Fast native terminal emulator with modern features.	Coding	Terminals	arch	ghostty	ghostty	no	yes	MIT
+# Coding / Git
+gitui	GitUI	Fast terminal interface for git, written in Rust.	Coding	Git	arch	gitui	gitui	yes	yes	MIT
+lazygit	Lazygit	Simple terminal interface for git commands.	Coding	Git	arch	lazygit	lazygit	no	yes	MIT
+github-cli	GitHub CLI	GitHub from the terminal: issues, pull requests and more.	Coding	Git	arch	github-cli	gh	no	yes	MIT
+# Coding / Tools
+ripgrep	ripgrep	Fast recursive search tool that respects gitignore.	Coding	Tools	arch	ripgrep	rg	yes	yes	MIT OR Unlicense
+fd	fd	Simple, fast and friendly alternative to find.	Coding	Tools	arch	fd	fd	yes	yes	MIT OR Apache-2.0
+bat	bat	Cat clone with syntax highlighting and git integration.	Coding	Tools	arch	bat	bat	yes	yes	Apache-2.0 OR MIT
+zellij	Zellij	Terminal workspace and multiplexer written in Rust.	Coding	Tools	arch	zellij	zellij	yes	yes	MIT
+starship	Starship	Fast cross-shell prompt written in Rust.	Coding	Tools	arch	starship	starship	yes	yes	ISC
+bottom	Bottom	Graphical process and system monitor in the terminal.	Coding	Tools	arch	bottom	btm	yes	yes	MIT
+just	Just	A handy way to save and run project-specific commands.	Coding	Tools	arch	just	just	yes	yes	CC0-1.0
+mise	Mise	Developer environment and tool version manager.	Coding	Tools	arch	mise	mise	yes	yes	MIT
+fzf	fzf	Command-line fuzzy finder for files, history and more.	Coding	Tools	arch	fzf	fzf	no	yes	MIT
+# Coding / Languages
+rustup	rustup	Rust toolchain installer, written in Rust.	Coding	Languages	arch	rustup	rustup	yes	yes	Apache-2.0 OR MIT
+deno	Deno	Secure runtime for JavaScript and TypeScript, core in Rust.	Coding	Languages	arch	deno	deno	yes	yes	MIT
+go	Go	Core compiler tools for the Go programming language.	Coding	Languages	arch	go	go	no	yes	BSD-3-Clause
+nodejs	Node.js	Evented I/O runtime for JavaScript.	Coding	Languages	arch	nodejs	node	no	yes	MIT
+python	Python	The Python programming language.	Coding	Languages	arch	python	python	no	yes	PSF-2.0
+bun	Bun	Fast JavaScript runtime, bundler, test runner and package manager.	Coding	Languages	arch	bun	bun	no	yes	MIT
+# Coding / Databases
+sqlite	SQLite	Self-contained SQL database engine and command line.	Coding	Databases	arch	sqlite	sqlite3	no	yes	LicenseRef-Sqlite
+pgcli	pgcli	Postgres CLI with autocompletion and syntax highlighting.	Coding	Databases	arch	pgcli	pgcli	no	yes	BSD-3-Clause
+lazydocker	Lazydocker	Simple terminal interface for Docker and Compose.	Coding	Databases	arch	lazydocker	lazydocker	no	yes	MIT
+# Coding / Containers
+podman	Podman	Daemonless tool for managing OCI containers and pods.	Coding	Containers	arch	podman	podman	no	yes	Apache-2.0
+distrobox	Distrobox	Run any Linux distribution inside your terminal.	Coding	Containers	arch	distrobox	distrobox	no	yes	GPL-3.0-only
+# Coding / Agents (installed by the Rigel Setup wizard)
+claude-code	Claude Code	Anthropic's coding agent, installed by Rigel Setup and signed in by you.	Coding	Agents	setup	claude-code	claude	no	no	Proprietary
+codex	Codex	OpenAI's Rust coding agent, installed by Rigel Setup and signed in by you.	Coding	Agents	setup	codex	codex	yes	yes	Apache-2.0
+# Browsers
+firefox	Firefox	Fast, private and safe web browser from Mozilla.	Browsers	Apps	arch	firefox	firefox	no	yes	MPL-2.0
+chromium	Chromium	Open source web browser at the core of Chrome.	Browsers	Apps	arch	chromium	chromium	no	yes	BSD-3-Clause
+zen-browser	Zen Browser	Privacy-focused Firefox-based browser with vertical tabs.	Browsers	Apps	aur	zen-browser-bin	zen-browser	no	yes	MPL-2.0
+rigel-browser	Rigel Browser	Coming soon: a private Rigel browser built on Servo.	Browsers	Coming soon	coming-soon	-	rigel-browser	yes	yes	MPL-2.0
+# Privacy
+keepassxc	KeePassXC	Offline password manager for your local vault files.	Privacy	Apps	arch	keepassxc	keepassxc	no	yes	GPL-2.0-only OR GPL-3.0-only OR LGPL-2.1-only
+signal	Signal	Private messenger with end-to-end encrypted chats and calls.	Privacy	Apps	arch	signal-desktop	signal-desktop	no	yes	AGPL-3.0-only
+veracrypt	VeraCrypt	Disk and file encryption based on TrueCrypt.	Privacy	Apps	arch	veracrypt	veracrypt	no	yes	LicenseRef-TrueCrypt AND Apache-2.0
+mullvad-vpn	Mullvad VPN	Privacy-first VPN client with anonymous account numbers.	Privacy	Apps	arch	mullvad-vpn	mullvad	yes	yes	GPL-3.0-or-later
+# Media
+vlc	VLC	Free media player for most video and audio formats.	Media	Apps	arch	vlc	vlc	no	yes	GPL-2.0-or-later OR LGPL-2.1-or-later
+gimp	GIMP	GNU Image Manipulation Program for photos and artwork.	Media	Apps	arch	gimp	gimp	no	yes	GPL-3.0-or-later
+kdenlive	Kdenlive	Non-linear video editor for Linux.	Media	Apps	arch	kdenlive	kdenlive	no	yes	GPL-2.0-or-later
+mpv	mpv	Free and open source media player.	Media	Apps	arch	mpv	mpv	no	yes	GPL-2.0-or-later AND LGPL-2.1-or-later
+freetube	FreeTube	Private desktop YouTube player with no ads or tracking.	Media	Apps	flatpak	io.freetubeapp.FreeTube	flatpak run io.freetubeapp.FreeTube	no	yes	AGPL-3.0-or-later
+# Office
+libreoffice	LibreOffice	Full office suite for documents, sheets and slides.	Office	Apps	arch	libreoffice-fresh	libreoffice	no	yes	LGPL-3.0-or-later OR MPL-2.0
+thunderbird	Thunderbird	Standalone email and news client from Mozilla.	Office	Apps	arch	thunderbird	thunderbird	no	yes	GPL-2.0-only OR LGPL-2.1-only OR MPL-2.0
+obsidian	Obsidian	Local-first Markdown notes and knowledge base.	Office	Apps	arch	obsidian	obsidian	no	no	LicenseRef-Obsidian
+# Utilities
+qbittorrent	qBittorrent	Advanced BitTorrent client with a clean Qt interface.	Utilities	Apps	arch	qbittorrent	qbittorrent	no	yes	GPL-2.0-or-later OR GPL-3.0-or-later
+gparted	GParted	Graphical partition editor for disk management.	Utilities	Apps	arch	gparted	gparted	no	yes	GFDL-1.2-or-later OR GPL-2.0-or-later
+bottles	Bottles	Run Windows software and games with Wine prefixes.	Utilities	Apps	flatpak	com.usebottles.bottles	flatpak run com.usebottles.bottles	no	yes	GPL-3.0-only
