@@ -30,7 +30,7 @@
     ],
     'cat /etc/os-release': [
       ['out', 'NAME="Rigel"'],
-      ['out', 'PRETTY_NAME="Rigel 0.17"'],
+      ['out', 'PRETTY_NAME="Rigel 0.18"'],
       ['out', 'ID=rigel'],
       ['out', 'ID_LIKE=arch'],
       ['dim', 'preview: example output']
