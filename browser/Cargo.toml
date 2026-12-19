@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "rigel-browser"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Rigel Browser: a small private browser for Rigel (WebKitGTK engine, Servo backend planned)"
+publish = false
+
+[features]
+default = ["webkit-backend"]
+webkit-backend = ["dep:gtk", "dep:webkit2gtk"]
+# Not buildable yet. Enabling it stops the build with the documented blocker.
+servo-backend = []
+
+[dependencies]
+gtk = { version = "0.18", optional = true, package = "gtk" }
+webkit2gtk = { version = "2.0", optional = true, features = ["v2_40"] }
+
+[profile.release]
+opt-level = 2
+strip = true

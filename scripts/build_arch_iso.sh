@@ -150,6 +150,12 @@ if [[ ! -f "$ROOT/build/rigel-desktop" ]]; then
     "$ROOT/scripts/build_desktop.sh"
 fi
 
+# Rigel Browser binary must exist before running mkarchiso (WebKitGTK 4.1).
+if [[ ! -f "$ROOT/build/rigel-browser" ]]; then
+    echo "==> Building Rigel Browser (Arch bootstrap chroot, WebKitGTK 4.1)"
+    "$ROOT/scripts/build_browser.sh"
+fi
+
 echo "==> Building Rigel 0.20 Arch ISO with mkarchiso inside the bootstrap"
 unshare -Urmpf bash -euo pipefail -c '
 set -euo pipefail

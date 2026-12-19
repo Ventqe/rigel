@@ -15,6 +15,10 @@ if [[ ! -f "$REPO/build/rigel-desktop" ]]; then
     echo "ERROR: build/rigel-desktop is missing; run scripts/build_desktop.sh first" >&2
     exit 1
 fi
+if [[ ! -f "$REPO/build/rigel-browser" ]]; then
+    echo "ERROR: build/rigel-browser is missing; run scripts/build_browser.sh first" >&2
+    exit 1
+fi
 if [[ ! -x /usr/bin/mkarchiso ]]; then
     echo "ERROR: mkarchiso is not installed in the bootstrap rootfs" >&2
     exit 1
@@ -27,6 +31,9 @@ cp -a "$REPO/arch/." "$PROFILE/"
 # Add the freshly built static desktop to the live rootfs.
 install -d -m 0755 "$PROFILE/airootfs/usr/bin"
 install -m 0755 "$REPO/build/rigel-desktop" "$PROFILE/airootfs/usr/bin/rigel-desktop"
+# Add the Rigel Browser binary (WebKitGTK 4.1 engine). It is a separate binary
+# so the desktop build and the desktop binary stay independent.
+install -m 0755 "$REPO/build/rigel-browser" "$PROFILE/airootfs/usr/bin/rigel-browser"
 
 # Add the live pacman config to the rootfs; customize_airootfs.sh installs it
 # over the pacman package default (a file in airootfs would conflict).
