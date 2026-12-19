@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rigel 0.19 setup helper. Runs as the non-root live user (rigel) and does the
+# Rigel 0.20 setup helper. Runs as the non-root live user (rigel) and does the
 # real work behind the Rigel Setup wizard. It never asks for or logs API keys,
 # tokens or passwords, and it never enables networking unless asked with
 # --network-on.

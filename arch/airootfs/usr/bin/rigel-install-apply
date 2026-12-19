@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rigel 0.19 "Your Own Machine" installer engine.
+# Rigel 0.20 "Real Terminal" installer engine.
 #
 # Runs as root (normally via `sudo -n /usr/bin/rigel-install-apply` from the
 # live desktop user). It installs the running live Arch/Rigel root onto ONE
@@ -801,7 +801,7 @@ do_boot() {
     fi
 
     cat > "$ROOT_MNT/boot/grub/grub.cfg" <<EOF
-# Rigel 0.19 installed GRUB configuration
+# Rigel 0.20 installed GRUB configuration
 set default=0
 set timeout=3
 insmod part_gpt
@@ -836,7 +836,7 @@ do_finish() {
     fi
     INSTALL_OK=1
     trap - ERR
-    step_ok finish "Installed Rigel 0.19 on $TARGET (${BOOT_MODE^^}, encrypted home: ${ENCRYPT_HOME})"
+    step_ok finish "Installed Rigel 0.20 on $TARGET (${BOOT_MODE^^}, encrypted home: ${ENCRYPT_HOME})"
     log_line "DONE|0"
     exit 0
 }

@@ -1,4 +1,4 @@
-# Rigel 0.19 "Your Own Machine" live image packages.
+# Rigel 0.20 "Real Terminal" live image packages.
 # One package name per line. The build script installs these into the live
 # root filesystem with pacman from the standard Arch repositories.
 #
@@ -18,6 +18,11 @@ git
 curl
 nano
 less
+# Full-screen terminal programs for Rigel Terminal (xterm-256color terminfo comes from ncurses).
+vim
+htop
+fzf
+tmux
 nodejs
 npm
 python

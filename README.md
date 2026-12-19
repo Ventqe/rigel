@@ -9,19 +9,22 @@
 Rigel is an **Arch-based Linux distribution** for coding and privacy. It boots a
 real Arch Linux user space with systemd, pacman and current Linux tools, then
 starts the **Rigel desktop**: a Rust program that draws a graphite-and-teal
-desktop on the Linux framebuffer and gives you a real bash shell, a real file
-browser and a real text editor.
+desktop on the Linux framebuffer and gives you a real VT/xterm-compatible
+Terminal, a real file browser and a real text editor.
 
 Rigel is an early hobby OS. It installs to a disk and boots in QEMU under BIOS
 and UEFI today; it is not a daily-driver or hardened system yet.
 
-**Current release: Rigel 0.19 "Your Own Machine"** - the live Arch ISO now has
-a guided installer that writes Rigel to a whole disk with an encrypted home,
-a normal user login and normal `sudo`. The installed system keeps your setup
-choices, coding agents and files across reboots. The Alpine Linux 0.16 "Linux
-Light" image and the earlier own-kernel **Aegis** prototype (milestones 1 to
-15) remain in this repository as history and research, alongside the Arch
-path.
+**Current release: Rigel 0.20 "Real Terminal"** - the built-in Rust Terminal
+is now a real terminal emulator, so full-screen programs work in the Rigel
+desktop: vim, htop, less, fzf, tmux and the Claude Code and Codex terminal
+interfaces. Cursor movement, colours (16, 256 and 24-bit truecolor), alternate
+screen, scroll regions, wide characters, scrollback, bracketed paste, mouse
+reporting, copy/paste and resizable windows are implemented. The 0.19 disk
+installer, encrypted home and normal login remain in place. The Alpine Linux
+0.16 "Linux Light" image and the earlier own-kernel **Aegis** prototype
+(milestones 1 to 15) remain in this repository as history and research,
+alongside the Arch path.
 
 ![Rigel Setup wizard on first boot in QEMU](docs/assets/rigel-setup.png)
 
@@ -30,15 +33,25 @@ with the top bar still showing NET OFF.*
 
 ![Rigel installer in QEMU](docs/assets/rigel-installer.png)
 
-*Rigel 0.19 installer: a guided graphite/teal path from disk choice to
-encrypted home, account and bootloader.*
+*Rigel 0.19 installer (kept in 0.20): a guided graphite/teal path from disk
+choice to encrypted home, account and bootloader.*
+
+![vim running in the Rigel Terminal in QEMU](docs/assets/rigel-terminal-vim.png)
+
+*vim in the Rigel Terminal on the live ISO: the real terminal emulator draws
+the full-screen editor, its line numbers and its status line.*
+
+![htop running in the Rigel Terminal in QEMU](docs/assets/rigel-terminal-htop.png)
+
+*htop in the Rigel Terminal on the live ISO: live meters and process list
+redrawn without flicker.*
 
 ![Fresh Rigel desktop running in QEMU](docs/assets/rigel-desktop.png)
 
 *Fresh Rigel desktop: Terminal on a real bash pty, Files, Edit and the NET OFF
 badge.*
 
-## What Rigel 0.19 "Your Own Machine" is
+## What Rigel 0.20 "Real Terminal" is
 
 - **Real Arch Linux base:** x86_64 Arch Linux packages from the standard
   `core` and `extra` repositories, the current Arch `linux` kernel, `systemd`,
@@ -51,8 +64,38 @@ badge.*
   live boot in front of the other windows. It asks about networking (Keep it
   offline is the default), coding profile, optional Claude Code and Codex,
   privacy and then installs the selected pieces. On the **Finish** screen a
-  new **Install Rigel** button opens the installer. You can also run
+  **Install Rigel** button opens the installer. You can also run
   `rigel-install` in the Terminal.
+- **Real Terminal emulator:** the desktop **Terminal** is a VT/xterm-compatible
+  terminal emulator written in Rust with no new crates, no web view and no GPU
+  use. It parses escape sequences and keeps a real cell grid (columns, rows,
+  attributes, colours, cursor, scrollback, alternate screen) and renders it
+  with the existing pixel font. Full-screen programs work: **vim**, **htop**,
+  **less**, **fzf**, **tmux**, the **Claude Code** and **Codex** terminal
+  interfaces, and ordinary shells, pipes and redirection. The live ISO adds
+  `vim`, `htop`, `fzf` and `tmux`; `nano` and `less` were already included.
+- **Terminal features:**
+  - cursor addressing and movement (CUP, CUU, CUD, CUF, CUB, CHA, VPA, CNL,
+    CPL), erase (ED, EL, ECH), insert/delete characters and lines (ICH, DCH,
+    IL, DL), scroll regions (DECSTBM) and scroll up/down (SU, SD);
+  - save/restore cursor, carriage return, line feed, backspace, tab, autowrap
+    with pending-wrap, wide CJK/emoji cells and one combining mark per cell;
+  - primary and alternate screen buffers (47, 1047, 1048, 1049);
+  - ANSI colours 0-15 from the graphite/teal theme, xterm 256-colour palette
+    and 24-bit truecolor, with bold, dim, italic, underline and reverse;
+  - OSC 0/2 window title, OSC 8 hyperlinks (shown with underline, not
+    clickable), cursor show/hide and block/underline/bar cursor shapes;
+  - 2000 lines of scrollback with `PgUp`/`PgDn` and `Shift+PgUp`/`Shift+PgDn`;
+  - bracketed paste (`?2004`), basic mouse reporting (`?1000`, `?1002`,
+    `?1003`, X10 and SGR `?1006`) and DSR/DA replies;
+  - raw input for `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+L`, `Ctrl+R`, arrows
+    (including application cursor mode), `Home`, `End`, `PgUp`, `PgDn`, `Tab`,
+    `Shift+Tab` and `Escape`;
+  - desktop-internal copy and paste: mouse drag selects text;
+    `Ctrl+Shift+C` copies, `Ctrl+Shift+V` or `Shift+Insert` pastes, and the
+    Terminal title bar has **Copy** and **Paste** buttons;
+  - a resize grip in the Terminal window bottom-right corner resizes the
+    window, redraws the grid and updates the pty window size (`TIOCSWINSZ`).
 - **Guided disk installer:** same graphite/teal style, keyboard and mouse
   friendly:
   1. **Disk** - lists whole candidate disks with model and size, warns that
@@ -96,13 +139,13 @@ badge.*
   `rigel-install` reopens the installer in the running desktop (or starts
   `rigel-desktop --install`).
 - **Live identity:** hostname `rigel`; `/etc/os-release` has `NAME="Rigel"`,
-  `PRETTY_NAME="Rigel 0.19"`, `VERSION="0.19 (Your Own Machine)"`, `ID=rigel`
+  `PRETTY_NAME="Rigel 0.20"`, `VERSION="0.20 (Real Terminal)"`, `ID=rigel`
   and `ID_LIKE=arch`.
 - **Live session remains:** the live user `rigel` has passwordless sudo for
   the live demo; a root shell exists only on the serial console `ttyS0`.
   **Changes in the live session live in RAM and disappear on power-off.**
 
-## How to install Rigel 0.19
+## How to install Rigel 0.20
 
 ### Requirements
 
@@ -191,7 +234,8 @@ installer helper. The helper:
 The installer never touches host disks. The automated tests use only QEMU with
 sparse disk image files under `build/` (git-ignored). The guard also has
 non-destructive checks: the disk list and `--check-disk` refuse the live
-medium and partitions.
+medium and partitions. The 0.20 Terminal changes do not touch the disk guard
+or any installer code path.
 
 ## The desktop
 
@@ -201,19 +245,33 @@ medium and partitions.
 
 | Part | What it does |
 | --- | --- |
-| **Top bar** | Rigel wordmark, version from `/etc/os-release` (`0.19` on the live ISO and installed system), buttons for **Terminal**, **Files** and **Edit**, the **NET OFF / NET ON** badge (click to toggle the network), and the clock. |
+| **Top bar** | Rigel wordmark, version from `/etc/os-release` (`0.20` on the live ISO and installed system), buttons for **Terminal**, **Files** and **Edit**, the **NET OFF / NET ON** badge (click to toggle the network), and the clock. |
 | **Setup wizard** | Modal first-boot window drawn by the same renderer: Welcome, Network, Coding, Agents, Privacy, Install and Finish. Reopen with `rigel-setup`. |
 | **Installer** | Guided graphite/teal disk installer: Disk, Account, Encryption, Summary, Progress and Done. Open from the setup Finish screen or with `rigel-install`. |
-| **Terminal** | Spawns a real login shell on a pty: `bash` on Arch, `/bin/sh` fallback on Alpine. Keyboard input goes to the focused shell; the window scrolls and resizes. Real commands, pipes and redirection work; `claude --version` and `codex --version` run the installed agents. |
+| **Terminal** | Real VT/xterm-compatible terminal emulator on a pty: `bash` on Arch, `/bin/sh` fallback on Alpine. Draws a live cell grid with colours and cursor; runs full-screen programs such as vim, htop, less, fzf, tmux, `claude` and `codex`. Has scrollback, mouse selection, copy/paste, mouse reporting and a resize grip. |
 | **Files** | Lists real folders and files from the live filesystem (`/`, `/home`, `/etc`, ...), opens folders, refreshes, and opens text files in Edit. |
 | **Edit** | Opens and saves real text files. `Ctrl+S` saves; the status line shows the path, size and saved/modified state. A starter note opens from `/home/rigel/notes.txt`. |
 | **Network badge** | Starts as **NET OFF**. Clicking it runs `rigel-net on` or `off` (with `sudo -n` as the live user); the badge reads the real interface state. |
 
-Useful keys: `Alt+1`, `Alt+2`, `Alt+3` focus Terminal, Files and Edit;
-`Ctrl+S` saves in Edit; `Ctrl+Alt+Q` leaves the desktop loop cleanly. In the
-setup wizard and installer use `Up/Down/Tab/Shift+Tab/Left/Right` to move,
-`Enter` to activate, `Space` to tick a checkbox and normal typing in text
-fields; clicking works too.
+### Terminal keys and mouse
+
+| Action | Keys or mouse |
+| --- | --- |
+| Send a normal key or control code | Typing, `Tab`, `Escape`, `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+L`, `Ctrl+R` and other `Ctrl+<letter>` codes go to the focused program as raw bytes. |
+| Arrows and navigation | Arrow keys, `Home`, `End`, `PgUp`, `PgDn`, `Shift+Tab`; arrows switch to application cursor mode when a program asks for it. |
+| Scrollback (main screen) | `PgUp`/`PgDn` or `Shift+PgUp`/`Shift+PgDn` scroll the 2000-line buffer. On the alternate screen, `PgUp`/`PgDn` go to the program (for example `less` and `tmux`). |
+| Select and copy | Drag with the left mouse button in the Terminal grid to select text, then press `Ctrl+Shift+C` or click **Copy** in the Terminal title bar. |
+| Paste | Press `Ctrl+Shift+V` or `Shift+Insert`, or click **Paste** in the Terminal title bar. If the running program enabled bracketed paste, Rigel wraps the text in `ESC[200~` ... `ESC[201~`. |
+| Program mouse | When a program enables mouse reporting (`?1000`, `?1002`, `?1003`), clicks, drags (in drag/any mode) and the wheel are sent to the program in X10 or SGR format. Otherwise the mouse selects text or scrolls locally. |
+| Resize | Drag the bottom-right corner grip of the Terminal window. The grid resizes and the pty window size is updated so programs redraw to the new size. |
+
+The clipboard is **inside the Rigel desktop only**. There is no X11 or
+Wayland server and no external system clipboard in 0.20. Existing keys still
+work: `Alt+1`, `Alt+2`, `Alt+3` focus Terminal, Files and Edit; `Ctrl+S` saves
+in Edit; `Ctrl+Alt+Q` leaves the desktop loop cleanly. In the setup wizard and
+installer use `Up/Down/Tab/Shift+Tab/Left/Right` to move, `Enter` to
+activate, `Space` to tick a checkbox and normal typing in text fields;
+clicking works too.
 
 You can also start the desktop by hand in the guest:
 
@@ -248,10 +306,12 @@ rigel-install                 # reopen the installer in the running desktop
   a profile that needs them. pacman only contacts mirrors when you run it.
 - **No secrets requested or logged.** Setup never asks for API keys, tokens or
   passwords. Sign in to Claude Code or Codex yourself in the Terminal later.
-  The installer never logs your account password; the desktop logs plain state
-  messages (no shell input, file contents or secrets) to
-  `/tmp/rigel-desktop.log`; the setup helper log has tool states and versions
-  only. `setup.toml` is mode `0600` in a `0700` directory.
+  The tests start the agent interfaces only up to their sign-in screens and do
+  not sign in, enter credentials or store API keys. The installer never logs
+  your account password; the desktop logs plain state messages (no shell
+  input, file contents or secrets) to `/tmp/rigel-desktop.log`; the setup
+  helper log has tool states and versions only. `setup.toml` is mode `0600`
+  in a `0700` directory.
 - **Installed system is stricter than live:** no passwordless sudo, root
   locked, no automatic login, and encrypted home by default. The live image
   still has passwordless sudo and a root serial shell for rescue and tests; do
@@ -295,7 +355,7 @@ qemu-system-x86_64 -m 4096M -smp 2 \
   -vga none -device bochs-display
 ```
 
-To pre-stage npm packages into an ISO (optional, not used by the shipped 0.19
+To pre-stage npm packages into an ISO (optional, not used by the shipped 0.20
 ISO), put a populated npm cache in `build/rigel-npm-cache` before building;
 `scripts/arch_iso_inner.sh` copies it to `/usr/share/rigel/npm-cache` and
 `rigel-setup-apply` installs with `npm --offline` from a local user copy.
@@ -319,11 +379,12 @@ for **BIOS (SYSLINUX)** and **UEFI (systemd-boot)**. On a normal root Arch host
 you can also run `sudo mkarchiso -v -w work -o out arch`; that direct
 root-host path was not tested here.
 
-Exact version, URL, checksum and ISO size details: see
-[docs/ROUND19.md](docs/ROUND19.md). The 0.19 ISO is built to
+Exact version, build details, package changes and ISO details: see
+[docs/ROUND20.md](docs/ROUND20.md). The 0.20 ISO is built to
 `build/rigel-arch.iso`; ISO files are never committed (`.gitignore` excludes
-`*.iso`). The final 0.19 ISO is 616,902,656 bytes (about 588 MiB) with SHA-256
-`b1914209516646f6733e2bd9530c0bff3a6735d0b9cfeca271875c03eb1cf5a4`.
+`*.iso`). The local ISO size and SHA-256 are printed by the build script and
+can be checked with `sha256sum build/rigel-arch.iso`; the verified values are
+recorded in `docs/ROUND20.md`.
 
 ## Older Rigel paths kept for history
 
@@ -342,9 +403,9 @@ work:
 
 See [docs/ROUND16.md](docs/ROUND16.md). The shared Rust desktop reads the
 version from `/etc/os-release`; the setup wizard is disabled when the version
-is not 0.18 or 0.19, and the installer is disabled when the version is not
-0.19, so a rebuilt 0.16 image still identifies as Rigel 0.16 and does not show
-them.
+is not 0.18, 0.19 or 0.20, and the installer is disabled when the version is
+not 0.19 or 0.20, so a rebuilt 0.16 image still identifies as Rigel 0.16 and
+does not show them.
 
 ### Research prototype: own-kernel Aegis (milestones 1 to 15)
 
@@ -352,7 +413,7 @@ The `kernel/` crate, `src/`, `user/`, `tests/qemu_serial_test.py`, old
 `./run.sh` modes (no argument, `bios`, `uefi`), `Makefile`, and
 `docs/ROUND2.md` to `docs/ROUND15.md` are the earlier own-kernel project
 (formerly named Aegis). It is a complete-for-scope learning kernel kept as a
-**research prototype**. Rigel 0.19 does not boot it and does not build on it.
+**research prototype**. Rigel 0.20 does not boot it and does not build on it.
 Internal names such as `AegisFS`, `AEGISFS2`, the `aegis` package and
 `AEGIS_*` hooks remain in the prototype for compatibility. It still builds
 with its pinned Rust offline dependencies and has its own tests:
@@ -366,25 +427,48 @@ cargo test -p aegis --test heap_alloc --offline
 
 ## Tests
 
+### Terminal parser unit tests (0.20)
+
+The VT parser and screen model in `linux/desktop/src/vt.rs` has host unit
+tests that run without QEMU. They cover cursor movement and addressing, erase,
+insert/delete, scroll regions, SGR colours (16, 256 and truecolor), alternate
+screen, wide and combining characters, resize, scrollback, bracketed paste,
+mouse encoding, OSC title/hyperlinks and DSR/DA replies.
+
+```sh
+cargo test --manifest-path linux/desktop/Cargo.toml
+```
+
+Result: **28 passed; 0 failed**, exit 0. Full details are in
+[docs/ROUND20.md](docs/ROUND20.md).
+
 ### Live ISO test
 
 Headless Arch ISO QEMU test (boots `build/rigel-arch.iso` under both SeaBIOS
 and UEFI/OVMF, drives the first-boot wizard with real QEMU monitor key events,
-installs real Claude Code and Codex from npm over QEMU user networking, runs
-them in the desktop Terminal, checks the saved setup file and the
-second-session skip, and saves screendumps):
+installs real Claude Code and Codex from npm over QEMU user networking, checks
+the saved setup file and the second-session skip, and saves screendumps). For
+0.20 it also drives the real desktop Terminal with keyboard and mouse events:
+vim edits, saves and `cat`s a file; htop shows live redraw; less pages a long
+file; fzf runs on a list; 256-colour and truecolor blocks are checked in
+screenshots; bracketed paste, mouse reporting, OSC title, copy/paste and
+window resize are checked; and the Claude Code and Codex interfaces are
+started up to their sign-in screens without signing in, with typed input
+reaching them. Screenshots of vim and htop in the Terminal are saved to
+`build/rigel-terminal-vim.png` and `build/rigel-terminal-htop.png`.
 
 ```sh
 RIGEL_SKIP_ARCH_BUILD=1 ./scripts/arch_test.sh
 ./scripts/arch_test.sh        # builds the ISO first if missing
 ```
 
-Exact live test counts: **88/88 checks passed** (44/44 on SeaBIOS and 44/44 on
-UEFI/OVMF), exit 0.
+Result for 0.20: **164/164 checks passed** (82/82 on SeaBIOS and 82/82 on
+UEFI/OVMF), exit 0. The 0.19 baseline was 88/88 checks passed (44/44 on
+SeaBIOS and 44/44 on UEFI/OVMF).
 
-### Installer test (0.19)
+### Installer test (0.19 and 0.20)
 
-The new installer test creates sparse disk images under `build/` (git-ignored)
+The installer test creates sparse disk images under `build/` (git-ignored)
 and runs QEMU only; it never touches host disks. Under **both BIOS and UEFI**
 it:
 
@@ -431,7 +515,16 @@ unit tests passed** plus **229 QEMU check lines passed**, exit 0.
 - Boots the live ISO in QEMU under SeaBIOS and UEFI/OVMF through the Rigel
   boot menu.
 - Live session: `rigel-desktop` starts on `tty1` as user `rigel`; the Terminal
-  opens a real bash pty; Files and Edit work; the top bar shows `RIGEL 0.19`.
+  opens a real bash pty and runs as a real VT/xterm-compatible terminal
+  emulator; Files and Edit work; the top bar shows `RIGEL 0.20`.
+- Terminal emulator: parser unit tests pass for cursor, erase, scroll region,
+  SGR (16/256/truecolor), alternate screen, wide and combining characters,
+  resize, scrollback, bracketed paste, mouse and OSC; the QEMU live ISO test
+  verifies real vim, htop, less, fzf, colour blocks, raw keys, mouse reporting,
+  OSC title, copy/paste, resize and the Claude Code and Codex interfaces up to
+  their sign-in screens without signing in. Screenshots are saved under
+  `build/` and the vim and htop captures are committed as
+  `docs/assets/rigel-terminal-vim.png` and `docs/assets/rigel-terminal-htop.png`.
 - Live setup wizard: default offline path, `rigel-setup` reopen, network on
   with real DHCP, real Claude Code 2.1.353 and Codex CLI 0.179.0 from npm,
   Terminal version output, mode-600 `setup.toml`, and second-session skip
@@ -445,19 +538,37 @@ unit tests passed** plus **229 QEMU check lines passed**, exit 0.
   databases; `core` and `extra` are configured.
 - `rigel-net status` reports networking off at boot; `on` gets a DHCP lease
   and `off` stops it again.
-- `os-release` reports `NAME="Rigel"`, `PRETTY_NAME="Rigel 0.19"`,
-  `VERSION="0.19 (Your Own Machine)"`, `ID=rigel`, `ID_LIKE=arch`; hostname on
+- `os-release` reports `NAME="Rigel"`, `PRETTY_NAME="Rigel 0.20"`,
+  `VERSION="0.20 (Real Terminal)"`, `ID=rigel`, `ID_LIKE=arch`; hostname on
   the live ISO is `rigel` and on the installed system is the hostname you
   chose.
 
-Exact test counts and versions are in [docs/ROUND19.md](docs/ROUND19.md).
+Exact test counts and versions are in [docs/ROUND20.md](docs/ROUND20.md).
 
 ## What is still unverified and limited
 
 - **QEMU only.** Installer and installed boot are tested in QEMU (SeaBIOS and
   UEFI/OVMF, virtio disk, e1000 user networking). No physical laptop, Wi-Fi,
   touchpad, USB install, audio or suspend/resume is tested yet.
-  `linux-firmware` is not in the image yet.
+  `linux-firmware` is not in the image yet; a real laptop hardware pass is the
+  next milestone.
+- **Terminal is software-rendered with no GPU acceleration.** Every frame is
+  drawn into an in-memory canvas with the Noto Sans Mono Bitmap pixel font and
+  copied to the framebuffer once, so there is no flicker, but redraw speed
+  depends on the CPU. Full-screen apps are smooth in QEMU with KVM; slow
+  machines and very large windows are not benchmarked.
+- **Terminal limits.** Wrapped lines do not reflow on resize (the grid keeps
+  its columns and clamps content). Wide and combining characters are stored
+  correctly (one base plus one combining mark per cell), but the bitmap font
+  covers Latin and basic punctuation: box-drawing and block elements use a
+  simple line/block fallback, and emoji/ZWJ sequences, variation selectors and
+  stacked combining marks are limited. Italic is stored and drawn with a
+  simple slant, not a true italic font. No blinking cursor or text blink, no
+  sixel/Kitty/iTerm2 images, no OSC 52 clipboard, OSC 8 links are underlined
+  but not clickable, DCS and other OSC commands are ignored. Mouse reporting
+  is basic (no motion in click mode, no extra modifier encoding, no focus
+  events). The clipboard is desktop-internal only. There are no tabs or
+  splits, no search, and nested tmux/screen has had only basic testing.
 - **Root is not encrypted.** Only the home partition is LUKS2-encrypted by
   default. The OS files, installed packages, boot files and `/etc` stay on an
   unencrypted ext4 root. Full-disk encryption is future work.
@@ -488,9 +599,8 @@ Exact test counts and versions are in [docs/ROUND19.md](docs/ROUND19.md).
   the live session disappear on power-off. Do not enter real secrets on the
   live image.
 - **Desktop limits.** Software framebuffer rendering only; no GPU
-  acceleration, DRM dumb-buffer, clipboard, Unicode input method or window
-  manager. Edit has a 512 KiB limit. Terminal is a basic pty view, not a full
-  VT emulator. No visual package manager or full network panel.
+  acceleration, DRM dumb-buffer, Unicode input method or window manager. Edit
+  has a 512 KiB limit. No visual package manager or full network panel.
 - **Build environment.** ISO built by real `mkarchiso` in a checksummed Arch
   bootstrap user-namespace chroot with mount shims. A direct `sudo mkarchiso`
   build on a normal Arch host and reproducible builds were not tested here.
@@ -504,26 +614,29 @@ Exact test counts and versions are in [docs/ROUND19.md](docs/ROUND19.md).
   milestone 16 **Linux Light** (Alpine, preserved); milestone 17 **Arch
   Base**; milestone 18 **Ready to Code** (setup wizard, real agents, Terminal
   verification); milestone 19 **Your Own Machine** (disk installer,
-  persistence, encrypted home, normal login and sudo).
-- **Next:** **milestone 20 real laptop hardware pass with Wi-Fi, touchpad and
-  suspend**; then **milestone 21 agent hub and signed packs**; then **1.0**.
-  After that: clearer network panel, richer desktop, broader hardware testing
-  and an external security review.
+  persistence, encrypted home, normal login and sudo); milestone 20 **Real
+  Terminal** (VT/xterm-compatible Terminal emulator, full-screen programs,
+  copy/paste, mouse, scrollback and resize).
+- **Next:** **milestone 21 real laptop hardware pass** with `linux-firmware`,
+  Wi-Fi picker, touchpad, brightness and suspend; then **milestone 22 agent
+  hub and signed packs**; then **1.0**. After that: clearer network panel,
+  richer desktop, broader hardware testing and an external security review.
 
 The full list and working rules are in [docs/ROADMAP.md](docs/ROADMAP.md). See
-[docs/ROUND19.md](docs/ROUND19.md) for the current milestone notes, exact
-versions, tests and limits.
+[docs/ROUND20.md](docs/ROUND20.md) for the current milestone notes, exact
+versions, tests and limits. Earlier notes: [docs/ROUND19.md](docs/ROUND19.md).
 
 ## Repository layout
 
 ```text
 arch/                         Arch archiso profile (airootfs overlay, packages, pacman.conf, boot menus, installer helper)
 scripts/build_arch_iso.sh     Build build/rigel-arch.iso from a verified Arch bootstrap rootfs
-scripts/arch_test.sh          Headless live Arch ISO QEMU test (SeaBIOS + UEFI/OVMF, wizard, real agents)
+scripts/arch_test.sh          Headless live Arch ISO QEMU test (SeaBIOS + UEFI/OVMF, wizard, real agents, Terminal checks)
 scripts/install_test.sh       Headless install + two disk boots QEMU test (BIOS + UEFI, encrypted home)
-tests/arch_qemu_test.py       Python test driver for the live Arch ISO
+tests/arch_qemu_test.py       Python test driver for the live Arch ISO (including the real Terminal programs)
 tests/arch_install_test.py    Python test driver for the installer and installed-disk boots
-linux/desktop/                Rigel desktop app (Rust, static musl): fbdev, evdev, pty, Files, Edit, setup wizard, installer
+linux/desktop/                Rigel desktop app (Rust, static musl): fbdev, evdev, pty, VT emulator, Files, Edit, setup wizard, installer
+linux/desktop/src/vt.rs       Dependency-free VT/xterm parser, screen model, scrollback, mouse/paste encoding and unit tests
 scripts/build_desktop.sh      Build build/rigel-desktop
 linux/rootfs/                 Overlay for the 0.16 Alpine rootfs (preserved)
 scripts/build_linux.sh        Build the 0.16 Alpine Linux image (preserved)

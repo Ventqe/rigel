@@ -234,7 +234,7 @@ impl SetupWizard {
 
     fn supported() -> bool {
         let ver = version();
-        if ver != "0.18" && ver != "0.19" {
+        if ver != "0.18" && ver != "0.19" && ver != "0.20" {
             return false;
         }
         fs::metadata(HELPER)

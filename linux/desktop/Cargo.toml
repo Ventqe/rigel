@@ -2,14 +2,23 @@
 
 [package]
 name = "rigel-desktop"
-version = "0.16.0"
+version = "0.20.0"
 edition = "2024"
 license = "MIT"
-description = "Rigel 0.16 Linux desktop (framebuffer, evdev, pty terminal, Files, Edit)"
+description = "Rigel 0.20 Real Terminal desktop (framebuffer, evdev, VT/xterm terminal, Files, Edit)"
 publish = false
 
 [dependencies]
-noto-sans-mono-bitmap = { version = "=0.2.0", default-features = false, features = ["regular", "size_16", "size_20", "size_32", "unicode-basic-latin"] }
+noto-sans-mono-bitmap = { version = "=0.2.0", default-features = false, features = [
+    "regular",
+    "size_16",
+    "size_20",
+    "size_32",
+    "unicode-basic-latin",
+    "unicode-latin-1-supplement",
+    "unicode-latin-extended-a",
+    "unicode-specials",
+] }
 
 [profile.release]
 opt-level = 2

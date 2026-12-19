@@ -3830,7 +3830,12 @@ def run_user_login_permission_checks(
 
     def login_at_shell(name: str, password: str, expect: bytes, label: str) -> bytes:
         start = len(session.serial())
-        session.wait_for([b"login: "], start=start, timeout=timeout, label=f"{label} prompt")
+        # A previous failed login can deliver "Login failed..." and the next
+        # "login: " prompt in the same serial read; accept a prompt that is
+        # already at the end of the buffer instead of waiting for a new one.
+        already = session.serial()
+        if not already[max(0, len(already) - 16):].endswith(b"login: "):
+            session.wait_for([b"login: "], start=start, timeout=timeout, label=f"{label} prompt")
         session.type_text(name)
         session.send_key("ret")
         answer_secret(session, start, b"Password: ", password, timeout, f"{label} password")

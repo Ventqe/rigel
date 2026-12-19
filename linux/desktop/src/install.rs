@@ -1,4 +1,4 @@
-//! Rigel 0.19 "Your Own Machine" disk installer UI.
+//! Rigel 0.20 "Real Terminal" disk installer UI (also used by 0.18/0.19).
 //!
 //! The installer is drawn by the same software renderer as the rest of the
 //! desktop and driven by the same evdev mouse/keyboard input. It talks to
@@ -268,7 +268,7 @@ impl Installer {
     }
 
     fn supported() -> bool {
-        version() == "0.18" || version() == "0.19"
+        version() == "0.18" || version() == "0.19" || version() == "0.20"
     }
 
     fn set_step(&mut self, step: Step) {

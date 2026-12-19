@@ -11,6 +11,7 @@ mod input;
 mod install;
 mod pty;
 mod setup;
+mod vt;
 
 use std::fs;
 use std::io::{Read, Write};
@@ -29,6 +30,7 @@ const O_NONBLOCK: c_int = 0x800;
 
 unsafe extern "C" {
     fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
+    fn signal(sig: c_int, handler: usize) -> usize;
 }
 
 fn main() {
@@ -203,6 +205,19 @@ fn run_render_install(path: &Path, width: usize, height: usize, step: &str) -> i
 }
 
 fn run_desktop(fb_arg: Option<&str>, serial_input: bool, force_setup: bool, force_install: bool) -> i32 {
+    // The desktop is the foreground program on tty1, and Linux also delivers
+    // tty job-control signals from the keyboard. Ignore them so Ctrl+C,
+    // Ctrl+\ and Ctrl+Z typed in Rigel Terminal reach the pty program instead
+    // of stopping or killing the desktop itself. SIGHUP is not ignored, so
+    // restarting getty@tty1 still closes the old desktop cleanly.
+    unsafe {
+        const SIG_IGN: usize = 1;
+        signal(2, SIG_IGN); // SIGINT
+        signal(3, SIG_IGN); // SIGQUIT
+        signal(20, SIG_IGN); // SIGTSTP
+        signal(21, SIG_IGN); // SIGTTIN
+        signal(22, SIG_IGN); // SIGTTOU
+    }
     let Some(fb_path) = find_framebuffer(fb_arg) else {
         log_line("Rigel desktop: no framebuffer found (/dev/fb0). Starting serial shell fallback.");
         return run_serial_shell_fallback();

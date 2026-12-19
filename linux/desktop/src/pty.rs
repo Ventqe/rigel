@@ -52,6 +52,7 @@ unsafe extern "C" {
     fn _exit(code: c_int) -> !;
     fn kill(pid: c_int, sig: c_int) -> c_int;
     fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;
+    fn signal(signum: c_int, handler: usize) -> usize;
     fn poll(fds: *mut PollFd, nfds: c_ulong, timeout: c_int) -> c_int;
 }
 
@@ -110,6 +111,8 @@ impl PtyShell {
         let shell_val = CString::new(program).unwrap();
         let term = CString::new("TERM").unwrap();
         let term_val = CString::new("xterm-256color").unwrap();
+        let colorterm = CString::new("COLORTERM").unwrap();
+        let colorterm_val = CString::new("truecolor").unwrap();
         let cols_env_name = CString::new("COLUMNS").unwrap();
         let cols_env_val = CString::new(cols.to_string()).unwrap();
         let rows_env_name = CString::new("LINES").unwrap();
@@ -136,7 +139,7 @@ impl PtyShell {
         // Keep the CStrings alive across fork.
         let mut env_strings: Vec<CString> = Vec::new();
         for (key, value) in std::env::vars() {
-            if key == "TERM" || key == "COLUMNS" || key == "LINES" || key == "HOME" || key == "PATH" {
+            if key == "TERM" || key == "COLORTERM" || key == "COLUMNS" || key == "LINES" || key == "HOME" || key == "PATH" {
                 continue;
             }
             if let (Ok(k), Ok(v)) = (CString::new(key), CString::new(value)) {
@@ -148,6 +151,7 @@ impl PtyShell {
         let extras = [
             (shell_name, shell_val),
             (term, term_val),
+            (colorterm, colorterm_val),
             (cols_env_name, cols_env_val),
             (rows_env_name, rows_env_val),
             (home_name, home_val),
@@ -173,6 +177,16 @@ impl PtyShell {
         if pid == 0 {
             // Child: new session, controlling terminal, stdio on the slave pty.
             unsafe {
+                // The desktop ignores job-control signals so Ctrl+C/Z reach
+                // the pty program, but ignored dispositions survive fork and
+                // exec. Restore defaults for the shell and every child it runs.
+                let mut sig = 1;
+                while sig <= 31 {
+                    if sig != 9 && sig != 19 {
+                        signal(sig, 0);
+                    }
+                    sig += 1;
+                }
                 setsid();
                 ioctl(slave, TIOCSCTTY, 0);
                 dup2(slave, 0);

@@ -366,6 +366,46 @@ impl Canvas {
         }
     }
 
+    /// Draw one terminal glyph with optional bold weight and a simple italic
+    /// slant. The terminal renderer uses this for each cell so the pixel font
+    /// stays crisp and colours stay per cell. Returns false when the bitmap
+    /// font has no glyph for this character.
+    pub fn draw_terminal_glyph(
+        &mut self,
+        x: i32,
+        y: i32,
+        ch: char,
+        color: Rgb,
+        clip: Rect,
+        bold: bool,
+        italic: bool,
+    ) -> bool {
+        let size = RasterHeight::Size16;
+        let Some(glyph) = get_raster(ch, FontWeight::Regular, size) else {
+            return false;
+        };
+        let raster = glyph.raster();
+        let passes = if bold { 2 } else { 1 };
+        for pass in 0..passes {
+            for (row, line) in raster.iter().enumerate() {
+                let py = y + row as i32;
+                if py < clip.y || py >= clip.bottom() {
+                    continue;
+                }
+                // Simple italic: shift lower rows right by up to 2 pixels.
+                let slant = if italic { ((row as i32) * 2) / (raster.len().max(1) as i32) } else { 0 };
+                for (col, intensity) in line.iter().enumerate() {
+                    let px = x + col as i32 + slant + pass;
+                    if px < clip.x || px >= clip.right() || *intensity == 0 {
+                        continue;
+                    }
+                    self.blend_pixel(px, py, color, *intensity);
+                }
+            }
+        }
+        true
+    }
+
     pub fn draw_text_right(&mut self, right_x: i32, y: i32, text: &str, color: Rgb, font: Font, clip: Rect) {
         let w = text_width(text, font);
         self.draw_text_clip(right_x - w, y, text, color, font, clip);

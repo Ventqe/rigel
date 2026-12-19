@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# archiso profile for Rigel 0.19 "Your Own Machine".
+# archiso profile for Rigel 0.20 "Real Terminal".
 # Standard archiso boot modes: BIOS syslinux + UEFI systemd-boot.
 # shellcheck disable=SC2034
 
 iso_name="rigel-arch"
-iso_label="RIGEL_019"
+iso_label="RIGEL_020"
 iso_publisher="Rigel <https://github.com/Ventqe/rigel>"
-iso_application="Rigel 0.19 Your Own Machine Live"
-iso_version="0.19"
+iso_application="Rigel 0.20 Real Terminal Live"
+iso_version="0.20"
 install_dir="rigel"
 buildmodes=('iso')
 bootmodes=('bios.syslinux'

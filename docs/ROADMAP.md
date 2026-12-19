@@ -13,7 +13,9 @@ the active base is **Arch Linux**: a real Arch live ISO with systemd, pacman,
 current Arch packages and privacy defaults. Milestone 18 adds the first-boot
 setup wizard and real agent installs on top of that base. Milestone 19 adds a
 guided disk installer with persistence, an encrypted home, a normal user login
-and normal password-required `sudo`.
+and normal password-required `sudo`. Milestone 20 replaces the simple pty text
+view with a real VT/xterm-compatible terminal emulator so full-screen coding
+tools and agent interfaces work in the Rigel desktop.
 
 ## How to read this roadmap
 
@@ -208,7 +210,58 @@ packages, wizard choices and home directory survive reboot.
 
 ---
 
-## M20: Real laptop hardware pass (Wi-Fi, touchpad and suspend)
+## M20: Real Terminal (complete in milestone 20)
+
+**Size:** Medium-Large
+
+**Status: complete for the scope below; see `docs/ROUND20.md` for exact
+counts, commands, screenshots, decisions and unverified items.**
+
+**Goal:** Make the Rigel desktop Terminal a real terminal emulator so
+full-screen programs (vim, htop, less, fzf, tmux, and the Claude Code and
+Codex terminal interfaces) run correctly on the live and installed system.
+
+- Done: dependency-free VT/xterm parser and screen model in
+  `linux/desktop/src/vt.rs`, rendered by the existing Rust software pixel-font
+  renderer with no web views, no GPU and no new crates.
+- Done: cursor addressing and movement (CUP, CUU, CUD, CUF, CUB, CHA, VPA,
+  CNL, CPL), erase (ED, EL, ECH), insert/delete characters and lines (ICH,
+  DCH, IL, DL), scroll regions (DECSTBM) and SU/SD, save/restore cursor,
+  CR/LF/BS/TAB, alternate screen 47/1047/1048/1049, autowrap with
+  pending-wrap, wide CJK/emoji cells and one combining mark per cell.
+- Done: SGR colours with the graphite/teal ANSI 16 palette, xterm 256-colour
+  palette and 24-bit truecolor, plus bold, dim, italic (stored and drawn with
+  a simple slant), underline and reverse; OSC 0/2 window title; OSC 8
+  hyperlinks (stored and underlined, not clickable); cursor show/hide and
+  DECSCUSR block/underline/bar shapes; DSR/DA replies.
+- Done: 2000-line scrollback with PgUp/PgDn and Shift+PgUp/PgDn; bracketed
+  paste (`?2004`); basic mouse reporting (`?1000`/`?1002`/`?1003`, X10 and
+  SGR `?1006`); raw input for Ctrl+C/D/Z/L/R, arrows (application cursor
+  mode), Home/End/PgUp/PgDn/Tab/Shift+Tab/Escape; internal desktop clipboard
+  with Ctrl+Shift+C/V, Shift+Insert and title-bar Copy/Paste buttons; mouse
+  drag selection; wheel scrolling; a window resize grip that keeps the grid
+  and pty window size (`TIOCSWINSZ`) in sync.
+- Done: the live ISO adds `vim`, `htop`, `fzf` and `tmux` (`nano` and `less`
+  were already present). Unit tests cover the parser (cursor, erase, scroll
+  region, SGR, alternate screen, wide/combining characters, resize,
+  scrollback, paste, mouse and OSC). QEMU live ISO tests run the real
+  programs, colour patterns, copy/paste, mouse, resize and the Claude Code
+  and Codex interfaces up to their sign-in screens without signing in.
+  Screenshots `docs/assets/rigel-terminal-vim.png` and
+  `docs/assets/rigel-terminal-htop.png` are committed. Live ISO, installer,
+  Alpine 0.16 and own-kernel prototype suites stay passing.
+- Limits: QEMU/OVMF only, no physical laptop pass yet; software rendering
+  with no GPU acceleration; no line reflow on resize; one combining mark per
+  cell with limited emoji/ZWJ and variation-selector support; bitmap font plus
+  simple box-drawing/block fallback; italic is a simple slant; no blinking
+  cursor or text; no sixel/Kitty/iTerm2 images; no OSC 52; OSC 8 links not
+  clickable; DCS and other OSC ignored; basic mouse reporting without extra
+  modifier/focus events; desktop-internal clipboard only; no tabs, splits or
+  search; nested tmux/screen only basically tested. See `docs/ROUND20.md`.
+
+---
+
+## M21: Real laptop hardware pass (Wi-Fi, touchpad and suspend)
 
 **Size:** Large
 
@@ -241,11 +294,11 @@ level with battery status shown.
 
 ---
 
-## M21: Agent hub and signed packs
+## M22: Agent hub and signed packs
 
 **Size:** Large
 
-**Status: planned after the laptop hardware pass, before 1.0.**
+**Status: planned after M21 (the laptop hardware pass), before 1.0.**
 
 **Goal:** Make coding agents and tool packs easy to discover and update
 without weakening Rigel's privacy rules.
@@ -260,8 +313,9 @@ without weakening Rigel's privacy rules.
   one-click off switch); the privacy default stays OFF at boot.
 - Copy-on-write fork and faster redraw (research prototype items carried over
   from milestones 14/15).
-- Optional full VT emulator and richer editor/file manager features; clipboard
-  and Unicode input.
+- Terminal polish: tabs and splits, clickable OSC 8 links, external system
+  clipboard integration, larger scrollback, reflow on resize and fuller
+  Unicode/emoji grapheme coverage; richer editor and file manager features.
 - Native agent client and LAN agent bridge, off by default.
 - Login and lock screen polish, package management UI, broader hardware tests
   and an external security review.
