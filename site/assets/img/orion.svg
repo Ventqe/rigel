@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-labelledby="orion-title orion-desc">
+  <title id="orion-title">Orion star chart with Rigel highlighted</title>
+  <desc id="orion-desc">A line-art star chart of the constellation Orion. The bright teal beacon star Rigel sits at the lower right foot, with Betelgeuse, Bellatrix, Saiph and the three belt stars Alnitak, Alnilam and Mintaka around it.</desc>
+
+  <defs>
+    <radialGradient id="rigel-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#35e3d2" stop-opacity=".34"/>
+      <stop offset="45%" stop-color="#35e3d2" stop-opacity=".13"/>
+      <stop offset="100%" stop-color="#35e3d2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="chart-fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8fb8bf" stop-opacity=".5"/>
+      <stop offset="100%" stop-color="#8fb8bf" stop-opacity=".14"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Chart frame: rings, ticks, cardinal lines -->
+  <g fill="none" stroke="#7ba3ab">
+    <circle cx="400" cy="400" r="326" stroke-opacity=".22"/>
+    <circle cx="400" cy="400" r="252" stroke-opacity=".3" stroke-dasharray="1 9" stroke-linecap="round"/>
+    <circle cx="400" cy="400" r="128" stroke-opacity=".12" stroke-dasharray="2 7"/>
+    <path d="M400 58V742M58 400H742" stroke-opacity=".07"/>
+    <path d="M172 172L628 628M628 172L172 628" stroke-opacity=".045"/>
+    <!-- majors ticks at 45 degrees -->
+    <path d="M726 400H740M400 726V740M74 400H60M400 74V60
+             M630.5 630.5L640.4 640.4M630.5 169.5L640.4 159.6
+             M169.5 169.5L159.6 159.6M169.5 630.5L159.6 640.4" stroke-opacity=".55" stroke-width="1.2"/>
+  </g>
+
+  <!-- faint background field stars -->
+  <g fill="#cfe0e3">
+    <circle cx="128" cy="264" r="1.2" fill-opacity=".3"/>
+    <circle cx="166" cy="430" r="1" fill-opacity=".22"/>
+    <circle cx="212" cy="512" r="1.3" fill-opacity=".28"/>
+    <circle cx="148" cy="562" r=".9" fill-opacity=".2"/>
+    <circle cx="628" cy="292" r="1.1" fill-opacity=".26"/>
+    <circle cx="668" cy="470" r="1.3" fill-opacity=".3"/>
+    <circle cx="618" cy="548" r=".9" fill-opacity=".2"/>
+    <circle cx="596" cy="122" r="1" fill-opacity=".22"/>
+    <circle cx="232" cy="124" r=".9" fill-opacity=".2"/>
+    <circle cx="486" cy="684" r="1" fill-opacity=".22"/>
+    <circle cx="430" cy="700" r="1.2" fill-opacity=".26"/>
+    <circle cx="330" cy="520" r=".9" fill-opacity=".18"/>
+    <circle cx="590" cy="420" r="1" fill-opacity=".2"/>
+    <circle cx="250" cy="300" r="1.1" fill-opacity=".22"/>
+    <circle cx="486" cy="96" r=".8" fill-opacity=".18"/>
+  </g>
+
+  <!-- constellation lines -->
+  <g fill="none" stroke="url(#chart-fade)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M235 192L392 156L548 202" stroke-opacity=".7"/>
+    <path d="M235 192L340 400" stroke-opacity=".85"/>
+    <path d="M548 202L462 372" stroke-opacity=".85"/>
+    <path d="M340 400L400 384L462 372" stroke-opacity=".95"/>
+    <path d="M340 400L288 612" stroke-opacity=".85"/>
+    <path d="M462 372L538 632" stroke-opacity=".85"/>
+    <path d="M400 384L388 462L384 496" stroke-opacity=".45" stroke-dasharray="1 5"/>
+  </g>
+
+  <!-- unlabelled head star and sword -->
+  <g fill="#eef4f6">
+    <circle cx="392" cy="156" r="3.4" fill-opacity=".9"/>
+    <circle cx="388" cy="462" r="1.8" fill-opacity=".6"/>
+    <circle cx="385.5" cy="480" r="2.1" fill-opacity=".7"/>
+    <circle cx="383" cy="497" r="1.6" fill-opacity=".55"/>
+  </g>
+
+  <!-- belt stars: Alnitak, Alnilam, Mintaka -->
+  <g fill="#eef4f6">
+    <circle cx="340" cy="400" r="5.2"/>
+    <circle cx="400" cy="384" r="5.6"/>
+    <circle cx="462" cy="372" r="5"/>
+  </g>
+  <g fill="none" stroke="#9cc2c8" stroke-opacity=".45" stroke-width="1">
+    <circle cx="340" cy="400" r="9.5"/>
+    <circle cx="400" cy="384" r="10"/>
+    <circle cx="462" cy="372" r="9.2"/>
+  </g>
+
+  <!-- shoulder stars: Betelgeuse, Bellatrix -->
+  <g>
+    <circle cx="235" cy="192" r="20" fill="#f6e8d8" fill-opacity=".06"/>
+    <circle cx="235" cy="192" r="9" fill="none" stroke="#f1e3d2" stroke-opacity=".35" stroke-width="1"/>
+    <circle cx="235" cy="192" r="6.4" fill="#f6ead9"/>
+    <circle cx="548" cy="202" r="5.6" fill="#eef4f6"/>
+    <circle cx="548" cy="202" r="9.6" fill="none" stroke="#eef4f6" stroke-opacity=".25" stroke-width="1"/>
+  </g>
+
+  <!-- Saiph -->
+  <g>
+    <circle cx="288" cy="612" r="5" fill="#eef4f6"/>
+    <circle cx="288" cy="612" r="9" fill="none" stroke="#eef4f6" stroke-opacity=".25" stroke-width="1"/>
+  </g>
+
+  <!-- Rigel: featured beacon star -->
+  <g>
+    <circle cx="538" cy="632" r="58" fill="url(#rigel-glow)"/>
+    <circle cx="538" cy="632" r="36" fill="none" stroke="#35e3d2" stroke-opacity=".42" stroke-width="1"/>
+    <circle cx="538" cy="632" r="47" fill="none" stroke="#35e3d2" stroke-opacity=".22" stroke-width="1" stroke-dasharray="1 6" stroke-linecap="round"/>
+    <path d="M538 606L544.5 625.5L564 632L544.5 638.5L538 658L531.5 638.5L512 632L531.5 625.5Z" fill="#35e3d2"/>
+    <path d="M538 618L541.5 628.5L552 632L541.5 635.5L538 646L534.5 635.5L524 632L534.5 628.5Z" fill="#eef4f6" fill-opacity=".92"/>
+    <circle cx="538" cy="632" r="2.6" fill="#080a0c"/>
+  </g>
+
+  <!-- labels -->
+  <g font-family="'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" fill="#c3d7db">
+    <g font-size="14.5" letter-spacing="2.4" fill-opacity=".86">
+      <text x="216" y="181" text-anchor="end">BETELGEUSE</text>
+      <text x="566" y="204" text-anchor="start">BELLATRIX</text>
+      <text x="270" y="616" text-anchor="end">SAIPH</text>
+    </g>
+    <g font-size="12" letter-spacing="1.8" fill-opacity=".66">
+      <text x="326" y="404" text-anchor="end">ALNITAK</text>
+      <text x="400" y="363" text-anchor="middle">ALNILAM</text>
+      <text x="480" y="362" text-anchor="start">MINTAKA</text>
+    </g>
+    <g>
+      <text x="538" y="688" text-anchor="middle" fill="#35e3d2" font-size="18" font-weight="600" letter-spacing="4.6">RIGEL</text>
+      <text x="538" y="708" text-anchor="middle" fill="#9cc0c6" font-size="10.5" letter-spacing="2.4" fill-opacity=".9">BETA ORIONIS / 860 LY</text>
+    </g>
+    <g font-size="10.5" letter-spacing="2" fill="#8bafb6" fill-opacity=".8">
+      <text x="58" y="56">RA 05h 14m / DEC -08 12&#39;</text>
+      <text x="742" y="56" text-anchor="end">ORION / FIELD 01</text>
+      <text x="58" y="748">RIGEL BEACON / FOUR-POINT</text>
+      <text x="742" y="748" text-anchor="end">EPOCH J2000.0</text>
+    </g>
+  </g>
+
+  <!-- small corner registration marks -->
+  <g fill="none" stroke="#7ba3ab" stroke-opacity=".5" stroke-width="1.2">
+    <path d="M44 76V44H76M724 44H756V76M756 724V756H724M76 756H44V724"/>
+  </g>
+</svg>
