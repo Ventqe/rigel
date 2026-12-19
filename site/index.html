@@ -1,0 +1,1007 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rigel · A private OS for people who code</title>
+  <meta name="description" content="Rigel is a private Linux distro built on Arch Linux, with its own desktop written in Rust. Rigel 0.17 \"Arch Base\" boots a real Arch live ISO on BIOS and UEFI. 0.18 \"Ready to Code\" is in progress. No public ISO yet.">
+  <meta name="theme-color" content="#080a0c">
+  <meta name="color-scheme" content="dark">
+  <meta property="og:title" content="Rigel · A private OS for people who code">
+  <meta property="og:description" content="A private Linux distro built on Arch, with its own desktop written in Rust. Starts offline, ready for bash, git, Node and Python. Rigel 0.17 boots on BIOS and UEFI in QEMU. No public ISO yet.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/desktop.css">
+  <link rel="stylesheet" href="assets/css/terminal.css">
+  <script>document.documentElement.classList.remove('no-js');document.documentElement.classList.add('js');</script>
+  <script src="assets/js/rigel.js" defer></script>
+  <script src="assets/js/terminal.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="#top">
+        <img src="assets/img/logo-horizontal.svg" alt="Rigel" width="236" height="64">
+      </a>
+
+      <nav id="site-nav" class="site-nav" aria-label="Primary">
+        <a class="nav-link" href="#why">Why Rigel</a>
+        <a class="nav-link" href="#desktop">Desktop</a>
+        <a class="nav-link" href="#features">Features</a>
+        <a class="nav-link" href="#workflows">Workflows</a>
+        <a class="nav-link" href="#try">Try it</a>
+        <a class="nav-link" href="#roadmap">Roadmap</a>
+        <a class="nav-link" href="#faq">FAQ</a>
+        <a class="nav-github" href="https://github.com/Ventqe/rigel" target="_blank" rel="noopener noreferrer">
+          GitHub
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 11.5l7-7M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="visually-hidden">(opens in a new tab)</span>
+        </a>
+      </nav>
+
+      <span class="net-badge" title="Rigel starts with networking off by default">
+        <span class="net-badge__dot" aria-hidden="true"></span>
+        <span>NET OFF</span>
+      </span>
+
+      <button class="nav-toggle" type="button" data-nav-toggle aria-controls="site-nav" aria-expanded="false" aria-label="Open menu">
+        <svg class="nav-toggle__open" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 6h14M3 14h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <svg class="nav-toggle__close" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.5 4.5l11 11M15.5 4.5l-11 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span class="visually-hidden" data-nav-label>Menu</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- ============================== HERO ============================== -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="container">
+        <div class="hero__grid">
+          <div class="hero__copy">
+            <p class="kicker">
+              <span class="kicker__dot" aria-hidden="true"></span>
+              <span>Linux distro</span>
+              <span class="kicker__sep" aria-hidden="true">/</span>
+              <span>Arch base</span>
+              <span class="kicker__sep" aria-hidden="true">/</span>
+              <span>Rust desktop</span>
+            </p>
+            <h1 class="hero__title" id="hero-title">
+              <span>A private OS</span>
+              <span>for people</span>
+              <span>who <span class="accent">code.</span></span>
+            </h1>
+            <p class="hero__pitch">Rigel is a <strong>Linux distro built on Arch</strong>, with its own desktop written in Rust. It starts offline, asks before it trusts the network, and carries a real coding base: bash, git, Node and Python.</p>
+            <div class="hero__actions">
+              <a class="btn btn--primary" href="https://github.com/Ventqe/rigel" target="_blank" rel="noopener noreferrer">
+                Follow the build on GitHub
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 11.5l7-7M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="visually-hidden">(opens in a new tab)</span>
+              </a>
+              <a class="btn btn--ghost" href="#desktop">
+                See the desktop
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M4 9l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </a>
+            </div>
+            <p class="hero__status">
+              <span class="dot" aria-hidden="true"></span>
+              <span>Rigel 0.17 &ldquo;Arch Base&rdquo; boots a real Arch live ISO on BIOS and UEFI. 0.18 &ldquo;Ready to Code&rdquo; is in progress. No public ISO yet.</span>
+            </p>
+          </div>
+
+          <figure class="hero__chart" aria-hidden="true">
+            <img src="assets/img/orion.svg" alt="" width="800" height="800">
+          </figure>
+        </div>
+
+        <div class="hero__desktop">
+          <figure class="dsk" data-dsk>
+            <div class="dsk__frame">
+              <img class="dsk__img" src="assets/img/screens/rigel-desktop.png" alt="Real Rigel 0.17 desktop in QEMU. The top bar shows RIGEL 0.17, buttons for Terminal, Files and Edit, and NET OFF. Terminal shows the prompt rigel:~$. Files lists /home/rigel with projects, hello.sh, notes.txt and README.txt. Edit shows notes.txt." width="1280" height="800" decoding="async">
+            </div>
+            <figcaption class="dsk__caption">
+              <span class="dsk__cap-l"><span class="dsk__cap-dot"></span><strong>Real screenshot.</strong> Rigel 0.17 &ldquo;Arch Base&rdquo; in QEMU, BIOS boot.</span>
+              <span class="dsk__cap-r">Fig. 01 <i>/</i> Desktop</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <div class="container">
+      <dl class="facts" aria-label="Rigel at a glance">
+        <div class="facts__cell">
+          <dt>Base</dt>
+          <dd>Arch Linux</dd>
+        </div>
+        <div class="facts__cell">
+          <dt>Desktop</dt>
+          <dd>Rigel, written in Rust</dd>
+        </div>
+        <div class="facts__cell">
+          <dt>Network</dt>
+          <dd>Off by default</dd>
+        </div>
+        <div class="facts__cell">
+          <dt>Licence</dt>
+          <dd>MIT, open source</dd>
+        </div>
+      </dl>
+    </div>
+    <!-- ============================== 01 WHY RIGEL ============================== -->
+    <section class="section why" id="why" aria-labelledby="why-title">
+      <div class="container">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow"><span class="eyebrow__num">01</span><span class="eyebrow__sep" aria-hidden="true">/</span><span>Why Rigel</span></p>
+            <h2 class="section-title" id="why-title">Real Linux. Our desktop. <span class="accent">Your call.</span></h2>
+          </div>
+          <p class="section-head__lead">Rigel is a Linux distribution built on Arch. Under the hood it uses the Linux kernel, pacman and the AUR. On top sits the Rigel desktop, written in Rust, with privacy defaults that hold until you change them.</p>
+        </header>
+
+        <div class="why__reasons">
+          <article class="reason" data-reveal>
+            <span class="reason__num">A / Real Linux</span>
+            <h3>Real Linux. Real tools.</h3>
+            <p>The Linux kernel runs underneath, so the tools you already use run on Rigel: bash, pipes, git, Node and Python. Nothing is emulated, and nothing needs a compatibility layer.</p>
+          </article>
+          <article class="reason" data-reveal>
+            <span class="reason__num">B / Our own desktop</span>
+            <h3>Your desktop, your defaults.</h3>
+            <p>The Rigel desktop is written in Rust: a graphite and teal top bar, a Terminal, Files and Edit. Because we build it, privacy is the default rather than a setting you have to hunt for.</p>
+          </article>
+          <article class="reason" data-reveal>
+            <span class="reason__num">C / Built for developers</span>
+            <h3>Ready from the first minute.</h3>
+            <p>The 0.18 &ldquo;Ready to Code&rdquo; update adds a first-boot setup wizard. It will let beginners and working developers pick a coding setup and agents, then get to work. The aim is simple: no system assembly before your first line of code.</p>
+          </article>
+        </div>
+
+        <div class="why__note" data-reveal>
+          <span class="why__note-label">Arch base</span>
+          <p>Underneath, Rigel uses Arch Linux, pacman and the AUR. That gives you rolling packages and a community repository that working developers already know.</p>
+        </div>
+      </div>
+    </section>
+
+<!-- SCREENSHOT SLOT (close-ups): each .tour-card__mock can be replaced by <img class="tour-shot__img" src="assets/img/screens/NAME.png" alt="..." width="1200" height="800"> when a real capture of that part exists. -->
+<section class="tour" id="desktop" aria-labelledby="desktop-title">
+  <div class="tour__wrap">
+    <header class="tour__head">
+      <div>
+        <p class="tour__eyebrow"><b>02</b><i aria-hidden="true">/</i><span>Inside the desktop</span></p>
+        <h2 class="tour__title" id="desktop-title">Five parts. <span>One calm desktop.</span></h2>
+      </div>
+      <p class="tour__lead">The Rigel desktop is written in Rust and built as one piece, not added on top of another desktop. Here is what each part does. The hero image above is a <strong>real 0.17 capture</strong>. The close-ups below are preview mockups of the same desktop.</p>
+    </header>
+
+    <div class="tour__grid">
+
+      <article class="tour-card tour-card--bar">
+        <div class="tour-card__copy">
+          <span class="tour-card__num">01 / Top bar</span>
+          <h3 class="tour-card__title">The state of the machine, always in view.</h3>
+          <p class="tour-card__text">The top bar shows the version, buttons for Terminal, Files and Edit, the clock and whether the network is up. <code>NET OFF</code> is the default, so an offline machine is never a guess.</p>
+        </div>
+        <div class="tour-card__mock" aria-hidden="true">
+          <div class="tour-bar">
+            <div class="tour-bar__l">
+              <img src="assets/img/mark.svg" alt="" width="22" height="22">
+              <span class="tour-bar__brand">RIGEL</span>
+              <span class="tour-bar__ver">0.17</span>
+              <span class="tour-bar__rule"></span>
+              <span class="tour-bar__ws is-on">Terminal</span>
+              <span class="tour-bar__ws">Files</span>
+              <span class="tour-bar__ws">Edit</span>
+            </div>
+            <div class="tour-bar__r">
+              <span class="tour-bar__clock" data-rigel-clock>09:41</span>
+              <span class="dsk-net" data-net-badge>
+                <span class="dsk-net__dot"></span>
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 5.7a9 9 0 0 1 12 0M4.4 8.3a5.5 5.5 0 0 1 7.2 0M6.7 10.9a2.1 2.1 0 0 1 2.6 0"/><circle cx="8" cy="13" r=".8" fill="currentColor" stroke="none"/><path d="M2.6 2.6l10.8 10.8"/></svg>
+                <span>NET OFF</span>
+              </span>
+            </div>
+          </div>
+          <div class="tour-bar__notes">
+            <span>App buttons</span>
+            <span>Clock</span>
+            <span>Network badge</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="tour-card tour-card--term">
+        <div class="tour-card__copy">
+          <span class="tour-card__num">02 / Terminal</span>
+          <h3 class="tour-card__title">A real shell, one keystroke away.</h3>
+          <p class="tour-card__text">bash, pipes, git and Node run in a real Linux terminal. 0.18 will install Claude Code, Codex or other agents, and you start them from the same prompt.</p>
+        </div>
+        <div class="tour-card__mock" aria-hidden="true">
+          <div class="dsk-win dsk-win--term dsk-win--active">
+            <header class="dsk-win__bar">
+              <div class="dsk-win__lead">
+                <span class="dsk-win__ico"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.6 4.3l3.4 3.4-3.4 3.4M8 11.1h5"/></svg></span>
+                <span class="dsk-win__title">Terminal</span>
+                <span class="dsk-tab">bash</span>
+              </div>
+              <div class="dsk-win__controls">
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M2 5h6"/></svg></span>
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx=".9"/></svg></span>
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg></span>
+              </div>
+            </header>
+            <div class="dsk-term">
+              <span class="dsk-term__line"><span class="dsk-ps1">rigel</span><span class="dsk-sig">:~$</span> <span class="dsk-cmd">uname -sr</span></span>
+              <span class="dsk-out">Linux 6.12.4-arch1-1</span>
+              <span class="dsk-term__gap"></span>
+              <span class="dsk-term__line"><span class="dsk-ps1">rigel</span><span class="dsk-sig">:~$</span> <span class="dsk-cmd">rigel-net status</span></span>
+              <span class="dsk-out">network: off</span>
+              <span class="dsk-out">agents: not installed yet (0.18)</span>
+              <span class="dsk-term__gap"></span>
+              <span class="dsk-term__line"><span class="dsk-ps1">rigel</span><span class="dsk-sig">:~$</span> <span class="dsk-caret"></span></span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="tour-card tour-card--files">
+        <div class="tour-card__copy">
+          <span class="tour-card__num">03 / Files</span>
+          <h3 class="tour-card__title">Files without the clutter.</h3>
+          <p class="tour-card__text">A simple file browser for the live system. Open a folder, open a note in Edit, then get back to the shell.</p>
+        </div>
+        <div class="tour-card__mock" aria-hidden="true">
+          <div class="dsk-win dsk-win--files">
+            <header class="dsk-win__bar">
+              <div class="dsk-win__lead">
+                <span class="dsk-win__ico"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 4.5a1 1 0 0 1 1-1h3.1l1.3 1.6H13a1 1 0 0 1 1 1v5.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z"/></svg></span>
+                <span class="dsk-win__title">Files</span>
+              </div>
+              <div class="dsk-win__controls">
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M2 5h6"/></svg></span>
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx=".9"/></svg></span>
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg></span>
+              </div>
+            </header>
+            <div class="dsk-files">
+              <div class="dsk-files__bar">
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 4.5a1 1 0 0 1 1-1h3.1l1.3 1.6H13a1 1 0 0 1 1 1v5.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z"/></svg>
+                <span>/home/rigel</span>
+              </div>
+              <div class="dsk-files__body">
+                <ul class="dsk-files__side">
+                  <li>/</li>
+                  <li>/home</li>
+                  <li>/etc</li>
+                  <li class="is-active">/home/rigel</li>
+                </ul>
+                <div class="dsk-files__list">
+                  <div class="dsk-files__row dsk-files__row--head"><span class="dsk-files__name">Name</span><span class="dsk-files__size">Size</span></div>
+                  <div class="dsk-files__row dsk-files__row--dir">
+                    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 4.5a1 1 0 0 1 1-1h3.1l1.3 1.6H13a1 1 0 0 1 1 1v5.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z"/></svg>
+                    <span class="dsk-files__name">projects</span><span class="dsk-files__size"></span>
+                  </div>
+                  <div class="dsk-files__row dsk-files__row--dir">
+                    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 4.5a1 1 0 0 1 1-1h3.1l1.3 1.6H13a1 1 0 0 1 1 1v5.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z"/></svg>
+                    <span class="dsk-files__name">hello.sh</span><span class="dsk-files__size">96 B</span>
+                  </div>
+                  <div class="dsk-files__row is-selected">
+                    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.2h5.2l2.8 2.8v8.8H4z"/><path d="M9 2.4v2.9h2.9"/></svg>
+                    <span class="dsk-files__name">notes.txt</span><span class="dsk-files__size">1.2 KB</span>
+                  </div>
+                  <div class="dsk-files__row">
+                    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.2h5.2l2.8 2.8v8.8H4z"/><path d="M9 2.4v2.9h2.9"/></svg>
+                    <span class="dsk-files__name">README.txt</span><span class="dsk-files__size">2.4 KB</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="tour-card tour-card--edit">
+        <div class="tour-card__copy">
+          <span class="tour-card__num">04 / Edit</span>
+          <h3 class="tour-card__title">A small editor for quick changes.</h3>
+          <p class="tour-card__text">Open a file, change a line, save it. Edit stays out of the way and never turns a quick fix into a project.</p>
+        </div>
+        <div class="tour-card__mock" aria-hidden="true">
+          <div class="dsk-win dsk-win--edit">
+            <header class="dsk-win__bar">
+              <div class="dsk-win__lead">
+                <span class="dsk-win__ico"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 11.2l6.8-6.8 1.9 1.9L4.9 13l-2.5.5zM9.2 5l1.9 1.9"/></svg></span>
+                <span class="dsk-win__title">Edit</span>
+                <span class="dsk-tab">bar.rs</span>
+              </div>
+              <div class="dsk-win__controls">
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M2 5h6"/></svg></span>
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx=".9"/></svg></span>
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg></span>
+              </div>
+            </header>
+            <div class="dsk-edit">
+              <div class="dsk-edit__menu"><span>File</span><span>Edit</span><span>View</span></div>
+              <div class="dsk-edit__code">
+                <div class="dsk-edit__line"><span class="dsk-edit__ln">1</span><span class="dsk-edit__tx"><span class="dsk-kw">use</span> rigel_ui::Chip;</span></div>
+                <div class="dsk-edit__line"><span class="dsk-edit__ln">2</span><span class="dsk-edit__tx"> </span></div>
+                <div class="dsk-edit__line"><span class="dsk-edit__ln">3</span><span class="dsk-edit__tx"><span class="dsk-kw">fn</span> <span class="dsk-fn">badge</span>(up: <span class="dsk-kw">bool</span>) -&gt; Chip {</span></div>
+                <div class="dsk-edit__line"><span class="dsk-edit__ln">4</span><span class="dsk-edit__tx">    <span class="dsk-kw">if</span> up {</span></div>
+                <div class="dsk-edit__line"><span class="dsk-edit__ln">5</span><span class="dsk-edit__tx">        Chip::on(<span class="dsk-str">\"NET ON\"</span>)</span></div>
+                <div class="dsk-edit__line"><span class="dsk-edit__ln">6</span><span class="dsk-edit__tx">    } <span class="dsk-kw">else</span> {</span></div>
+                <div class="dsk-edit__line is-on"><span class="dsk-edit__ln">7</span><span class="dsk-edit__tx">        Chip::off(<span class="dsk-str">\"NET OFF\"</span>)</span></div>
+                <div class="dsk-edit__line"><span class="dsk-edit__ln">8</span><span class="dsk-edit__tx">    }</span></div>
+                <div class="dsk-edit__line"><span class="dsk-edit__ln">9</span><span class="dsk-edit__tx">}</span></div>
+              </div>
+              <div class="dsk-edit__status"><span>bar.rs</span><span><b>Rust</b> · saved</span></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="tour-card tour-card--status">
+        <div class="tour-card__copy">
+          <span class="tour-card__num">05 / Network badge</span>
+          <h3 class="tour-card__title">Network off until you turn it on.</h3>
+          <p class="tour-card__text">The top bar shows NET OFF after every boot. Click the badge, or run <code>rigel-net on</code>, to bring the network up. Run <code>rigel-net off</code> or click again to shut it down.</p>
+        </div>
+        <div class="tour-card__mock" aria-hidden="true">
+          <div class="dsk-win dsk-win--status">
+            <header class="dsk-win__bar">
+              <div class="dsk-win__lead">
+                <span class="dsk-win__ico"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.8 8h2.6l1.3-3.5 2.3 7L9.4 8h4.8"/></svg></span>
+                <span class="dsk-win__title">Network</span>
+                <span class="dsk-tab">rigel-net</span>
+              </div>
+              <div class="dsk-win__controls">
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M2 5h6"/></svg></span>
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx=".9"/></svg></span>
+                <span class="dsk-ctl"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg></span>
+              </div>
+            </header>
+            <div class="dsk-status dsk-status--cols">
+              <div class="dsk-status__row"><span class="dsk-status__k">At boot</span><span class="dsk-status__v dsk-status__v--off"><i></i>Off by default</span></div>
+              <div class="dsk-status__row"><span class="dsk-status__k">Switch</span><span class="dsk-status__v">NET OFF badge</span></div>
+              <div class="dsk-status__row"><span class="dsk-status__k">Command</span><span class="dsk-status__v">rigel-net on | off</span></div>
+              <div class="dsk-status__row"><span class="dsk-status__k">Status</span><span class="dsk-status__v">rigel-net status</span></div>
+              <div class="dsk-status__row"><span class="dsk-status__k">Desktop</span><span class="dsk-status__v">Rigel 0.17</span></div>
+              <div class="dsk-status__row"><span class="dsk-status__k">Telemetry</span><span class="dsk-status__v">None</span></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+    </div>
+
+    <p class="tour__foot">
+      <span>Preview mockups of the Rigel desktop. Real captures of single parts will replace them as they are made.</span>
+      <span class="tour__foot-meta">Fig. 02 / Desktop close-ups</span>
+    </p>
+  </div>
+</section>
+
+    <!-- ============================== 03 FEATURES ============================== -->
+    <section class="section features" id="features" aria-labelledby="features-title">
+      <div class="container">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow"><span class="eyebrow__num">03</span><span class="eyebrow__sep" aria-hidden="true">/</span><span>Features</span></p>
+            <h2 class="section-title" id="features-title">Quiet by default. <span class="accent">Ready to code.</span></h2>
+          </div>
+          <p class="section-head__lead">Six things Rigel gets right, starting with the ones most systems leave to you. Some are in 0.17 today. Others come in 0.18 or later.</p>
+        </header>
+
+        <div class="bento">
+          <article class="feat feat--privacy" data-reveal>
+            <p class="feat__label"><span>A</span>Privacy by default</p>
+            <div class="feat__body">
+              <div class="feat__col">
+                <h3>Quiet until you say otherwise.</h3>
+                <p>Rigel 0.17 starts with the network down and shows a NET OFF badge in the top bar. It collects no telemetry. An encrypted home option is planned with the disk installer, and clear permission prompts are a later step.</p>
+                <ul class="ticks">
+                  <li>Network off on every boot</li>
+                  <li>No telemetry, no background upload</li>
+                  <li>Encrypted home planned with the disk installer</li>
+                </ul>
+              </div>
+              <div class="priv" aria-hidden="true">
+                <div class="priv__row"><span class="priv__k">Network</span><span class="priv__v priv__v--off">Off</span></div>
+                <div class="priv__row"><span class="priv__k">Telemetry</span><span class="priv__v">None</span></div>
+                <div class="priv__row"><span class="priv__k">Home encryption</span><span class="priv__v">Planned with installer</span></div>
+                <div class="priv__row"><span class="priv__k">App access</span><span class="priv__v">Prompts planned</span></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="feat feat--terminal" data-reveal>
+            <p class="feat__label"><span>B</span>Terminal and agents</p>
+            <div class="feat__body">
+              <h3>A real shell, ready for agents.</h3>
+              <p>The Terminal runs a real Linux shell, so bash, pipes, git and Node behave the way they do on any Arch machine. The 0.18 setup wizard will install Claude Code, Codex or other agents, and you start them from the same prompt.</p>
+              <ul class="ticks">
+                <li>bash, pipes and redirects that work</li>
+                <li>git, Node, npm and Python in 0.17</li>
+                <li>Agents install on request in 0.18</li>
+              </ul>
+              <div class="mini-term" aria-hidden="true">
+                <span><b>$</b> claude <em>add the network badge</em></span>
+                <span><b>$</b> codex <em>fix the failing test</em></span>
+                <span><b>$</b> git status <em>M desktop/src/bar.rs</em></span>
+              </div>
+            </div>
+          </article>
+
+          <article class="feat feat--setup" data-reveal>
+            <p class="feat__label"><span>C</span>Beginner setup</p>
+            <div class="feat__body">
+              <h3>From first boot to first commit.</h3>
+              <p>The first-boot setup wizard will ask what you want to build and which agents you use, then set up the tools for you. You choose the path; Rigel does the assembly.</p>
+              <ol class="steps" aria-hidden="true">
+                <li><b>1</b>Choose your coding setup</li>
+                <li><b>2</b>Pick Claude Code, Codex or both</li>
+                <li><b>3</b>Open the Terminal and start</li>
+              </ol>
+              <p class="feat__foot">In progress for 0.18 &ldquo;Ready to Code&rdquo;.</p>
+            </div>
+          </article>
+
+          <article class="feat feat--desktop" data-reveal>
+            <p class="feat__label"><span>D</span>Rigel desktop</p>
+            <div class="feat__body">
+              <h3>One desktop, written in Rust.</h3>
+              <p>A graphite and teal workspace with a top bar, Terminal, Files and Edit. The apps share one look and one set of privacy rules because they are built together.</p>
+              <div class="mini-bar" aria-hidden="true">
+                <img src="assets/img/mark.svg" alt="" width="16" height="16">
+                <span class="mini-bar__brand">RIGEL 0.17</span>
+                <span class="mini-bar__spacer"></span>
+                <span>09:41</span>
+                <span class="mini-bar__net">NET OFF</span>
+              </div>
+              <ul class="ticks">
+                <li>Top bar with version, apps and clock</li>
+                <li>Terminal, Files and Edit</li>
+                <li>NET OFF badge in the top bar</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="feat feat--arch" data-reveal>
+            <p class="feat__label"><span>E</span>Arch base</p>
+            <div class="feat__body">
+              <h3>Arch underneath: pacman and AUR.</h3>
+              <p>Rigel is built on Arch Linux, so pacman and the AUR are part of the system. You get rolling packages and the software working developers already rely on.</p>
+              <div class="chip-row" aria-hidden="true">
+                <span>linux</span>
+                <span>pacman</span>
+                <span>AUR</span>
+                <span>rolling</span>
+              </div>
+              <ul class="ticks">
+                <li>pacman for system packages</li>
+                <li>AUR for community builds</li>
+                <li>Rolling updates from Arch</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="feat feat--laptops" data-reveal>
+            <div class="feat__body">
+              <p class="feat__label"><span>F</span>Real laptops</p>
+              <h3>Built for the laptop on your desk.</h3>
+              <p>Rigel 0.17 boots in QEMU on BIOS and UEFI. A real laptop hardware pass comes after the disk installer, and hardware support will grow with testing.</p>
+            </div>
+            <div class="laptops__side">
+              <span class="laptops__badge">Tested in QEMU on BIOS and UEFI</span>
+              <ul class="ticks">
+                <li>Targets everyday x86_64 laptops</li>
+                <li>0.17 boots on BIOS and UEFI in QEMU</li>
+                <li>Real laptop hardware pass is planned</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+<section class="wf" id="workflows" aria-labelledby="workflows-title">
+  <div class="wf__wrap">
+    <header class="wf__head">
+      <div>
+        <p class="wf__eyebrow"><b>04</b><i aria-hidden="true">/</i><span>Real Linux workflows</span></p>
+        <h2 class="wf__title" id="workflows-title">The Linux you know, <span>ready on day one.</span></h2>
+      </div>
+      <p class="wf__lead">Rigel runs on the Linux kernel and the Arch base. bash, git, pipes and Node work as on any Arch machine, and Claude Code or Codex will run in the same Terminal once the 0.18 wizard installs them. The three captures below are <strong>preview mockups with example output</strong>.</p>
+    </header>
+
+    <div class="wf__list">
+
+      <!-- 01 / System -->
+      <figure class="wf-item">
+        <div class="wf-copy">
+          <p class="wf-num"><i aria-hidden="true"></i>01 / System</p>
+          <h3 class="wf-title">Know what you are running.</h3>
+          <p class="wf-text">Under the desktop is the Linux kernel and an Arch Linux base. Check the kernel, read <code>/etc/os-release</code>, or inspect a package. Rigel never hides the system from you.</p>
+          <ul class="wf-points">
+            <li>Linux kernel, Arch base</li>
+            <li>pacman and the AUR</li>
+            <li>Plain files and standard tools</li>
+          </ul>
+          <p class="wf-badge">Preview mockup, example output</p>
+        </div>
+        <div class="wf-figure">
+          <!-- SCREENSHOT SLOT: replace the .wf-win mock inside .wf-shot with <img class="wf-shot__img" src="assets/img/screens/workflow-uname.png" alt="Rigel Terminal showing uname -a and /etc/os-release" width="1600" height="1000"> -->
+          <div class="wf-shot" aria-hidden="true">
+            <div class="wf-win">
+              <div class="wf-win__bar">
+                <div class="wf-win__lead">
+                  <svg viewBox="0 0 16 16" focusable="false"><path d="M2.6 4.3l3.4 3.4-3.4 3.4M8 11.1h5"/></svg>
+                  <span class="wf-win__title">Terminal</span>
+                  <span class="wf-win__path">~/projects/rigel</span>
+                  <span class="dsk-tab">bash</span>
+                </div>
+                <div class="wf-win__controls">
+                  <span class="dsk-ctl"><svg viewBox="0 0 10 10" focusable="false"><path d="M2 5h6"/></svg></span>
+                  <span class="dsk-ctl"><svg viewBox="0 0 10 10" focusable="false"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx=".9"/></svg></span>
+                  <span class="dsk-ctl"><svg viewBox="0 0 10 10" focusable="false"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg></span>
+                </div>
+              </div>
+              <div class="wf-term">
+                <span class="wf-line"><span class="wf-p">rigel</span><span class="wf-sig">:~$</span> <span class="wf-cmd">uname -a</span></span>
+                <span class="wf-line"><span class="wf-o">Linux rigel 6.12.4-arch1-1 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux</span></span>
+                <span class="wf-line wf-gap"></span>
+                <span class="wf-line"><span class="wf-p">rigel</span><span class="wf-sig">:~$</span> <span class="wf-cmd">cat /etc/os-release</span></span>
+                <span class="wf-line"><span class="wf-o">NAME=</span><span class="wf-w">\"Rigel Linux\"</span></span>
+                <span class="wf-line"><span class="wf-o">ID=</span><span class="wf-w">rigel</span></span>
+                <span class="wf-line"><span class="wf-o">ID_LIKE=</span><span class="wf-ok">arch</span></span>
+                <span class="wf-line"><span class="wf-o">PRETTY_NAME=</span><span class="wf-w">\"Rigel Linux\"</span></span>
+                <span class="wf-line"><span class="wf-o">HOME_URL=</span><span class="wf-w">\"https://github.com/Ventqe/rigel\"</span></span>
+              </div>
+            </div>
+          </div>
+          <div class="wf-cap">
+            <span class="wf-cap__tag">Preview mockup, example output. Not a live screenshot.</span>
+            <span class="wf-cap__fig">Fig. 03A / System</span>
+          </div>
+        </div>
+      </figure>
+
+      <!-- 02 / Everyday work -->
+      <figure class="wf-item wf-item--flip">
+        <div class="wf-copy">
+          <p class="wf-num"><i aria-hidden="true"></i>02 / Everyday work</p>
+          <h3 class="wf-title">Real git. Real pipes.</h3>
+          <p class="wf-text">The Terminal runs a real shell. Branch, diff and commit your work, pipe a log into <code>head</code>, or run Node and your build tools. It is the same Linux shell you already use.</p>
+          <ul class="wf-points">
+            <li>bash, pipes and redirection</li>
+            <li>git, Node and build tools</li>
+            <li>Claude Code and Codex once installed in 0.18</li>
+          </ul>
+          <p class="wf-badge">Preview mockup, example output</p>
+        </div>
+        <div class="wf-figure">
+          <!-- SCREENSHOT SLOT: replace the .wf-win mock inside .wf-shot with <img class="wf-shot__img" src="assets/img/screens/workflow-git.png" alt="Rigel Terminal showing git status, git diff --stat and a piped git log command" width="1600" height="1000"> -->
+          <div class="wf-shot" aria-hidden="true">
+            <div class="wf-win">
+              <div class="wf-win__bar">
+                <div class="wf-win__lead">
+                  <svg viewBox="0 0 16 16" focusable="false"><path d="M2.6 4.3l3.4 3.4-3.4 3.4M8 11.1h5"/></svg>
+                  <span class="wf-win__title">Terminal</span>
+                  <span class="wf-win__path">~/projects/rigel</span>
+                  <span class="dsk-tab">bash</span>
+                </div>
+                <div class="wf-win__controls">
+                  <span class="dsk-ctl"><svg viewBox="0 0 10 10" focusable="false"><path d="M2 5h6"/></svg></span>
+                  <span class="dsk-ctl"><svg viewBox="0 0 10 10" focusable="false"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx=".9"/></svg></span>
+                  <span class="dsk-ctl"><svg viewBox="0 0 10 10" focusable="false"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg></span>
+                </div>
+              </div>
+              <div class="wf-term">
+                <span class="wf-line"><span class="wf-p">rigel</span><span class="wf-sig">:~$</span> <span class="wf-cmd">git status -sb</span></span>
+                <span class="wf-line"><span class="wf-o">## net-badge...origin/net-badge</span></span>
+                <span class="wf-line"><span class="wf-w"> M</span> <span class="wf-o">desktop/src/bar.rs</span></span>
+                <span class="wf-line"><span class="wf-w"> M</span> <span class="wf-o">desktop/src/theme.rs</span></span>
+                <span class="wf-line"><span class="wf-dim">??</span> <span class="wf-o">desktop/tests/bar_snapshot.rs</span></span>
+                <span class="wf-line wf-gap"></span>
+                <span class="wf-line"><span class="wf-p">rigel</span><span class="wf-sig">:~$</span> <span class="wf-cmd">git diff --stat</span></span>
+                <span class="wf-line"><span class="wf-o"> desktop/src/bar.rs   | 18 </span><span class="wf-ok">+++++++++++++++</span><span class="wf-o">---</span></span>
+                <span class="wf-line"><span class="wf-o"> desktop/src/theme.rs |  4 </span><span class="wf-ok">++</span><span class="wf-w">--</span></span>
+                <span class="wf-line"><span class="wf-o"> 2 files changed, 17 insertions(+), 5 deletions(-)</span></span>
+                <span class="wf-line wf-gap"></span>
+                <span class="wf-line"><span class="wf-p">rigel</span><span class="wf-sig">:~$</span> <span class="wf-cmd">git log --oneline | head -n 3</span></span>
+                <span class="wf-line"><span class="wf-w">b41c9e2</span> <span class="wf-o">desktop: draw NET OFF badge in the top bar</span></span>
+                <span class="wf-line"><span class="wf-w">8d02a71</span> <span class="wf-o">desktop: add Files sidebar shortcuts</span></span>
+                <span class="wf-line"><span class="wf-w">5e17c3a</span> <span class="wf-o">terminal: open a login shell by default</span></span>
+              </div>
+            </div>
+          </div>
+          <div class="wf-cap">
+            <span class="wf-cap__tag">Preview mockup, example output. Not a live screenshot.</span>
+            <span class="wf-cap__fig">Fig. 03B / Git and pipes</span>
+          </div>
+        </div>
+      </figure>
+
+      <!-- 03 / Agents -->
+      <figure class="wf-item">
+        <div class="wf-copy">
+          <p class="wf-num"><i aria-hidden="true"></i>03 / Agents</p>
+          <h3 class="wf-title">Bring your agents.</h3>
+          <p class="wf-text">Start Claude Code or Codex in your project folder and give it a task. The agent reads and edits the same files you do, and git shows every change it makes.</p>
+          <ul class="wf-points">
+            <li>Claude Code and Codex in the Terminal</li>
+            <li>Diffs you can review in git</li>
+            <li>Same project, same shell, same tools</li>
+          </ul>
+          <p class="wf-badge">Preview mockup of the planned 0.18 agent flow</p>
+        </div>
+        <div class="wf-figure">
+          <!-- SCREENSHOT SLOT: replace the .wf-win mock inside .wf-shot with <img class="wf-shot__img" src="assets/img/screens/workflow-agent.png" alt="Rigel Terminal running Claude Code to add a NET OFF badge to the top bar" width="1600" height="1000"> -->
+          <div class="wf-shot" aria-hidden="true">
+            <div class="wf-win">
+              <div class="wf-win__bar">
+                <div class="wf-win__lead">
+                  <svg viewBox="0 0 16 16" focusable="false"><path d="M2.6 4.3l3.4 3.4-3.4 3.4M8 11.1h5"/></svg>
+                  <span class="wf-win__title">Terminal</span>
+                  <span class="wf-win__path">~/projects/rigel</span>
+                  <span class="dsk-tab">bash</span>
+                </div>
+                <div class="wf-win__controls">
+                  <span class="dsk-ctl"><svg viewBox="0 0 10 10" focusable="false"><path d="M2 5h6"/></svg></span>
+                  <span class="dsk-ctl"><svg viewBox="0 0 10 10" focusable="false"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx=".9"/></svg></span>
+                  <span class="dsk-ctl"><svg viewBox="0 0 10 10" focusable="false"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg></span>
+                </div>
+              </div>
+              <div class="wf-term">
+                <span class="wf-line"><span class="wf-p">rigel</span><span class="wf-sig">:~$</span> <span class="wf-cmd">claude</span></span>
+                <span class="wf-line"><span class="wf-ok">Claude Code</span> <span class="wf-dim">/ session in ~/projects/rigel</span></span>
+                <span class="wf-line"><span class="wf-w">&gt; add a NET OFF badge to the top bar</span></span>
+                <span class="wf-line wf-gap"></span>
+                <span class="wf-line"><span class="wf-ok">●</span> <span class="wf-o">Read</span> <span class="wf-k">desktop/src/bar.rs</span></span>
+                <span class="wf-line"><span class="wf-ok">●</span> <span class="wf-o">Edit</span> <span class="wf-k">desktop/src/bar.rs</span>  <span class="wf-ok">+14</span> <span class="wf-w">-2</span></span>
+                <span class="wf-line wf-gap"></span>
+                <span class="wf-line"><span class="wf-dim">@@ desktop/src/bar.rs @@</span></span>
+                <span class="wf-line wf-del">-    bar.push(Chip::new(\"ONLINE\"));</span>
+                <span class="wf-line wf-add">+    let label = if net.is_up() { \"NET ON\" } else { \"NET OFF\" };</span>
+                <span class="wf-line wf-add">+    bar.push(Chip::new(label).tone(Tone::Net));</span>
+                <span class="wf-line wf-gap"></span>
+                <span class="wf-line"><span class="wf-ok">●</span> <span class="wf-o">Done. Restart the desktop to see the new badge.</span></span>
+              </div>
+              <p class="wf-note">Codex works the same way. Run <code>codex</code> from the same prompt and describe the task.</p>
+            </div>
+          </div>
+          <div class="wf-cap">
+            <span class="wf-cap__tag">Preview mockup of the planned 0.18 agent flow. Not a live screenshot.</span>
+            <span class="wf-cap__fig">Fig. 03C / Agents</span>
+          </div>
+        </div>
+      </figure>
+
+    </div>
+
+    <p class="wf__foot">Example output only. These captures show the intended Terminal experience, including the 0.18 agent setup. The hero image is a real 0.17 capture.</p>
+  </div>
+</section>
+
+<section class="term-demo" id="try" aria-labelledby="try-title" data-term>
+  <div class="term-demo__inner">
+    <header class="term-demo__head">
+      <div>
+        <p class="term-demo__eyebrow"><span class="term-demo__eyebrow-num">05</span><span class="term-demo__eyebrow-sep" aria-hidden="true">/</span><span>Try it</span></p>
+        <h2 class="term-demo__title" id="try-title">Try the Terminal <span class="term-demo__accent">in your browser.</span></h2>
+      </div>
+      <div class="term-demo__intro">
+        <p class="term-demo__lead">Pick a command or type one. This page simulates the Rigel Terminal so you can see the workflow before an ISO exists.</p>
+        <p class="term-demo__badge"><span class="term-demo__badge-dot" aria-hidden="true"></span><span>Interactive preview. Simulated output in your browser, not a live system.</span></p>
+      </div>
+    </header>
+
+    <div class="term-demo__stage">
+      <div class="term-demo__picker" data-term-picker hidden>
+        <p class="term-demo__picker-label" id="term-picker-label">Pick a command</p>
+        <button class="term-chip" type="button" data-term-cmd="uname -a" aria-describedby="term-picker-label">uname -a</button>
+        <button class="term-chip" type="button" data-term-cmd="git status" aria-describedby="term-picker-label">git status</button>
+        <button class="term-chip" type="button" data-term-cmd="claude" aria-describedby="term-picker-label">claude</button>
+        <button class="term-chip" type="button" data-term-cmd="codex" aria-describedby="term-picker-label">codex</button>
+        <button class="term-chip" type="button" data-term-cmd="pacman -Q" aria-describedby="term-picker-label">pacman -Q</button>
+        <button class="term-chip" type="button" data-term-cmd="help" aria-describedby="term-picker-label">help</button>
+      </div>
+
+      <div class="term-window">
+        <div class="term-window__bar">
+          <span class="term-window__dots" aria-hidden="true"><span class="term-window__dot"></span><span class="term-window__dot"></span><span class="term-window__dot term-window__dot--accent"></span></span>
+          <span class="term-window__title">Terminal - interactive preview</span>
+          <span class="term-window__tag" aria-hidden="true">Preview</span>
+        </div>
+
+        <div class="term-window__body">
+          <div class="term-out" data-term-output role="region" aria-label="Terminal output" tabindex="0">
+            <div class="term-line term-line--cmd"><span class="term-prompt">rigel:~$</span> <span class="term-cmd">uname -a</span></div>
+            <div class="term-line term-line--out">Linux rigel 6.12.4-arch1-1 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux</div>
+            <div class="term-line term-line--cmd"><span class="term-prompt">rigel:~$</span> <span class="term-cmd">help</span></div>
+            <div class="term-line term-line--out">uname -a, git status, claude, codex, pacman -Q, clear</div>
+            <div class="term-line term-line--dim">Pick a command above, or type help for the full list.</div>
+          </div>
+
+          <form class="term-form" data-term-form hidden autocomplete="off">
+            <label class="visually-hidden" for="term-input">Type a command</label>
+            <span class="term-form__prompt" aria-hidden="true">rigel:~$</span>
+            <input class="term-form__input" id="term-input" data-term-input name="command" type="text" placeholder="Type a command" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="send">
+            <button class="term-form__run" type="submit">Run</button>
+          </form>
+
+          <noscript>
+            <p class="term-demo__noscript">JavaScript is off, so this is a static preview. The commands above show example output. Turn JavaScript on to type commands here.</p>
+          </noscript>
+        </div>
+      </div>
+
+      <p class="term-demo__hint" data-term-hint hidden>
+        <span><kbd>Enter</kbd>run a command</span>
+        <span><kbd>&uarr;</kbd><kbd>&darr;</kbd>recall history</span>
+        <span><kbd>Tab</kbd>move between controls</span>
+      </p>
+    </div>
+
+    <p class="term-demo__caveat">Preview only. Output is simulated in your browser. Commands and agent sessions will run in the real Rigel Terminal once an ISO is available.</p>
+
+    <p class="visually-hidden" data-term-live aria-live="polite" aria-atomic="true"></p>
+  </div>
+</section>
+    <!-- ============================== 06 STORY AND ROADMAP ============================== -->
+    <section class="section roadmap" id="roadmap" aria-labelledby="roadmap-title">
+      <div class="container">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow"><span class="eyebrow__num">06</span><span class="eyebrow__sep" aria-hidden="true">/</span><span>Story and roadmap</span></p>
+            <h2 class="section-title" id="roadmap-title">From our own kernel to <span class="accent">Rigel 1.0.</span></h2>
+          </div>
+          <p class="section-head__lead">The own-kernel prototype became a Linux distro. Rigel 0.17 now boots a real Arch live ISO. Here is what is done and what comes next, with no dates and no promises we cannot keep.</p>
+        </header>
+
+        <div class="roadmap__grid">
+          <div class="story" data-reveal>
+            <p class="story__label">From kernel to distro</p>
+            <h3>We started lower than most distros. Then we changed our minds.</h3>
+            <p>Rigel did not start as a Linux distro. It started as an operating system written from scratch in Rust, from the first boot to its own shell, file system and desktop. That work grew from <strong>0.01 First Light to 0.15 Fifteenth Light</strong> and now stays in the repository as a research prototype.</p>
+            <p>Building an operating system from zero is a good way to learn how a machine works. It is a slow way to give a developer a machine they can use every day. Real hardware, browsers, package managers and coding agents need years of drivers and software that a small prototype cannot carry.</p>
+            <p>So Rigel moved to a base that already does that work: first <strong>Alpine Linux</strong> in 0.16 &ldquo;Linux Light&rdquo;, the first Linux boot test, then <strong>Arch Linux</strong> from 0.17. The kernel, pacman and the AUR come from Arch. We build what sits on top: the Rigel desktop in Rust, privacy-first defaults and a setup that gets you coding quickly. The earlier kernel work stays as research, not as the product.</p>
+            <p><strong>0.17 &ldquo;Arch Base&rdquo;</strong> is built and pushed. It is a real Arch Linux live ISO with the Rust desktop, bash, git, Node, Python and pacman. It boots on BIOS and UEFI in QEMU. It is not published as a public download yet, and it has no installer or coding agents yet.</p>
+
+            <div class="proto">
+              <div class="proto__head">
+                <span class="proto__tag">Research prototype, kept in the repo</span>
+                <span class="proto__meta">0.01 to 0.15</span>
+              </div>
+              <ul class="proto__list" aria-label="Own-kernel prototype milestones from 0.01 First Light to 0.15 Fifteenth Light">
+                <li><b>0.01</b> First Light</li>
+                <li><b>0.02</b> Second Light</li>
+                <li><b>0.03</b> Third Light</li>
+                <li><b>0.04</b> Fourth Light</li>
+                <li><b>0.05</b> Fifth Light</li>
+                <li><b>0.06</b> Sixth Light</li>
+                <li><b>0.07</b> Seventh Light</li>
+                <li><b>0.08</b> Eighth Light</li>
+                <li><b>0.09</b> Ninth Light</li>
+                <li><b>0.10</b> Tenth Light</li>
+                <li><b>0.11</b> Eleventh Light</li>
+                <li><b>0.12</b> Twelfth Light</li>
+                <li><b>0.13</b> Thirteenth Light</li>
+                <li><b>0.14</b> Fourteenth Light</li>
+                <li class="is-last"><b>0.15</b> Fifteenth Light</li>
+              </ul>
+              <p class="proto__foot">The prototype proved the desktop ideas. It is not the product you install.</p>
+            </div>
+          </div>
+
+          <div class="path" data-reveal>
+            <p class="path__label">The Linux path</p>
+            <ol class="path__list">
+              <li class="path__item">
+                <div class="path__head"><h3>0.16 &ldquo;Linux Light&rdquo;</h3><span class="path__status path__status--done">DONE</span></div>
+                <p>First Linux boot test. A bootable Alpine image in QEMU with the Rust desktop on top. It is kept in the repository as history.</p>
+              </li>
+              <li class="path__item">
+                <div class="path__head"><h3>0.17 &ldquo;Arch Base&rdquo;</h3><span class="path__status path__status--done">DONE</span></div>
+                <p>Real Arch Linux live ISO with the Rigel desktop, bash, git, Node, Python and pacman. Boots on BIOS and UEFI in QEMU. Built and pushed, but not published as a public download yet.</p>
+              </li>
+              <li class="path__item path__item--now">
+                <div class="path__head"><h3>0.18 &ldquo;Ready to Code&rdquo;</h3><span class="path__status path__status--now">NOW</span></div>
+                <p>First-boot setup wizard that installs the coding agents you choose, such as Claude Code and Codex. Nothing is installed or signed in silently, and the wizard asks before it turns the network on.</p>
+              </li>
+              <li class="path__item path__item--next">
+                <div class="path__head"><h3>Disk installer with encrypted home</h3><span class="path__status path__status--next">NEXT</span></div>
+                <p>Install Rigel to a disk with an encrypted home option, real user accounts and files that stay after reboot. The live ISO stays available as a try-without-installing mode.</p>
+              </li>
+              <li class="path__item">
+                <div class="path__head"><h3>Real laptop hardware pass</h3><span class="path__status">PLANNED</span></div>
+                <p>Test and fix Rigel on real x86_64 laptops: Wi-Fi firmware, display scaling, touchpad, battery and suspend. QEMU stays the automated baseline.</p>
+              </li>
+              <li class="path__item">
+                <div class="path__head"><h3>Rigel 1.0</h3><span class="path__status">PLANNED</span></div>
+                <p>The first release ready to be a daily driver: documented, tested on real laptops and built for working developers.</p>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== 07 FAQ ============================== -->
+    <section class="section faq" id="faq" aria-labelledby="faq-title">
+      <div class="container">
+        <div class="faq__grid">
+          <div class="faq__intro">
+            <p class="eyebrow"><span class="eyebrow__num">07</span><span class="eyebrow__sep" aria-hidden="true">/</span><span>FAQ</span></p>
+            <h2 class="section-title" id="faq-title">Questions, <span class="accent">answered plainly.</span></h2>
+            <p class="section-head__lead">What Rigel is today, what it will be, and what it will never do with your data. Still unsure? Ask on GitHub.</p>
+          </div>
+
+          <div class="faq__list">
+            <details class="faq__item">
+              <summary>
+                <span>When can I download Rigel?</span>
+                <span class="faq__icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq__a">
+                <p>There is no public ISO yet. Rigel 0.17 &ldquo;Arch Base&rdquo; boots a real Arch Linux live ISO on BIOS and UEFI in QEMU, but the image is built locally and not published. 0.18 &ldquo;Ready to Code&rdquo; is in progress. Follow the build on GitHub to see when a public download opens.</p>
+              </div>
+            </details>
+
+            <details class="faq__item">
+              <summary>
+                <span>Does Claude Code or Codex run on Rigel?</span>
+                <span class="faq__icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq__a">
+                <p>Not in 0.17: no coding agents are preinstalled yet. The 0.18 &ldquo;Ready to Code&rdquo; setup wizard will install the agents you choose, such as Claude Code or Codex, only when you ask. Once installed, they run in the Terminal like any other command line tool.</p>
+              </div>
+            </details>
+
+            <details class="faq__item">
+              <summary>
+                <span>Is Rigel just Arch?</span>
+                <span class="faq__icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq__a">
+                <p>No. Arch Linux provides the base: the Linux kernel, pacman and the AUR. Rigel adds its own Rust desktop, privacy-first defaults and, from 0.18, a setup flow for beginners.</p>
+              </div>
+            </details>
+
+            <details class="faq__item">
+              <summary>
+                <span>Is Rigel free?</span>
+                <span class="faq__icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq__a">
+                <p>Rigel is open source under the MIT licence, so you can use, study, change and share it. The code is on GitHub.</p>
+              </div>
+            </details>
+
+            <details class="faq__item">
+              <summary>
+                <span>What happens to my data?</span>
+                <span class="faq__icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq__a">
+                <p>Rigel collects no telemetry and keeps the network off at boot. Your files stay yours, and nothing leaves the machine unless you turn networking on and run something that uses it.</p>
+                <p>An encrypted home option is planned with the disk installer, and clear permission prompts are a later step. Today the live image is local-only, but it is not hardened: the live user has passwordless sudo, so do not enter secrets on it.</p>
+              </div>
+            </details>
+
+            <details class="faq__item">
+              <summary>
+                <span>Will it work on my laptop?</span>
+                <span class="faq__icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq__a">
+                <p>Rigel targets ordinary x86_64 laptops, but 0.17 is tested in QEMU only. A real laptop hardware pass comes after the disk installer. Until then, we cannot promise support for a specific model.</p>
+              </div>
+            </details>
+
+            <details class="faq__item">
+              <summary>
+                <span>What happened to the own-kernel Rigel?</span>
+                <span class="faq__icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq__a">
+                <p>It is still in the repository as a research prototype, kept at 0.15 Fifteenth Light. It taught us how an operating system fits together, but a from-scratch kernel cannot carry today's tools and drivers at the pace a daily developer machine needs. Rigel now builds on Linux and keeps that work as research.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== GITHUB CTA ============================== -->
+    <section class="cta" aria-labelledby="cta-title">
+      <div class="container">
+        <div class="cta__panel">
+          <img class="cta__orion" src="assets/img/orion.svg" alt="" width="800" height="800" aria-hidden="true">
+          <div class="cta__content">
+            <p class="cta__label">Open source · MIT licence</p>
+            <h2 id="cta-title">Rigel now boots Arch. Watch 0.18 come next.</h2>
+            <p>Commits land on GitHub as the 0.18 &ldquo;Ready to Code&rdquo; wizard, the disk installer and the laptop hardware pass take shape. Follow the build, read the code and tell us what you want to run on it.</p>
+            <div class="cta__actions">
+              <a class="btn btn--primary" href="https://github.com/Ventqe/rigel" target="_blank" rel="noopener noreferrer">
+                Follow the build on GitHub
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 11.5l7-7M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="visually-hidden">(opens in a new tab)</span>
+              </a>
+              <a class="text-link" href="#roadmap">Read the roadmap again</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <a class="brand" href="#top">
+            <img src="assets/img/logo-horizontal.svg" alt="Rigel" width="236" height="64">
+          </a>
+          <p class="footer__desc">Rigel is a private Linux distro built on Arch, with a desktop written in Rust. 0.17 &ldquo;Arch Base&rdquo; boots on BIOS and UEFI in QEMU. No public ISO yet.</p>
+        </div>
+
+        <nav class="footer__col" aria-label="Page sections">
+          <p class="footer__title">On this page</p>
+          <ul class="footer__links">
+            <li><a href="#why">Why Rigel</a></li>
+            <li><a href="#desktop">Desktop</a></li>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#workflows">Workflows</a></li>
+            <li><a href="#try">Try it</a></li>
+            <li><a href="#roadmap">Story and roadmap</a></li>
+            <li><a href="#faq">FAQ</a></li>
+          </ul>
+        </nav>
+
+        <div class="footer__col">
+          <p class="footer__title">Project</p>
+          <ul class="footer__links">
+            <li><a href="https://github.com/Ventqe/rigel" target="_blank" rel="noopener noreferrer">GitHub repository <span class="visually-hidden">(opens in a new tab)</span></a></li>
+            <li><span>Current: 0.17 &ldquo;Arch Base&rdquo;</span></li>
+            <li><span>Next: 0.18 &ldquo;Ready to Code&rdquo; in progress</span></li>
+            <li><span>Research prototype: 0.15 Fifteenth Light</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer__bottom">
+        <p>Copyright (c) 2026 Mark Sikorski (Ventqe). MIT licence.</p>
+        <p><a href="#top">Back to top</a></p>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    /* Reveal on scroll is an enhancement. Only elements below the first screen are hidden,
+       and everything is shown if the main script never boots. */
+    (function () {
+      var doc = document.documentElement;
+      if (!('IntersectionObserver' in window)) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var items = document.querySelectorAll('[data-reveal]');
+      var limit = (window.innerHeight || doc.clientHeight) * 0.94;
+      var marked = 0;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].getBoundingClientRect().top > limit) {
+          items[i].classList.add('reveal-pending');
+          marked++;
+        }
+      }
+      if (marked) doc.classList.add('reveal-ready');
+      window.setTimeout(function () {
+        if (!doc.hasAttribute('data-rigel-js')) doc.classList.remove('reveal-ready');
+      }, 3000);
+    })();
+  </script>
+</body>
+</html>
