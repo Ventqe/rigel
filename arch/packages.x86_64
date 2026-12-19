@@ -1,4 +1,4 @@
-# Rigel 0.18 "Ready to Code" live image packages.
+# Rigel 0.19 "Your Own Machine" live image packages.
 # One package name per line. The build script installs these into the live
 # root filesystem with pacman from the standard Arch repositories.
 #
@@ -34,3 +34,13 @@ dhcpcd
 syslinux
 archlinux-keyring
 inetutils
+# Disk installer and boot chain (rigel-install-apply): partitioning, filesystems,
+# LUKS2 encrypted home, GRUB for BIOS + UEFI, and rsync for the root copy.
+e2fsprogs
+dosfstools
+gptfdisk
+grub
+efibootmgr
+cryptsetup
+rsync
+util-linux

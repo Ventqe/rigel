@@ -161,6 +161,7 @@ enum Control {
     RetryFailed,
     SkipFailed,
     Close,
+    InstallRigel,
 }
 
 pub struct SetupWizard {
@@ -188,6 +189,7 @@ pub struct SetupWizard {
     install_error: Option<String>,
     results: Vec<ResultRow>,
     hit_rects: Vec<(Rect, usize)>,
+    pub install_requested: bool,
 }
 
 impl SetupWizard {
@@ -226,11 +228,13 @@ impl SetupWizard {
             install_error: None,
             results,
             hit_rects: Vec::new(),
+            install_requested: false,
         }
     }
 
     fn supported() -> bool {
-        if version() != "0.18" {
+        let ver = version();
+        if ver != "0.18" && ver != "0.19" {
             return false;
         }
         fs::metadata(HELPER)
@@ -472,7 +476,7 @@ impl SetupWizard {
                     Vec::new()
                 }
             }
-            Step::Finish => vec![Control::Close],
+            Step::Finish => vec![Control::Close, Control::InstallRigel],
         }
     }
 
@@ -891,6 +895,10 @@ impl SetupWizard {
                 self.open = false;
                 log_line("Rigel Setup: finished");
             }
+            Control::InstallRigel => {
+                self.install_requested = true;
+                log_line("Rigel Setup: install requested");
+            }
         }
     }
 
@@ -1076,7 +1084,10 @@ impl SetupWizard {
             Vec::new()
         };
         let mut text = String::new();
-        text.push_str("# Rigel 0.18 setup choices. Keep this file private to the live user.\n");
+        text.push_str(&format!(
+            "# Rigel {} setup choices. Keep this file private to the live user.\n",
+            version()
+        ));
         text.push_str("version = 1\n");
         text.push_str("completed = true\n");
         text.push_str(&format!("profile = \"{}\"\n", self.profile.key()));
@@ -1451,14 +1462,17 @@ impl SetupWizard {
                     draw_right_button(canvas, "Skip failed & finish", Control::SkipFailed, 230, true);
                 }
             }
-            Step::Finish => draw_right_button(canvas, "Close", Control::Close, 150, true),
+            Step::Finish => {
+                draw_right_button(canvas, "Close", Control::Close, 150, true);
+                draw_right_button(canvas, "Install Rigel", Control::InstallRigel, 180, true);
+            }
         }
 
         // Footer hint.
         let hint = match self.step {
             Step::Install if self.install_busy => "Installing. Up/Down and Enter are paused until it finishes.",
             Step::Welcome => "Enter: Next",
-            Step::Finish => "Setup is saved. You can reopen it later with: rigel-setup",
+            Step::Finish => "Enter: Close    Right: Install Rigel",
             _ => "Up/Down/Tab: move    Enter: choose    Space: tick box",
         };
         canvas.draw_text_clip(panel.x + 36, panel.bottom() - 28, hint, FAINT, Font::Body, clip);
@@ -1961,7 +1975,7 @@ impl SetupWizard {
         canvas.draw_text_clip(
             x,
             (note_y + 46).min(y + 510),
-            "Saved to ~/.config/rigel/setup.toml (user rigel only).",
+            "Saved to ~/.config/rigel/setup.toml (your user only).",
             FAINT,
             Font::Body,
             clip,

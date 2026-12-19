@@ -11,7 +11,9 @@ the active direction a Linux distribution with the Rigel desktop as a Rust
 userspace app (Alpine "Linux Light", preserved as history). From milestone 17
 the active base is **Arch Linux**: a real Arch live ISO with systemd, pacman,
 current Arch packages and privacy defaults. Milestone 18 adds the first-boot
-setup wizard and real agent installs on top of that base.
+setup wizard and real agent installs on top of that base. Milestone 19 adds a
+guided disk installer with persistence, an encrypted home, a normal user login
+and normal password-required `sudo`.
 
 ## How to read this roadmap
 
@@ -158,61 +160,84 @@ press the button.
 
 ---
 
-## M19: Disk installer, persistence and encrypted home
+## M19: Disk installer, persistence and encrypted home (complete in milestone 19)
+
+**Size:** Large
+
+**Status: complete for the scope below; see `docs/ROUND19.md` for exact
+versions, install layout, safety guard details, checks, screenshots and
+unverified items.**
+
+**Goal:** Turn the live ISO into a real installed Rigel system whose files,
+packages, wizard choices and home directory survive reboot.
+
+- Done: graphite/teal guided installer in the Rust desktop, opened from the
+  setup Finish screen or with `rigel-install`. Screens: Disk (model, size,
+  whole-disk warning, typed confirmation, refuses the live medium), Account
+  (full name, username, hostname, password + confirmation), Encryption,
+  Bootloader summary, Progress and Done. Per-step plain errors and rollback
+  that wipes the chosen disk on failure.
+- Done: disk guard restricts every destructive operation (`sgdisk`, `mkfs`,
+  `dd`, `wipefs`, `cryptsetup`) to the installer-chosen whole disk inside the
+  guest. It refuses partitions, the live USB/CD parent, mounted disks and
+  disks smaller than 12 GiB. Tests use sparse QEMU disk images only.
+- Done: GPT layout with an 8 GiB unencrypted ext4 root and a separate home
+  partition. Encrypted home is ON by default with LUKS2 using the login
+  password. Root stays unencrypted so GRUB boots reliably without an early
+  unlock prompt. UEFI uses GRUB + EFI system partition; BIOS uses GRUB + BIOS
+  boot partition, detected automatically.
+- Done: installed system is normal Arch. New user in `wheel` with normal
+  password-required `sudo`; root locked; no passwordless sudo; no automatic
+  login. Normal login prompt on tty1 and the serial console; desktop starts on
+  tty1 after login. A PAM helper unlocks the LUKS2 home with the login
+  password and mounts `/home` until shutdown.
+- Done: live setup choices (`setup.toml`) and installed agents in `~/.local`
+  are copied into the new encrypted home. The setup wizard runs once only
+  when there is no saved setup file; after a completed setup it does not run
+  again. `rigel-net` stays off at boot; pacman has `core` and `extra`.
+- Done: `scripts/install_test.sh` + `tests/arch_install_test.py` install to a
+  fresh disk image and boot from the disk only for two boots under BIOS and
+  UEFI. They check login, home unlock, persistence of a file in `/home`,
+  agents, setup file, pacman, network off, sudo asking for a password and the
+  installed desktop. Live ISO, Alpine 0.16 and own-kernel prototype suites
+  stay passing.
+- Limits: QEMU only; root not encrypted; no recovery key; Secure Boot not
+  signed; no Windows dual-boot shrinking/help; no GUI login or lock screen;
+  custom PAM unlock script; home stays mounted after login until shutdown;
+  network is needed for agents in the shipped ISO. See `docs/ROUND19.md`.
+
+---
+
+## M20: Real laptop hardware pass (Wi-Fi, touchpad and suspend)
 
 **Size:** Large
 
 **Status: next.**
 
-**Goal:** Turn the live ISO into a real installed Rigel system whose files,
-packages, wizard choices and home directory survive reboot.
-
-- Guided installer that writes the Arch base and Rigel desktop to a chosen
-  disk, with an option for full-disk or dual-boot and clear warnings.
-- Persist user files, packages, wizard choices and settings across reboots;
-  a true second boot with a saved setup file must skip the wizard.
-- User account creation with a password, real login and lock screen, and sudo
-  that asks for the user's password instead of passwordless live sudo.
-- **Encrypted home option:** LUKS-encrypted root or home (clear choice at
-  install time, never a hidden default), with honest recovery-key warnings.
-- Keep an explicit "try without installing" live mode with the current privacy
-  defaults (network OFF at boot, no telemetry).
-- Secure Boot documentation/signing and other hardening as later explicit
-  steps, not hidden defaults.
-- Headless installer tests that use loopback/virtual disks only; never touch
-  the host disk.
-
-**Done when:** an installed Rigel system boots from its own disk under BIOS and
-UEFI, keeps user changes (including wizard choices) after reboot, can encrypt
-the home/root with LUKS, has a normal non-root login, and the live mode still
-boots with networking OFF by default.
-
----
-
-## M20: Real laptop hardware pass
-
-**Size:** Large
-
-**Status: planned after the disk installer.**
-
-**Goal:** Make Rigel usable on common x86_64 laptops, not only QEMU.
+**Goal:** Make Rigel usable on common x86_64 laptops, not only QEMU, and tune
+the installed system for real portable machines.
 
 - Include and document firmware (`linux-firmware`) for Wi-Fi and graphics,
   with a clear statement that firmware is loaded locally.
-- Display support beyond basic fbdev: KMS/DRM fallback and scaling for common
-  laptop panels, plus keyboard backlight/function keys where practical.
-- Input and power: touchpad, USB keyboard/mouse, battery status, suspend and
-  resume basics.
-- Wi-Fi stays off by default like wired networking; `rigel-net` or the setup
-  wizard turns it on only with an explicit action, using the user's local
+- Wi-Fi setup and `rigel-net` integration. Wi-Fi stays off by default just
+  like wired networking; the person turns it on explicitly and uses local
   credentials.
-- Hardware compatibility list and a clear tester guide for physical machines;
-  QEMU remains the automated baseline.
+- Touchpad support (tap-to-click, two-finger scroll, basic gestures where
+  practical), USB keyboard/mouse and function keys.
+- Power and display: battery status in the desktop, suspend and resume
+  basics, brightness keys, KMS/DRM fallback and scaling for common laptop
+  panels.
+- Hardware compatibility list and a clear tester guide for physical
+  machines; QEMU remains the automated baseline. The installer test should
+  gain a physical-hardware checklist.
+- Check that the installer's GRUB UEFI/BIOS setup boots on real firmware and
+  document firmware settings (Secure Boot off for now, fast boot, etc.).
 
-**Done when:** at least one real x86_64 laptop boots Rigel (UEFI and BIOS
-where available), desktop shows at its native panel resolution, keyboard and
-touchpad work, and Wi-Fi can be enabled on demand while networking stays OFF
-at boot.
+**Done when:** at least one real x86_64 laptop boots the installed Rigel
+system from disk (UEFI and BIOS where available), the desktop shows at its
+native panel resolution, keyboard and touchpad work, Wi-Fi can be enabled on
+demand while networking stays OFF at boot, and suspend/resume works at a basic
+level with battery status shown.
 
 ---
 
@@ -220,7 +245,7 @@ at boot.
 
 **Size:** Large
 
-**Status: planned after the laptop hardware pass.**
+**Status: planned after the laptop hardware pass, before 1.0.**
 
 **Goal:** Make coding agents and tool packs easy to discover and update
 without weakening Rigel's privacy rules.
@@ -240,6 +265,37 @@ without weakening Rigel's privacy rules.
 - Native agent client and LAN agent bridge, off by default.
 - Login and lock screen polish, package management UI, broader hardware tests
   and an external security review.
+
+---
+
+## 1.0: Stable release
+
+**Size:** Large
+
+**Status: planned after the agent hub and signed packs.**
+
+**Goal:** Turn the hobby milestones into a documented, signed 1.0 release
+that a careful person can install and use on real hardware.
+
+- Signed release ISO and installed boot chain, with documented Secure Boot
+  support or a clear supported configuration.
+- Recovery and encryption hardening: recovery key for the encrypted home,
+  optional encrypted root, password reset path that does not silently destroy
+  home data, backup guidance, and a documented repair path.
+- Installer polish: optional manual partitioning and documented Windows dual
+  boot, clear upgrade path and release channels, offline/staged agent packs
+  where size allows.
+- Complete hardware compatibility list from the laptop pass, tester guide and
+  known-issues page.
+- External security review of installer, PAM home unlock, boot setup, network
+  tools and desktop; publish findings and fixes.
+- Stable documentation, versioned release notes, issue tracker workflow and a
+  reproducible release build.
+
+**Done when:** a signed 1.0 image installs on documented real hardware,
+updates and recovers safely, passes the full automated suite (live, installer,
+hardware smoke tests), and has an external review summary with no unresolved
+critical findings.
 
 ---
 

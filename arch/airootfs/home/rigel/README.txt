@@ -1,4 +1,4 @@
-Rigel 0.18 - "Ready to Code"
+Rigel 0.19 - "Your Own Machine"
 a private OS for people who code.
 
 This is a live Arch Linux system with the Rigel desktop.
@@ -8,4 +8,5 @@ This is a live Arch Linux system with the Rigel desktop.
 - Reopen it any time with: rigel-setup
 - Network is OFF at boot. Use the NET OFF badge or /usr/sbin/rigel-net on|off|status.
 - Your live user is rigel and can use sudo. The root shell is on the serial tty.
-- Changes live in RAM and disappear at shutdown. There is no disk installer yet.
+- Run rigel-install in the Terminal (or use Install Rigel on the Setup Finish screen) to install Rigel to a chosen disk with an encrypted home and a normal login.
+- On the live ISO, changes live in RAM and disappear at shutdown.

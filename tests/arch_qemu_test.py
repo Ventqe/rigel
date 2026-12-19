@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless QEMU acceptance test for the Rigel 0.18 "Ready to Code" live ISO.
+"""Headless QEMU acceptance test for the Rigel 0.19 "Your Own Machine" live ISO.
 
 The real ISO (build/rigel-arch.iso) is booted twice from CD-ROM with no
 writable hard disk:
@@ -741,7 +741,7 @@ def wait_for_desktop_screenshot(
 
 
 # ---------------------------------------------------------------------------
-# Rigel 0.18 setup wizard helpers (real QEMU monitor/evdev input + test hooks)
+# Rigel 0.19 setup wizard helpers (real QEMU monitor/evdev input + test hooks)
 # ---------------------------------------------------------------------------
 
 def send_monitor_key(monitor: QemuMonitor, key: str, delay: float = 0.28) -> None:
@@ -872,11 +872,12 @@ def terminal_dump(serial: UnixSerial, state: dict[str, int], token: str, timeout
     return strip_terminal_noise(chunk), ready
 
 
-def read_setup_file(serial: UnixSerial, state: dict[str, int]) -> dict:
+def read_setup_file(serial: UnixSerial, state: dict[str, int], user: str = "rigel") -> dict:
+    home = f"/home/{user}"
     chunk = serial.run_command(
-        "stat -c 'SETUP_DIR_MODE=%a' /home/rigel/.config/rigel 2>/dev/null; "
-        "stat -c 'SETUP_FILE_MODE=%a OWNER=%U:%G' /home/rigel/.config/rigel/setup.toml 2>/dev/null; "
-        "printf '__SETUP_BEGIN__\\n'; cat /home/rigel/.config/rigel/setup.toml 2>/dev/null; "
+        f"stat -c 'SETUP_DIR_MODE=%a' {home}/.config/rigel 2>/dev/null; "
+        f"stat -c 'SETUP_FILE_MODE=%a OWNER=%U:%G' {home}/.config/rigel/setup.toml 2>/dev/null; "
+        f"printf '__SETUP_BEGIN__\\n'; cat {home}/.config/rigel/setup.toml 2>/dev/null; "
         "printf '\\n__SETUP_END__\\n'",
         state["next"],
         timeout=10.0,
@@ -1198,12 +1199,12 @@ def run_wizard_checks(
         hash_a + "\n---\n" + hash_b,
     )
 
-    # Fresh 0.18 desktop screenshot after the second session (wizard skipped).
+    # Fresh 0.19 desktop screenshot after the second session (wizard skipped).
     wait_for_desktop_screenshot(monitor, workdir, checks, mode, desktop_png)
     _, _, desktop_rgb = parse_ppm((workdir / "desktop.ppm").read_bytes())
     diff = image_diff_fraction(welcome["rgb"], desktop_rgb)
     checks.require(
-        f"fresh 0.18 desktop screenshot is normal desktop without wizard overlay (pixel diff {diff:.2%} from Welcome)",
+        f"fresh 0.19 desktop screenshot is normal desktop without wizard overlay (pixel diff {diff:.2%} from Welcome)",
         diff > 0.05,
     )
 
@@ -1285,25 +1286,25 @@ def run_mode(
         os_text = strip_terminal_noise(os_chunk)
         os_ok = (
             re.search(r'(?m)^NAME="Rigel"$', os_text) is not None
-            and re.search(r'(?m)^PRETTY_NAME="Rigel 0\.18"$', os_text) is not None
+            and re.search(r'(?m)^PRETTY_NAME="Rigel 0\.19"$', os_text) is not None
             and re.search(r"(?m)^ID=rigel$", os_text) is not None
             and re.search(r'(?m)^ID_LIKE="?arch"?$', os_text) is not None
-            and re.search(r'(?m)^VERSION_ID="0\.18"$', os_text) is not None
-            and re.search(r'(?m)^VERSION="0\.18', os_text) is not None
+            and re.search(r'(?m)^VERSION_ID="0\.19"$', os_text) is not None
+            and re.search(r'(?m)^VERSION="0\.19', os_text) is not None
         )
         missing_os = [
             needle
             for needle in (
                 'NAME="Rigel"',
-                'PRETTY_NAME="Rigel 0.18"',
+                'PRETTY_NAME="Rigel 0.19"',
                 "ID=rigel",
                 "ID_LIKE=arch",
-                'VERSION_ID="0.18"',
+                'VERSION_ID="0.19"',
             )
             if needle not in os_text
         ]
         checks.require(
-            'os-release is NAME="Rigel", PRETTY_NAME="Rigel 0.18", ID=rigel, ID_LIKE=arch, VERSION_ID="0.18"',
+            'os-release is NAME="Rigel", PRETTY_NAME="Rigel 0.19", ID=rigel, ID_LIKE=arch, VERSION_ID="0.19"',
             os_ok,
             f"missing: {missing_os}\n{os_text}",
         )
@@ -1486,6 +1487,28 @@ def run_mode(
             and ver["BASH"].startswith("GNU bash, version ")
             and "GNU coreutils" in ver["CP"],
             version_text,
+        )
+
+        # 7b. Rigel 0.19 installer commands exist and the disk list excludes the live CD.
+        chunk = serial.run_command(
+            "printf 'INSTALL_HELP_RC=%s\\n' \"$(/usr/bin/rigel-install --help >/dev/null 2>&1; echo $?)\"; "
+            "printf 'APPLY_HELP_RC=%s\\n' \"$(/usr/bin/rigel-install-apply --help >/dev/null 2>&1; echo $?)\"; "
+            "/usr/bin/rigel-install-apply --list-disks > /tmp/rigel-install-disks.out 2>&1; "
+            "printf 'LIST_RC=%s\\n' \"$?\"; cat /tmp/rigel-install-disks.out; printf '\\n'",
+            state["next"],
+            timeout=20.0,
+        )
+        state["next"] += 1
+        disk_list_text = strip_terminal_noise(chunk)
+        checks.require(
+            "rigel-install and rigel-install-apply exist with --help; --list-disks excludes the live CD",
+            parse_value(chunk, "INSTALL_HELP_RC") == "0"
+            and parse_value(chunk, "APPLY_HELP_RC") == "0"
+            and parse_value(chunk, "LIST_RC") == "0"
+            and "/dev/sr0" not in disk_list_text
+            and "/dev/cdrom" not in disk_list_text
+            and "DISK|/dev/loop" not in disk_list_text,
+            clean_text(chunk),
         )
 
         # 8. Real sudo works passwordless for the non-root live user.
@@ -1693,7 +1716,7 @@ def main() -> int:
         print("FAIL: failed checks: " + "; ".join(failed), file=sys.stderr)
         return 1
     print(
-        f"\nPASS: Rigel 0.18 Ready to Code ISO booted under SeaBIOS and UEFI in headless QEMU; "
+        f"\nPASS: Rigel 0.19 Your Own Machine ISO booted under SeaBIOS and UEFI in headless QEMU; "
         f"{passed} checks passed across BIOS and UEFI, desktop screenshots saved"
     )
     return 0

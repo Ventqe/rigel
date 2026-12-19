@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# archiso profile for Rigel 0.18 "Ready to Code".
+# archiso profile for Rigel 0.19 "Your Own Machine".
 # Standard archiso boot modes: BIOS syslinux + UEFI systemd-boot.
 # shellcheck disable=SC2034
 
 iso_name="rigel-arch"
-iso_label="RIGEL_018"
+iso_label="RIGEL_019"
 iso_publisher="Rigel <https://github.com/Ventqe/rigel>"
-iso_application="Rigel 0.18 Ready to Code Live"
-iso_version="0.18"
+iso_application="Rigel 0.19 Your Own Machine Live"
+iso_version="0.19"
 install_dir="rigel"
 buildmodes=('iso')
 bootmodes=('bios.syslinux'

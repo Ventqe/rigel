@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Rigel 0.19: open the Rigel Installer in the desktop (or start the desktop
+# in installer mode if it is not running). Run as the live user rigel from a
+# Terminal; it does not run destructive commands itself.
+set -u
+
+case "${1:-}" in
+    -h|--help|help)
+        cat <<'EOF'
+Usage: rigel-install
+
+Opens the Rigel Installer window in the running Rigel desktop. If the desktop
+is not running, starts rigel-desktop --install.
+
+The installer installs Rigel to one chosen disk (the whole disk is erased).
+Root stays unencrypted ext4; home is LUKS2 encrypted with the login password
+by default. You need passwordless sudo in the live session (the live user
+rigel has it). The installer is meant for the live ISO, not the installed
+system.
+EOF
+        exit 0
+        ;;
+    "")
+        ;;
+    *)
+        echo "rigel-install: unknown argument '$1' (try --help)" >&2
+        exit 2
+        ;;
+esac
+
+if [ -z "${HOME:-}" ]; then
+    HOME=/home/rigel
+    export HOME
+fi
+
+if pgrep -x rigel-desktop >/dev/null 2>&1; then
+    mkdir -p "$HOME/.config/rigel" 2>/dev/null || true
+    chmod 700 "$HOME/.config" "$HOME/.config/rigel" 2>/dev/null || true
+    : > "$HOME/.config/rigel/install-open" 2>/dev/null || {
+        echo "rigel-install: cannot write $HOME/.config/rigel/install-open" >&2
+        exit 1
+    }
+    echo "Rigel Install: opening installer in the desktop"
+    exit 0
+fi
+
+if [ -x /usr/bin/rigel-desktop ]; then
+    exec /usr/bin/rigel-desktop --install
+fi
+
+echo "rigel-install: rigel-desktop is not installed and the desktop is not running" >&2
+exit 1

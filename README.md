@@ -12,83 +12,186 @@ starts the **Rigel desktop**: a Rust program that draws a graphite-and-teal
 desktop on the Linux framebuffer and gives you a real bash shell, a real file
 browser and a real text editor.
 
-Rigel is an early hobby OS. It boots in QEMU under BIOS and UEFI today; it is
-not a daily-driver or hardened system yet.
+Rigel is an early hobby OS. It installs to a disk and boots in QEMU under BIOS
+and UEFI today; it is not a daily-driver or hardened system yet.
 
-**Current release: Rigel 0.18 "Ready to Code"** - a bootable Arch Linux live
-ISO with a first-boot setup wizard that installs real coding agents (Claude
-Code and Codex) and coding profiles, while keeping networking OFF at boot until
-you turn it on. The Alpine Linux 0.16 "Linux Light" image and the earlier
-own-kernel **Aegis** prototype (milestones 1 to 15) remain in this repository
-as history and research, alongside the Arch path.
+**Current release: Rigel 0.19 "Your Own Machine"** - the live Arch ISO now has
+a guided installer that writes Rigel to a whole disk with an encrypted home,
+a normal user login and normal `sudo`. The installed system keeps your setup
+choices, coding agents and files across reboots. The Alpine Linux 0.16 "Linux
+Light" image and the earlier own-kernel **Aegis** prototype (milestones 1 to
+15) remain in this repository as history and research, alongside the Arch
+path.
 
 ![Rigel Setup wizard on first boot in QEMU](docs/assets/rigel-setup.png)
 
-*Rigel 0.18 first-boot setup: graphite/teal wizard in front of the desktop,
+*Rigel first-boot setup: graphite/teal wizard in front of the live desktop,
 with the top bar still showing NET OFF.*
 
-![Fresh Rigel 0.18 desktop running in QEMU](docs/assets/rigel-desktop.png)
+![Rigel installer in QEMU](docs/assets/rigel-installer.png)
 
-*Fresh 0.18 desktop after the wizard was completed and skipped on a later
-session: Terminal on a real bash pty, Files, Edit and the NET OFF badge.*
+*Rigel 0.19 installer: a guided graphite/teal path from disk choice to
+encrypted home, account and bootloader.*
 
-## What Rigel 0.18 "Ready to Code" is
+![Fresh Rigel desktop running in QEMU](docs/assets/rigel-desktop.png)
+
+*Fresh Rigel desktop: Terminal on a real bash pty, Files, Edit and the NET OFF
+badge.*
+
+## What Rigel 0.19 "Your Own Machine" is
 
 - **Real Arch Linux base:** x86_64 Arch Linux packages from the standard
   `core` and `extra` repositories, the current Arch `linux` kernel, `systemd`,
-  `mkinitcpio` (with `mkinitcpio-archiso`) and `pacman`.
-- **Live ISO:** `build/rigel-arch.iso`, built by `scripts/build_arch_iso.sh`
-  from the archiso profile in `arch/`. It boots under **SeaBIOS** and **UEFI
-  (OVMF)** with a Rigel boot menu entry and a clean systemd boot.
-- **Desktop session:** the static Rust/musl `rigel-desktop` starts
-  automatically on `tty1` as the normal, non-root live user **`rigel`**
-  (auto-login, no password). It uses `/dev/fb0` (bochs-drm in QEMU,
-  simpledrm/efifb on UEFI laptops) and evdev keyboard/mouse input.
-- **First-boot setup wizard:** on first boot, with no saved setup file, the
-  **Rigel Setup** window opens in front of the other windows. It is keyboard
-  and mouse friendly (arrow keys/Tab, Enter, Space, or click) and has six
-  steps plus Finish:
-  1. **Welcome** - Rigel 0.18, "Private by default, ready to code."
-  2. **Network choice** - **Keep it offline** (default) or **Turn network on
-     for setup** (runs `rigel-net on`, shows progress, and on failure offers
-     Retry, Continue offline or Back).
-  3. **Coding setup** - pick a profile: **Just the basics** (default: git,
-     node, npm, python, curl), **Web dev** (basics + pnpm, bun, TypeScript,
-     Vite) or **Agent coder preloaded** (basics + Claude Code + Codex).
-  4. **Coding agents** - Claude Code and Codex checkboxes, enabled only when
-     the Agent coder profile is chosen and the network is on. The screen says
-     what will be downloaded and that you sign in yourself later. Rigel never
+  `mkinitcpio`, `pacman`, `GRUB` and the Rigel desktop.
+- **Live ISO with installer:** `build/rigel-arch.iso`, built by
+  `scripts/build_arch_iso.sh` from the archiso profile in `arch/`. It boots
+  under **SeaBIOS** and **UEFI (OVMF)** with a Rigel boot menu entry and a
+  clean systemd boot.
+- **Live first-boot setup wizard:** the **Rigel Setup** window opens on first
+  live boot in front of the other windows. It asks about networking (Keep it
+  offline is the default), coding profile, optional Claude Code and Codex,
+  privacy and then installs the selected pieces. On the **Finish** screen a
+  new **Install Rigel** button opens the installer. You can also run
+  `rigel-install` in the Terminal.
+- **Guided disk installer:** same graphite/teal style, keyboard and mouse
+  friendly:
+  1. **Disk** - lists whole candidate disks with model and size, warns that
+     the whole disk will be erased, requires typing the disk name (for example
+     `vda`) to confirm, and refuses the live USB or CD itself.
+  2. **Account** - full name, username, hostname, password and confirmation.
+     It notes that you sign in to coding agents yourself later. Rigel never
      asks for or stores API keys or tokens.
-  5. **Privacy** - shows the defaults plainly: network stays off at boot, no
-     telemetry, no secret logging, live-only storage, setup file readable only
-     by `rigel`.
-  6. **Install** - real per-tool progress, plain errors with **Retry failed**
-     or **Skip failed & finish**.
-  7. **Finish** - lists exactly what was verified, failed or skipped and saves
-     `/home/rigel/.config/rigel/setup.toml` (mode `0600`, owner
-     `rigel:rigel`, directory `0700`).
-- **Running agents for real:** the wizard calls
-  `/usr/bin/rigel-setup-apply` as the live user. It runs the official npm
-  packages pinned to `@anthropic-ai/claude-code@2.1.353` and
-  `@openai/codex@0.179.0` (Web dev adds `pnpm@12.30.1`, `bun@1.5.0`,
-  `typescript@7.1.2`, `vite@8.4.4`) and installs into `~/.local` so
-  `claude` and `codex` resolve on the Terminal PATH. The helper checks the
-  real binaries with `--version`; it is not a stub script.
-- **Reopen the wizard:** run `rigel-setup` in the Terminal (or any shell as
-  `rigel`); it asks the running desktop to show the wizard again, or starts
-  `rigel-desktop --setup` if the desktop is not running.
-- **Later sessions:** when `setup.toml` has `completed = true`, the desktop
-  logs `Rigel Setup: skipped (setup file exists)` and does not show the wizard.
-- **Coding base offline:** bash, git, curl, nano, less, coreutils, Node.js and
-  npm, Python, OpenSSH and a real `sudo` are preinstalled in the ISO.
+  3. **Encryption** - **Encrypted home is ON by default**: LUKS2 with your
+     login password. Root stays an unencrypted ext4 partition for reliable
+     boot; only home is encrypted. You can turn encrypted home off with a
+     clear explanation.
+  4. **Bootloader** - detects the boot mode. **UEFI:** GRUB with an EFI system
+     partition. **BIOS:** GRUB with a BIOS boot partition.
+  5. **Summary and progress** - shows the chosen disk, account, encryption and
+     boot mode, then real per-step progress with plain errors. If a step
+     fails, the installer cleans up and wipes the chosen disk again instead
+     of leaving a half-broken boot.
+  6. **Done** - remove the live medium and reboot. Log in at `tty1` or the
+     serial console with your user password. The desktop starts on `tty1`
+     after login.
+- **Installed system layout:** GPT disk with a 512 MiB EFI system partition
+  (UEFI) or 1 MiB BIOS boot partition (BIOS), an 8 GiB unencrypted ext4 root,
+  and a home partition that is LUKS2-encrypted by default. The encrypted home
+  unlocks at login with your login password through a small PAM helper script
+  and stays mounted until shutdown.
+- **Normal Arch behaviour:** pacman has the standard `core` and `extra`
+  repositories; the new user is in `wheel` and uses normal `sudo` with a
+  password. There is **no passwordless sudo**, no automatic root login and no
+  automatic user login. Root is locked. The serial console stays, but it is a
+  normal login prompt.
+- **Saved choices and agents:** setup choices
+  (`~/.config/rigel/setup.toml`) and installed agents in `~/.local` are copied
+  from the live user into the new encrypted home. The setup wizard runs once
+  only when there is no saved setup file; after a completed setup it does not
+  run again on later boots.
+- **Privacy stays the default:** networking interfaces start DOWN on first
+  boot, no DHCP client runs, the top bar shows NET OFF and no telemetry or
+  secret logging is added.
+- **Reopen the wizard or installer:** `rigel-setup` reopens the setup wizard;
+  `rigel-install` reopens the installer in the running desktop (or starts
+  `rigel-desktop --install`).
 - **Live identity:** hostname `rigel`; `/etc/os-release` has `NAME="Rigel"`,
-  `PRETTY_NAME="Rigel 0.18"`, `VERSION="0.18 (Ready to Code)"`, `ID=rigel` and
-  `ID_LIKE=arch`.
-- **Simple live session:** the live user `rigel` has passwordless sudo
-  (`/etc/sudoers.d/10-rigel-live`). A root auto-login shell exists only on the
-  serial console `ttyS0` for rescue and headless tests. There is no display
-  manager, lock screen or installer yet. **Changes live in RAM and disappear
-  on power-off/reboot.**
+  `PRETTY_NAME="Rigel 0.19"`, `VERSION="0.19 (Your Own Machine)"`, `ID=rigel`
+  and `ID_LIKE=arch`.
+- **Live session remains:** the live user `rigel` has passwordless sudo for
+  the live demo; a root shell exists only on the serial console `ttyS0`.
+  **Changes in the live session live in RAM and disappear on power-off.**
+
+## How to install Rigel 0.19
+
+### Requirements
+
+- A clean **whole disk of at least 12 GiB** for the installed system. The
+  installer erases the whole chosen disk: partition table, filesystems and all
+  data on it.
+- A machine that boots from the live ISO under UEFI or BIOS. The automated
+  tests use QEMU with a sparse disk image; never point the installer at a host
+  disk.
+- For the live **Agent coder preloaded** profile, networking is needed during
+  the live setup to download Claude Code and Codex from npm. 4 GiB RAM is
+  recommended for the live session (the automated tests pass with 2 GiB).
+  The offline **Just the basics** profile works without networking.
+- The installer is included in `build/rigel-arch.iso`. See "How to build and
+  run the Arch ISO" below.
+
+### Install steps
+
+1. Boot the live ISO under UEFI or BIOS. The Rigel desktop starts as the live
+   user `rigel`.
+2. Complete **Rigel Setup** (network choice, profile, agents, privacy, Install,
+   Finish). This saves your choices to `~/.config/rigel/setup.toml` and
+   installs any chosen agents into `~/.local`. If you want agents on the
+   installed system, turn the network on for setup and choose **Agent coder
+   preloaded** (or **Web dev**) here first.
+3. On the Finish screen choose **Install Rigel**, or close the wizard and run
+   `rigel-install` in the Terminal.
+4. In the installer, pick the target disk. Read the warning. Type the disk
+   name shown (for example `vda` or `sda`) to confirm that the whole disk may
+   be erased.
+5. Enter your full name, username, hostname and password twice. You sign in
+   to Claude Code or Codex yourself later in the Terminal.
+6. Leave **Encrypted home** on (recommended). Read the plain-language
+   explanation: home is LUKS2-encrypted with your login password; root stays
+   unencrypted so the system boots reliably without an extra unlock prompt.
+7. Check the summary. The installer detects **UEFI** (GRUB + EFI system
+   partition) or **BIOS** (GRUB + BIOS boot partition).
+8. Press **Install** and watch the real per-step progress. If a step fails,
+   read the plain error; the installer rolls back and wipes the chosen disk so
+   it is not left half-broken.
+9. When it says **Done**, close the installer, remove the live USB or CD, and
+   reboot. Log in at the tty1 login prompt or the serial console with your
+   user password. The first desktop login starts Rigel; the encrypted home
+   unlocks with that password. If there is no saved setup file, the setup
+   wizard opens once; after it finishes it does not open again.
+
+### Disk layout, encryption and dual boot
+
+- **Partitions (GPT):** UEFI: 512 MiB FAT32 EFI system partition, 8 GiB ext4
+  root, remainder as the home partition. BIOS: 1 MiB BIOS boot partition,
+  8 GiB ext4 root, remainder as the home partition.
+- **Encryption:** LUKS2 on the home partition with the login password, by
+  default. Root is unencrypted ext4. There is no separate recovery key and no
+  password-reset path for the encrypted home: if you forget the password, the
+  home data cannot be unlocked. If the LUKS header is damaged, the home data
+  is lost. The home partition stays mounted while you are logged in until
+  shutdown.
+- **Root unencrypted is a deliberate choice.** It keeps GRUB and boot simple
+  and reliable for this milestone. Only home is encrypted. See the limits
+  below.
+- **Dual boot:** the installer erases the whole chosen disk. It does not
+  shrink Windows or other partitions and does not add a Windows entry to the
+  boot menu. Do not install over a disk that holds another operating system
+  or data you need. Manual partitioning for dual boot is outside this
+  installer's scope.
+- **Serial console:** it stays available, but it is a normal login prompt, not
+  a root shell. Log in as your user with your password; root is locked.
+
+## Safety guard for disk changes
+
+All destructive disk work runs inside the guest and only through the
+installer helper. The helper:
+
+- accepts only a whole block device (for example `/dev/vda` or `/dev/sda`),
+  never a partition;
+- refuses the live boot medium and its parent disk (the live CD or live USB is
+  never a target), and refuses disks that are mounted or have mounted
+  partitions;
+- requires a minimum disk size of 12 GiB;
+- routes `sgdisk`, `mkfs`, `dd`, `wipefs` and `cryptsetup` through wrapper
+  functions that first validate the chosen target and then use only that
+  device;
+- on failure, unmounts everything and wipes the chosen disk so it does not
+  leave a half-broken boot.
+
+The installer never touches host disks. The automated tests use only QEMU with
+sparse disk image files under `build/` (git-ignored). The guard also has
+non-destructive checks: the disk list and `--check-disk` refuse the live
+medium and partitions.
 
 ## The desktop
 
@@ -98,55 +201,61 @@ session: Terminal on a real bash pty, Files, Edit and the NET OFF badge.*
 
 | Part | What it does |
 | --- | --- |
-| **Top bar** | Rigel wordmark, version from `/etc/os-release` (`0.18`), buttons for **Terminal**, **Files** and **Edit**, the **NET OFF / NET ON** badge (click to toggle the network), and the clock. |
+| **Top bar** | Rigel wordmark, version from `/etc/os-release` (`0.19` on the live ISO and installed system), buttons for **Terminal**, **Files** and **Edit**, the **NET OFF / NET ON** badge (click to toggle the network), and the clock. |
 | **Setup wizard** | Modal first-boot window drawn by the same renderer: Welcome, Network, Coding, Agents, Privacy, Install and Finish. Reopen with `rigel-setup`. |
+| **Installer** | Guided graphite/teal disk installer: Disk, Account, Encryption, Summary, Progress and Done. Open from the setup Finish screen or with `rigel-install`. |
 | **Terminal** | Spawns a real login shell on a pty: `bash` on Arch, `/bin/sh` fallback on Alpine. Keyboard input goes to the focused shell; the window scrolls and resizes. Real commands, pipes and redirection work; `claude --version` and `codex --version` run the installed agents. |
 | **Files** | Lists real folders and files from the live filesystem (`/`, `/home`, `/etc`, ...), opens folders, refreshes, and opens text files in Edit. |
 | **Edit** | Opens and saves real text files. `Ctrl+S` saves; the status line shows the path, size and saved/modified state. A starter note opens from `/home/rigel/notes.txt`. |
-| **Network badge** | Starts as **NET OFF**. Clicking it runs `rigel-net on` or `off` (with `sudo -n` as `rigel`); the badge reads the real interface state. |
+| **Network badge** | Starts as **NET OFF**. Clicking it runs `rigel-net on` or `off` (with `sudo -n` as the live user); the badge reads the real interface state. |
 
 Useful keys: `Alt+1`, `Alt+2`, `Alt+3` focus Terminal, Files and Edit;
 `Ctrl+S` saves in Edit; `Ctrl+Alt+Q` leaves the desktop loop cleanly. In the
-setup wizard use `Up/Down/Tab/Shift+Tab/Left/Right` to move, `Enter` to
-activate and `Space` to tick a checkbox; clicking works too.
+setup wizard and installer use `Up/Down/Tab/Shift+Tab/Left/Right` to move,
+`Enter` to activate, `Space` to tick a checkbox and normal typing in text
+fields; clicking works too.
 
 You can also start the desktop by hand in the guest:
 
 ```sh
-rigel-desktop                 # framebuffer desktop (started on tty1 at boot)
+rigel-desktop                 # framebuffer desktop (started on tty1 at login)
 rigel-desktop --setup         # start with the setup wizard open
+rigel-desktop --install       # start with the installer open
 rigel-desktop --selftest      # non-interactive Terminal/Files/Edit self-test
 rigel-desktop --render-test out.ppm --size 1280x800   # draw UI to a PPM file
-rigel-setup                   # reopen the wizard in the running desktop
+rigel-setup                   # reopen the setup wizard in the running desktop
+rigel-install                 # reopen the installer in the running desktop
 ```
 
 ## Privacy defaults
 
-- **Networking is off after every boot.** The e1000 driver is loaded so the
-  interface exists, but nothing brings it up, no DHCP client runs, and no
-  NetworkManager is installed. `systemd-networkd` and the `dhcpcd` services
-  are masked in the live image. The top bar shows **NET OFF**.
+- **Networking is off after every boot.** Both the live ISO and the installed
+  system leave the network interface DOWN at boot; no DHCP client runs and no
+  NetworkManager is installed. `systemd-networkd` and `dhcpcd` services are
+  masked. The top bar shows **NET OFF**.
 - **The wizard asks first.** "Keep it offline" is the default and finishes
   without any network. Only your explicit "Turn network on for setup" choice
   (or `rigel-net on` / clicking the badge) brings the link up and starts DHCP.
 - **`rigel-net on` is the only switch.** Run `rigel-net on` in a shell or click
   the top-bar **NET OFF** badge. It finds the first non-loopback interface
-  (for example `enp0s3` or `eth0`), brings the link up, starts `dhcpcd` on
-  demand and waits for an IPv4 lease. **`rigel-net off`** stops it, flushes
-  IPv4 and brings the link down; **`rigel-net status`** prints the state.
+  (for example `enp0s3`, `ens3` or `eth0`), brings the link up, starts
+  `dhcpcd` on demand and waits for an IPv4 lease. **`rigel-net off`** stops
+  it, flushes IPv4 and brings the link down; **`rigel-net status`** prints the
+  state.
 - **No telemetry, no accounts, no background upload.** Rigel does not include
   an updater, crash reporter, analytics or automatic sign-in to any service.
   Setup installs packages only from npm when you enable the network and choose
   a profile that needs them. pacman only contacts mirrors when you run it.
 - **No secrets requested or logged.** Setup never asks for API keys, tokens or
   passwords. Sign in to Claude Code or Codex yourself in the Terminal later.
-  The desktop logs plain state messages (no shell input, file contents or
-  secrets) to `/tmp/rigel-desktop.log`; the helper log has tool states and
-  versions only. `setup.toml` is mode `0600` in a `0700` directory.
-- **Local-only by default, not hardened.** The live user is passwordless with
-  passwordless sudo and the serial console gives a root shell. There is no
-  firewall, no disk encryption, no Secure Boot and no audit yet. Do not enter
-  real secrets on this live image.
+  The installer never logs your account password; the desktop logs plain state
+  messages (no shell input, file contents or secrets) to
+  `/tmp/rigel-desktop.log`; the setup helper log has tool states and versions
+  only. `setup.toml` is mode `0600` in a `0700` directory.
+- **Installed system is stricter than live:** no passwordless sudo, root
+  locked, no automatic login, and encrypted home by default. The live image
+  still has passwordless sudo and a root serial shell for rescue and tests; do
+  not enter real secrets on the live image.
 
 ## How to build and run the Arch ISO
 
@@ -161,7 +270,7 @@ Requirements for the build path used here:
 
 ```sh
 ./scripts/build_arch_iso.sh      # -> build/rigel-arch.iso
-./run.sh arch                    # boot the ISO in QEMU (SeaBIOS by default)
+./run.sh arch                    # boot the live ISO in QEMU (SeaBIOS by default)
 ./run.sh arch -serial stdio      # extra arguments go to QEMU
 RIGEL_ARCH_UEFI=1 ./run.sh arch  # boot with UEFI/OVMF
 ```
@@ -171,11 +280,22 @@ QEMU with the ISO as a CD-ROM, an e1000 NIC on QEMU user networking and
 4096 MiB RAM. The NIC is attached, but the guest leaves it DOWN by default.
 The wizard's online Agent coder profile needs room in the live RAM overlay:
 installing both agents is roughly 1 GB, so `arch/profiledef.sh` passes
-`cow_spacesize=3G`. The headless tests run with 2048 MiB RAM and passed both
-agents under BIOS and UEFI; `./run.sh arch` uses 4096 MiB for headroom. The
-basics path works fully offline.
+`cow_spacesize=3G`. The live headless tests use 2048 MiB RAM; `./run.sh arch`
+uses 4096 MiB for headroom. The basics path works fully offline.
 
-To pre-stage npm packages into an ISO (optional, not used by the shipped 0.18
+The installer needs a spare disk if you try it interactively. Use a QEMU disk
+image, never a host disk, for example:
+
+```sh
+truncate -s 20G build/rigel-target.img
+qemu-system-x86_64 -m 4096M -smp 2 \
+  -drive file=build/rigel-arch.iso,media=cdrom,readonly=on,format=raw \
+  -drive file=build/rigel-target.img,format=raw,if=virtio \
+  -netdev user,id=n0 -device e1000,netdev=n0 \
+  -vga none -device bochs-display
+```
+
+To pre-stage npm packages into an ISO (optional, not used by the shipped 0.19
 ISO), put a populated npm cache in `build/rigel-npm-cache` before building;
 `scripts/arch_iso_inner.sh` copies it to `/usr/share/rigel/npm-cache` and
 `rigel-setup-apply` installs with `npm --offline` from a local user copy.
@@ -200,10 +320,10 @@ you can also run `sudo mkarchiso -v -w work -o out arch`; that direct
 root-host path was not tested here.
 
 Exact version, URL, checksum and ISO size details: see
-[docs/ROUND18.md](docs/ROUND18.md). The 0.18 ISO is `602,222,592` bytes
-(574.3 MiB) with SHA-256
-`4de76f77f68fa990e1459f17dc7095db4691715becfa3ada4f5795596ea110b0`; ISO files
-are never committed (`.gitignore` excludes `*.iso`).
+[docs/ROUND19.md](docs/ROUND19.md). The 0.19 ISO is built to
+`build/rigel-arch.iso`; ISO files are never committed (`.gitignore` excludes
+`*.iso`). The final 0.19 ISO is 616,902,656 bytes (about 588 MiB) with SHA-256
+`b1914209516646f6733e2bd9530c0bff3a6735d0b9cfeca271875c03eb1cf5a4`.
 
 ## Older Rigel paths kept for history
 
@@ -221,9 +341,10 @@ work:
 ```
 
 See [docs/ROUND16.md](docs/ROUND16.md). The shared Rust desktop reads the
-version from `/etc/os-release`; the 0.18 setup wizard is disabled when the
-version is not 0.18, so a rebuilt 0.16 image still identifies as Rigel 0.16
-and does not show it.
+version from `/etc/os-release`; the setup wizard is disabled when the version
+is not 0.18 or 0.19, and the installer is disabled when the version is not
+0.19, so a rebuilt 0.16 image still identifies as Rigel 0.16 and does not show
+them.
 
 ### Research prototype: own-kernel Aegis (milestones 1 to 15)
 
@@ -231,7 +352,7 @@ The `kernel/` crate, `src/`, `user/`, `tests/qemu_serial_test.py`, old
 `./run.sh` modes (no argument, `bios`, `uefi`), `Makefile`, and
 `docs/ROUND2.md` to `docs/ROUND15.md` are the earlier own-kernel project
 (formerly named Aegis). It is a complete-for-scope learning kernel kept as a
-**research prototype**. Rigel 0.18 does not boot it and does not build on it.
+**research prototype**. Rigel 0.19 does not boot it and does not build on it.
 Internal names such as `AegisFS`, `AEGISFS2`, the `aegis` package and
 `AEGIS_*` hooks remain in the prototype for compatibility. It still builds
 with its pinned Rust offline dependencies and has its own tests:
@@ -245,89 +366,127 @@ cargo test -p aegis --test heap_alloc --offline
 
 ## Tests
 
-Headless Arch ISO QEMU test (boots the real `build/rigel-arch.iso` under both
-SeaBIOS and UEFI/OVMF, drives the first-boot wizard with real QEMU monitor
-key events, installs real Claude Code and Codex from npm over QEMU user
-networking, runs them in the desktop Terminal, checks the saved setup file and
-the second-session skip, and saves screendumps):
+### Live ISO test
+
+Headless Arch ISO QEMU test (boots `build/rigel-arch.iso` under both SeaBIOS
+and UEFI/OVMF, drives the first-boot wizard with real QEMU monitor key events,
+installs real Claude Code and Codex from npm over QEMU user networking, runs
+them in the desktop Terminal, checks the saved setup file and the
+second-session skip, and saves screendumps):
 
 ```sh
 RIGEL_SKIP_ARCH_BUILD=1 ./scripts/arch_test.sh
 ./scripts/arch_test.sh        # builds the ISO first if missing
 ```
 
-It writes wizard screenshots `build/rigel-wizard-{bios,uefi}-*.png`, fresh
-desktop screenshots `build/rigel-arch-{bios,uefi}.png` and logs in `build/`
-(build outputs stay in `build/` and are not committed). The committed
-`docs/assets/rigel-setup.png` and `docs/assets/rigel-desktop.png` were copied
-from verified QEMU screendumps (SeaBIOS run) and viewed during this milestone.
-Current result: **PASS**, 43/43 checks under SeaBIOS (106.7 s) and 43/43 under
-UEFI/OVMF (142.4 s) - 86 total, exit status 0. The console log also records
-every check label and any failure detail.
+Exact live test counts: **88/88 checks passed** (44/44 on SeaBIOS and 44/44 on
+UEFI/OVMF), exit 0.
 
-The Alpine 0.16 and old prototype tests stay separate:
+### Installer test (0.19)
+
+The new installer test creates sparse disk images under `build/` (git-ignored)
+and runs QEMU only; it never touches host disks. Under **both BIOS and UEFI**
+it:
+
+1. boots the live ISO, completes the setup wizard with the real agents, and
+   opens the installer from the Finish screen (and checks the guard);
+2. drives the real installer UI with monitor key events: disk picker, typed
+   disk confirmation, account fields, default encrypted home, boot-mode
+   summary and progress to Done;
+3. powers off and boots **from the installed disk only** (no ISO, no
+   `-kernel`) for a first boot and a second boot after writing a file in
+   `/home`;
+4. checks normal login prompts (no automatic root login), home unlock with
+   the login password, setup file and agents present, real
+   `claude --version` / `codex --version`, pacman repos, network DOWN at
+   boot, `sudo` asking for a password, the file surviving reboot, and the
+   installed desktop starting on tty1 after login;
+5. saves installer-step, login and installed-desktop screenshots to
+   `build/rigel-installer-{bios,uefi}-*.png`.
 
 ```sh
-./scripts/linux_test.sh      # Rigel 0.16 Alpine image
-make test                    # old own-kernel prototype
+./scripts/install_test.sh
 ```
+
+Exact installer test counts: **84/84 checks passed** (42/42 on BIOS and 42/42 on
+UEFI), exit 0. Each mode installs once and boots from the disk only twice; the
+test takes about 11 to 12 minutes in total. The committed
+`docs/assets/rigel-installer.png` is copied from a verified QEMU installer
+screendump.
+
+### Preserved tests
+
+```sh
+./scripts/linux_test.sh      # Rigel 0.16 Alpine image (preserved)
+make test                    # old own-kernel prototype suite (preserved)
+```
+
+Exact results: Alpine **21/21 checks passed**, exit 0; prototype **250/250 host
+unit tests passed** plus **229 QEMU check lines passed**, exit 0.
 
 ## What works (verified so far)
 
 - Builds a real Arch Linux live ISO with an Arch kernel, systemd, pacman
   databases and the standard `core` and `extra` repositories enabled.
-- Boots in QEMU under SeaBIOS and UEFI/OVMF through the Rigel boot menu.
-- Auto-starts `rigel-desktop` on `tty1` as user `rigel`; the Terminal opens a
-  real bash pty; Files and Edit work on real live files; the top bar shows
-  `RIGEL 0.18`.
-- First boot opens Rigel Setup in front; the default offline path (Keep it
-  offline + Just the basics) finishes with no network, saves mode-600
-  `setup.toml` and leaves no DHCP lease or daemon.
-- `rigel-setup` reopens the wizard; turning the network on in the wizard gets
-  a real DHCP lease and shows NET ON.
-- Agent coder preloaded installs the real official npm packages for Claude
-  Code 2.1.353 and Codex CLI 0.179.0 into `/home/rigel/.local/bin`; both print
-  their real versions (and Codex help) in the desktop Terminal; `setup.toml`
-  records profile `agent`, network `on`, agents `claude-code` + `codex`, both
-  `ok`.
-- A second desktop session with the saved setup file skips the wizard and
-  shows the normal 0.18 desktop with NET OFF.
+- Boots the live ISO in QEMU under SeaBIOS and UEFI/OVMF through the Rigel
+  boot menu.
+- Live session: `rigel-desktop` starts on `tty1` as user `rigel`; the Terminal
+  opens a real bash pty; Files and Edit work; the top bar shows `RIGEL 0.19`.
+- Live setup wizard: default offline path, `rigel-setup` reopen, network on
+  with real DHCP, real Claude Code 2.1.353 and Codex CLI 0.179.0 from npm,
+  Terminal version output, mode-600 `setup.toml`, and second-session skip
+  (see the live test results).
+- Installer: disk list and guard checks, real UI install to a clean whole disk
+  under BIOS and UEFI, per-step progress, normal login and encrypted-home
+  unlock, boot from the installed disk only, persistence across two disk
+  boots, saved setup and agents, pacman, network off and password-required
+  sudo. Exact checks: **84/84** (42/42 BIOS, 42/42 UEFI).
 - `pacman -Q` / `pacman -Qi` work offline from the populated local and sync
   databases; `core` and `extra` are configured.
 - `rigel-net status` reports networking off at boot; `on` gets a DHCP lease
   and `off` stops it again.
-- `os-release` reports `NAME="Rigel"`, `PRETTY_NAME="Rigel 0.18"`,
-  `VERSION="0.18 (Ready to Code)"`, `ID=rigel`, `ID_LIKE=arch`; hostname is
-  `rigel`.
+- `os-release` reports `NAME="Rigel"`, `PRETTY_NAME="Rigel 0.19"`,
+  `VERSION="0.19 (Your Own Machine)"`, `ID=rigel`, `ID_LIKE=arch`; hostname on
+  the live ISO is `rigel` and on the installed system is the hostname you
+  chose.
 
-Exact test counts and versions are in [docs/ROUND18.md](docs/ROUND18.md).
+Exact test counts and versions are in [docs/ROUND19.md](docs/ROUND19.md).
 
 ## What is still unverified and limited
 
-- **QEMU only.** Tested headless in QEMU (SeaBIOS and UEFI/OVMF) with
-  `bochs-display` and e1000. No physical hardware, laptop, Wi-Fi, USB, audio
-  or suspend support is tested. `linux-firmware` is not in the live image yet.
-- **No installer or persistence.** It is a live ISO: there is no disk
-  partitioning, install-to-disk or persistence. `rigel-setup`, the agents in
-  `~/.local` and `setup.toml` live in RAM and are lost on power-off/reboot.
-  The "second boot skips the wizard" check restarts the desktop session on the
-  same live boot; a true second boot cannot skip until persistence lands.
-- **Network needed for agents and Web dev.** The online Agent path was proven
-  in QEMU user networking with real npm downloads. Offline agent install is
-  not verified in QEMU (the optional `build/rigel-npm-cache` staging path was
-  not used in the shipped ISO). The Web dev profile's four pinned packages
-  were CLI-checked on the host from the npm cache, not installed in the QEMU
-  wizard test. Agent sign-in after install was not exercised; users sign in
-  themselves in the Terminal.
-- **Memory.** Both agents need about 1 GB in the RAM overlay; the ISO uses
-  `cow_spacesize=3G`, the headless tests use 2048 MiB RAM (and passed) and
-  `./run.sh arch` uses 4096 MiB for headroom. A 2 GiB machine can still use
-  the offline basics path; both agents fit in the tested 2 GiB VM but 4 GiB is
-  recommended.
-- **No security hardening.** The live user has passwordless sudo, the serial
-  console `ttyS0` auto-logs in as root, there is no disk encryption, no Secure
-  Boot, no firewall, no user login/lock screen and no security audit. pacman
-  package signatures are Arch's normal keyring.
+- **QEMU only.** Installer and installed boot are tested in QEMU (SeaBIOS and
+  UEFI/OVMF, virtio disk, e1000 user networking). No physical laptop, Wi-Fi,
+  touchpad, USB install, audio or suspend/resume is tested yet.
+  `linux-firmware` is not in the image yet.
+- **Root is not encrypted.** Only the home partition is LUKS2-encrypted by
+  default. The OS files, installed packages, boot files and `/etc` stay on an
+  unencrypted ext4 root. Full-disk encryption is future work.
+- **Encryption recovery is limited.** The home LUKS2 key is tied to the login
+  password. There is no recovery key, no password reset for home, and a
+  damaged LUKS header means the home data is lost. The home stays mounted
+  after login until shutdown.
+- **Secure Boot is not signed.** The installed GRUB setup is not signed and
+  Secure Boot is not configured. The ISO itself uses systemd-boot on UEFI;
+  the installed system uses GRUB on both UEFI and BIOS.
+- **No dual-boot help yet.** The installer erases the entire chosen disk. It
+  does not resize Windows or other partitions and does not add Windows to the
+  boot menu. Manual partitioning is needed for dual boot and is not provided
+  by the installer.
+- **No GUI login or lock screen.** Login is the normal text prompt from
+  `agetty`/`login` on tty1 and the serial console. The desktop starts after
+  tty1 login. There is no screen lock, display manager or recovery shell in
+  the installed system.
+- **Installed system needs a clean whole disk of at least 12 GiB.** The
+  installer refuses smaller disks, partitions, the live medium and mounted
+  disks. There is no partition editor.
+- **Network is still needed to download agents.** The shipped ISO has no
+  pre-staged npm cache, so Claude Code, Codex and Web dev packages download
+  from npm during live setup when you enable the network. Offline agent
+  install is not verified. Agent sign-in is done by the user later.
+- **Live mode is RAM-only.** The live user `rigel` still has passwordless
+  sudo and a root shell on the serial console for rescue and tests. Changes in
+  the live session disappear on power-off. Do not enter real secrets on the
+  live image.
 - **Desktop limits.** Software framebuffer rendering only; no GPU
   acceleration, DRM dumb-buffer, clipboard, Unicode input method or window
   manager. Edit has a 512 KiB limit. Terminal is a basic pty view, not a full
@@ -335,32 +494,36 @@ Exact test counts and versions are in [docs/ROUND18.md](docs/ROUND18.md).
 - **Build environment.** ISO built by real `mkarchiso` in a checksummed Arch
   bootstrap user-namespace chroot with mount shims. A direct `sudo mkarchiso`
   build on a normal Arch host and reproducible builds were not tested here.
-- **Boot variants.** Only QEMU SeaBIOS + SYSLINUX and OVMF + systemd-boot were
-  exercised. No Secure Boot, Ventoy or USB install was tested.
+- **No external security review.** The installer, PAM helper, boot setup and
+  desktop are hobby code. The PAM home unlock is a small custom script, not an
+  audited login stack.
 
 ## Roadmap summary
 
 - **Done:** own-kernel prototype milestones 1 to 15 (research prototype);
   milestone 16 **Linux Light** (Alpine, preserved); milestone 17 **Arch
-  Base**; milestone 18 **Ready to Code** (setup wizard, real agent install,
-  profiles, privacy defaults, Terminal verification).
-- **Next:** **milestone 19 disk installer with persistence and encrypted
-  home**; then **milestone 20 real laptop hardware pass**; then **agent hub
-  and signed packs**. After that: clearer network panel, login/lock screen,
-  richer desktop and broader hardware testing.
+  Base**; milestone 18 **Ready to Code** (setup wizard, real agents, Terminal
+  verification); milestone 19 **Your Own Machine** (disk installer,
+  persistence, encrypted home, normal login and sudo).
+- **Next:** **milestone 20 real laptop hardware pass with Wi-Fi, touchpad and
+  suspend**; then **milestone 21 agent hub and signed packs**; then **1.0**.
+  After that: clearer network panel, richer desktop, broader hardware testing
+  and an external security review.
 
 The full list and working rules are in [docs/ROADMAP.md](docs/ROADMAP.md). See
-[docs/ROUND18.md](docs/ROUND18.md) for the current milestone notes, exact
+[docs/ROUND19.md](docs/ROUND19.md) for the current milestone notes, exact
 versions, tests and limits.
 
 ## Repository layout
 
 ```text
-arch/                         Arch archiso profile (airootfs overlay, packages, pacman.conf, SYSLINUX + systemd-boot menus)
+arch/                         Arch archiso profile (airootfs overlay, packages, pacman.conf, boot menus, installer helper)
 scripts/build_arch_iso.sh     Build build/rigel-arch.iso from a verified Arch bootstrap rootfs
-scripts/arch_test.sh          Headless Arch ISO QEMU test (SeaBIOS + UEFI/OVMF, wizard, real agents)
-tests/arch_qemu_test.py       Python test driver for the Arch ISO (monitor key events + test hooks)
-linux/desktop/                Rigel desktop app (Rust, static musl): fbdev, evdev, pty, Files, Edit, setup wizard
+scripts/arch_test.sh          Headless live Arch ISO QEMU test (SeaBIOS + UEFI/OVMF, wizard, real agents)
+scripts/install_test.sh       Headless install + two disk boots QEMU test (BIOS + UEFI, encrypted home)
+tests/arch_qemu_test.py       Python test driver for the live Arch ISO
+tests/arch_install_test.py    Python test driver for the installer and installed-disk boots
+linux/desktop/                Rigel desktop app (Rust, static musl): fbdev, evdev, pty, Files, Edit, setup wizard, installer
 scripts/build_desktop.sh      Build build/rigel-desktop
 linux/rootfs/                 Overlay for the 0.16 Alpine rootfs (preserved)
 scripts/build_linux.sh        Build the 0.16 Alpine Linux image (preserved)
@@ -368,7 +531,7 @@ scripts/linux_test.sh         Headless 0.16 Alpine QEMU test (preserved)
 tests/linux_qemu_test.py      Python test driver for the 0.16 image
 docs/                         Roadmap, round notes and assets
 kernel/, src/, user/, tests/, run.sh   Own-kernel research prototype (milestones 1-15) plus run modes
-build/                        Local build outputs, ISO and caches (git ignored)
+build/                        Local build outputs, ISO, disk images and caches (git ignored)
 ```
 
 ## Licence

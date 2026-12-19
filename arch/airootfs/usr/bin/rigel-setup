@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rigel 0.18: reopen the Rigel Setup wizard.
+# Rigel 0.19: reopen the Rigel Setup wizard.
 # Run this as the live user (rigel) in the desktop or a shell. If the desktop
 # is running, it shows the wizard again on the next tick (the saved choices
 # are kept in ~/.config/rigel/setup.toml and shown as the defaults or can be

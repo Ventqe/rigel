@@ -1,11 +1,11 @@
 NAME="Rigel"
-PRETTY_NAME="Rigel 0.18"
+PRETTY_NAME="Rigel 0.19"
 ID=rigel
 ID_LIKE=arch
 BUILD_ID=rolling
-VERSION_ID="0.18"
-VERSION="0.18 (Ready to Code)"
-VERSION_CODENAME="Ready to Code"
+VERSION_ID="0.19"
+VERSION="0.19 (Your Own Machine)"
+VERSION_CODENAME="Your Own Machine"
 ANSI_COLOR="1;36"
 HOME_URL="https://github.com/Ventqe/rigel"
 DOCUMENTATION_URL="https://github.com/Ventqe/rigel/blob/main/README.md"

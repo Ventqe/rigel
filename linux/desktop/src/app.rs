@@ -19,6 +19,7 @@ use crate::gfx::{
 };
 use crate::input::{Event, Input, key_to_char};
 use crate::pty::PtyShell;
+use crate::install::Installer;
 use crate::setup::SetupWizard;
 
 pub const TOP_HEIGHT: i32 = 44;
@@ -65,9 +66,9 @@ fn distro_info() -> &'static DistroInfo {
         let name = os_release_value(&text, "NAME").unwrap_or_default();
         let is_rigel = name == "Rigel";
         let version = if is_rigel {
-            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.18".to_string())
+            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.19".to_string())
         } else {
-            "0.18".to_string()
+            "0.19".to_string()
         };
         // Never borrow an edition name from a non-Rigel host's os-release
         // (for example Ubuntu's "noble" during --render-test).
@@ -77,10 +78,11 @@ fn distro_info() -> &'static DistroInfo {
             None
         }
         .unwrap_or_else(|| {
-            if version == "0.16" {
-                "Linux Light".to_string()
-            } else {
-                "Ready to Code".to_string()
+            match version.as_str() {
+                "0.16" => "Linux Light".to_string(),
+                "0.17" => "Arch Base".to_string(),
+                "0.18" => "Ready to Code".to_string(),
+                _ => "Your Own Machine".to_string(),
             }
         });
         DistroInfo { is_rigel, version, codename }
@@ -648,6 +650,7 @@ pub struct App {
     pub quit: bool,
     default_path: PathBuf,
     pub setup: SetupWizard,
+    pub installer: Installer,
     terminal_dump_seen: Option<String>,
 }
 
@@ -684,6 +687,15 @@ fn layout_for(width: i32, height: i32) -> [Rect; 3] {
 }
 
 fn default_home() -> PathBuf {
+    // Prefer the logged-in user's HOME. On the live ISO this is /home/rigel;
+    // on an installed system it is the chosen user's home (for example
+    // /home/rigeluser), so the wizard skip check, Files and Edit all use it.
+    if let Ok(home) = std::env::var("HOME") {
+        let home = home.trim();
+        if !home.is_empty() && Path::new(home).is_dir() {
+            return PathBuf::from(home);
+        }
+    }
     if Path::new("/home/rigel").is_dir() {
         return PathBuf::from("/home/rigel");
     }
@@ -832,12 +844,13 @@ impl App {
     fn base(width: i32, height: i32, home: PathBuf, terminal: Terminal, files: Files, edit: EditBuffer) -> Self {
         let rects = layout_for(width, height);
         let setup = SetupWizard::new(&home);
+        let installer = Installer::new(&home);
         let windows = [
             WindowState { rect: rects[0], open: true },
             WindowState { rect: rects[1], open: true },
             WindowState { rect: rects[2], open: true },
         ];
-        let default_path = PathBuf::from("/home/rigel/notes.txt");
+        let default_path = home.join("notes.txt");
         Self {
             width,
             height,
@@ -862,6 +875,7 @@ impl App {
             quit: false,
             default_path,
             setup,
+            installer,
             terminal_dump_seen: None,
         }
     }
@@ -873,11 +887,34 @@ impl App {
         }
     }
 
-    /// Poll setup helper logs, the rigel-setup reopen request, network state
-    /// and the documented Terminal dump test hook. Returns true when the
-    /// desktop needs a redraw.
+    /// Open the Install Rigel wizard and hide the setup wizard behind it.
+    pub fn open_installer(&mut self) {
+        if self.setup.open {
+            self.setup.open = false;
+            log_line("Rigel Setup: closed (installer opened)");
+        }
+        self.installer.open_fresh();
+        self.dirty = true;
+    }
+
+    /// Poll setup/install helper logs, reopen requests, network state and the
+    /// documented Terminal dump test hook. Returns true on a redraw.
     pub fn poll_hooks(&mut self) -> bool {
         let mut changed = self.setup.tick();
+        if self.setup.install_requested {
+            self.setup.install_requested = false;
+            self.open_installer();
+            changed = true;
+        }
+        let installer_was_open = self.installer.open;
+        if self.installer.tick() {
+            changed = true;
+        }
+        if !installer_was_open && self.installer.open && self.setup.open {
+            self.setup.open = false;
+            log_line("Rigel Setup: closed (installer opened)");
+            changed = true;
+        }
         let net = read_network_state();
         if net != self.net_on {
             self.net_on = net;
@@ -1062,6 +1099,7 @@ impl App {
             }
         }
         self.setup.draw(&mut canvas);
+        self.installer.draw(&mut canvas);
         canvas
     }
 
@@ -1506,6 +1544,11 @@ impl App {
     }
 
     fn mouse_press(&mut self, x: i32, y: i32) {
+        if self.installer.open {
+            self.installer.click(x, y);
+            self.dirty = true;
+            return;
+        }
         if self.setup.open {
             self.setup.click(x, y);
             self.net_on = read_network_state();
@@ -1665,6 +1708,11 @@ impl App {
             _ => {}
         }
         if !pressed {
+            return;
+        }
+        if self.installer.open {
+            self.installer.handle_key(code, self.shift, value);
+            self.dirty = true;
             return;
         }
         if self.setup.open {
