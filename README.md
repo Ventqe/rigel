@@ -48,6 +48,10 @@ package manager, no installer and no full desktop environment yet.
 
 ## The desktop
 
+<p align="center">
+  <img src="docs/assets/rigel-mark.svg" alt="Rigel beacon star mark" width="96">
+</p>
+
 | Part | What it does |
 | --- | --- |
 | **Top bar** | Rigel wordmark, buttons for **Terminal**, **Files** and **Edit**, the **NET OFF / NET ON** badge (click to toggle the network), and the clock. |

@@ -166,11 +166,15 @@ ext4 root disk, not a BIOS/UEFI bootloader install.
   `cargo test -p kernel --lib --offline` passed **250 tests**,
   `cargo test -p aegis --test heap_alloc --offline` passed (`peak 18368
   bytes`), `cargo build --release --offline` exited 0 and
-  `./scripts/build_user.sh` exited 0. Full old QEMU suite: see the result note
-  below (run separately from the Linux image).
-- Git: source committed to local `main` and pushed to public
-  `https://github.com/Ventqe/rigel` using the connected Ventqe GitHub account
-  (see the final report for the commit hash on GitHub).
+  `./scripts/build_user.sh` exited 0. Full old QEMU suite (run separately from
+  the Linux image): `CARGO_NET_OFFLINE=true AEGIS_OFFLINE=1
+  ./scripts/qemu_test.sh --keep-serial build/m16-old2-test.log` exited 0 with
+  **229 ok checks** and ended
+  `PASS: Aegis booted in headless QEMU and passed all serial shell checks`.
+- Git: source is committed and pushed to the public repository
+  `https://github.com/Ventqe/rigel` (branch `main`) using the connected Ventqe
+  GitHub account. The final commit hash is reported in the chat final report;
+  the pushed tree contains this file.
 
 ## What is unverified and limits
 
