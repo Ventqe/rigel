@@ -1,0 +1,329 @@
+/* Rigel site, interactive terminal preview.
+ * Simulated output only: nothing is executed and no network request is made.
+ * Finds every [data-term] root and boots it. Safe on pages without one.
+ */
+(function () {
+  'use strict';
+
+  var PROMPT = 'rigel:~$';
+  var MAX_LINES = 250;
+
+  /* Output is a list of [kind, text]. Kind becomes a CSS modifier class. */
+  var OUTPUTS = {
+    'help': [
+      ['dim', 'preview commands:'],
+      ['out', 'uname -a: show the Linux kernel and machine'],
+      ['out', 'cat /etc/os-release: show the Rigel release name'],
+      ['out', 'whoami: show the current user'],
+      ['out', 'ls: list the current folder'],
+      ['out', 'git status: show working tree status'],
+      ['out', 'git status -sb: short status'],
+      ['out', 'pacman -Q: list installed packages (example)'],
+      ['out', 'claude: preview a Claude Code session'],
+      ['out', 'codex: preview a Codex session'],
+      ['out', 'clear: clear the terminal'],
+      ['dim', 'ArrowUp and ArrowDown recall earlier commands.']
+    ],
+    'uname -a': [
+      ['out', 'Linux rigel 6.12.4-arch1-1 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux'],
+      ['dim', 'preview: example output']
+    ],
+    'cat /etc/os-release': [
+      ['out', 'NAME="Rigel"'],
+      ['out', 'PRETTY_NAME="Rigel 0.17"'],
+      ['out', 'ID=rigel'],
+      ['out', 'ID_LIKE=arch'],
+      ['dim', 'preview: example output']
+    ],
+    'whoami': [
+      ['out', 'rigel']
+    ],
+    'ls': [
+      ['out', 'README.txt  hello.sh  notes.txt  projects']
+    ],
+    'git status': [
+      ['out', 'On branch main'],
+      ['out', 'Your branch is up to date with origin/main.'],
+      ['out', ''],
+      ['out', 'Changes not staged for commit:'],
+      ['out', '  modified:   desktop/src/bar.rs'],
+      ['out', '  modified:   desktop/src/terminal.rs'],
+      ['out', ''],
+      ['out', 'Untracked files:'],
+      ['out', '  notes.md'],
+      ['out', ''],
+      ['dim', 'no changes added to commit (use "git add" to stage a file)'],
+      ['dim', 'preview: example output']
+    ],
+    'git status -sb': [
+      ['out', '## main...origin/main'],
+      ['out', ' M desktop/src/bar.rs'],
+      ['out', ' M desktop/src/terminal.rs'],
+      ['out', '?? notes.md'],
+      ['dim', 'preview: example output']
+    ],
+    'pacman -Q': [
+      ['out', 'linux 6.12.4.arch1-1'],
+      ['out', 'pacman 7.0.0-1'],
+      ['out', 'rigel-desktop 0.17-1'],
+      ['out', 'git 2.47.1-1'],
+      ['out', 'nodejs 22.11.0-1'],
+      ['out', 'python 3.13.0-1'],
+      ['dim', 'preview: example package list']
+    ]
+  };
+
+  function agentSession(tool) {
+    var open, work, done;
+    if (tool === 'claude') {
+      open = 'preview: simulated claude session (no network, no model)';
+      work = 'reading desktop/src/bar.rs and adding the badge';
+      done = 'Done. 1 file changed, 4 insertions(+), 1 deletion(-)';
+    } else {
+      open = 'preview: simulated codex session (no network, no model)';
+      work = 'small plan: inspect the top bar, add the badge, keep the diff short';
+      done = 'Done. 1 file changed, 4 insertions(+), 1 deletion(-)';
+    }
+    return [
+      ['agent', open],
+      ['cmd', '> add a NET OFF badge to the top bar'],
+      ['dim', ''],
+      ['dim', work],
+      ['dim', ''],
+      ['out', '  desktop/src/bar.rs'],
+      ['hunk', '  @@ -4,7 +4,11 @@ fn draw_bar(ctx: &mut Ctx) {'],
+      ['out', '       draw_clock(ctx, now);'],
+      ['add', '+      let label = if net::is_up() { "NET ON" } else { "NET OFF" };'],
+      ['add', '+      draw_badge(ctx, label, net::is_up());'],
+      ['add', '+'],
+      ['del', '-      draw_net_state(ctx, cramped);'],
+      ['out', '       draw_power(ctx);'],
+      ['out', '   }'],
+      ['dim', ''],
+      ['out', done],
+      ['dim', 'preview complete. Nothing ran outside your browser.']
+    ];
+  }
+
+  OUTPUTS.claude = agentSession('claude');
+  OUTPUTS.codex = agentSession('codex');
+
+  function normalize(raw) {
+    return String(raw == null ? '' : raw).trim().replace(/\s+/g, ' ');
+  }
+
+  function makeLine(kind, text) {
+    var el = document.createElement('div');
+    el.className = 'term-line term-line--' + kind;
+    el.textContent = text;
+    return el;
+  }
+
+  function makePromptLine(command) {
+    var el = document.createElement('div');
+    el.className = 'term-line term-line--cmd';
+    var prompt = document.createElement('span');
+    prompt.className = 'term-prompt';
+    prompt.textContent = PROMPT;
+    var cmd = document.createElement('span');
+    cmd.className = 'term-cmd';
+    cmd.textContent = command;
+    el.appendChild(prompt);
+    el.appendChild(document.createTextNode(' '));
+    el.appendChild(cmd);
+    return el;
+  }
+
+  function makeIdleLine() {
+    var el = document.createElement('div');
+    el.className = 'term-line term-line--cmd term-line--idle';
+    var prompt = document.createElement('span');
+    prompt.className = 'term-prompt';
+    prompt.textContent = PROMPT;
+    var caret = document.createElement('span');
+    caret.className = 'term-caret';
+    el.appendChild(prompt);
+    el.appendChild(document.createTextNode(' '));
+    el.appendChild(caret);
+    return el;
+  }
+
+  function boot(root) {
+    var output = root.querySelector('[data-term-output]');
+    var form = root.querySelector('[data-term-form]');
+    var input = root.querySelector('[data-term-input]');
+    var picker = root.querySelector('[data-term-picker]');
+    var hint = root.querySelector('[data-term-hint]');
+    var live = root.querySelector('[data-term-live]');
+    if (!output || !form || !input) return;
+
+    var history = [];
+    var historyIndex = 0;
+    var draft = '';
+    var liveTimer = 0;
+
+    /* Reveal controls only when the script is running. */
+    form.hidden = false;
+    if (picker) picker.hidden = false;
+    if (hint) hint.hidden = false;
+
+    /* Remove the static no-JS hint now that the demo is live. */
+    var staticHint = output.querySelector('.term-line--dim');
+    if (staticHint && /Pick a command above/.test(staticHint.textContent || '')) staticHint.remove();
+
+    function announce(message) {
+      if (!live) return;
+      if (liveTimer) window.clearTimeout(liveTimer);
+      live.textContent = '';
+      liveTimer = window.setTimeout(function () {
+        live.textContent = message;
+      }, 40);
+    }
+
+    function trimOutput() {
+      while (output.children.length > MAX_LINES) {
+        output.removeChild(output.firstChild);
+      }
+    }
+
+    function scrollToEnd() {
+      output.scrollTop = output.scrollHeight;
+    }
+
+    function appendLine(kind, text) {
+      output.appendChild(makeLine(kind, text));
+      trimOutput();
+    }
+
+    function appendPromptLine(command) {
+      output.appendChild(makePromptLine(command));
+      trimOutput();
+    }
+
+    function clearOutput() {
+      while (output.firstChild) output.removeChild(output.firstChild);
+      output.appendChild(makeIdleLine());
+      scrollToEnd();
+    }
+
+    function removeIdle() {
+      var idle = output.querySelector('.term-line--idle');
+      if (idle && idle.parentNode === output) output.removeChild(idle);
+    }
+
+    function runCommand(raw, options) {
+      var command = normalize(raw);
+      var opts = options || {};
+      if (!command) return;
+
+      removeIdle();
+      appendPromptLine(command);
+
+      if (command === 'clear') {
+        clearOutput();
+        announce('Terminal cleared');
+        return;
+      }
+
+      var lines = OUTPUTS[command];
+
+      if (!lines) {
+        var first = command.split(' ')[0];
+        if (first === 'git') {
+          appendLine('out', 'preview: only "git status" and "git status -sb" are simulated here.');
+          appendLine('dim', 'Type help to see the full command list.');
+        } else {
+          appendLine('out', 'bash: ' + first + ': command not found');
+          appendLine('dim', 'Type help to see the commands in this preview.');
+        }
+      } else {
+        lines.forEach(function (pair) {
+          appendLine(pair[0], pair[1]);
+        });
+      }
+
+      scrollToEnd();
+      if (opts.announce !== false) announce('Command ran: ' + command);
+    }
+
+    function submit(raw) {
+      var command = normalize(raw);
+      if (!command) return;
+      if (history[history.length - 1] !== command) history.push(command);
+      historyIndex = history.length;
+      draft = '';
+      runCommand(command);
+    }
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var value = input.value;
+      input.value = '';
+      submit(value);
+      try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
+    });
+
+    input.addEventListener('keydown', function (event) {
+      var key = event.key;
+      if (key === 'ArrowUp') {
+        if (!history.length) return;
+        event.preventDefault();
+        if (historyIndex === history.length) draft = input.value;
+        historyIndex = Math.max(0, historyIndex - 1);
+        input.value = history[historyIndex];
+        window.setTimeout(function () {
+          try { input.setSelectionRange(input.value.length, input.value.length); } catch (err) { /* noop */ }
+        }, 0);
+      } else if (key === 'ArrowDown') {
+        if (!history.length) return;
+        event.preventDefault();
+        if (historyIndex < history.length) {
+          historyIndex += 1;
+          input.value = historyIndex === history.length ? draft : history[historyIndex];
+          window.setTimeout(function () {
+            try { input.setSelectionRange(input.value.length, input.value.length); } catch (err) { /* noop */ }
+          }, 0);
+        }
+      }
+    });
+
+    if (picker) {
+      picker.addEventListener('click', function (event) {
+        var target = event.target;
+        if (!target || typeof target.closest !== 'function') return;
+        var button = target.closest('[data-term-cmd]');
+        if (!button || !picker.contains(button)) return;
+        var command = normalize(button.getAttribute('data-term-cmd') || '');
+        if (!command) return;
+        submit(command);
+        /* Pointer users expect to type next. Keyboard activation keeps focus on the button. */
+        if (event.detail > 0) {
+          try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
+        }
+      });
+    }
+
+    /* Start with a clean idle prompt after the static transcript. */
+    output.appendChild(makeIdleLine());
+    scrollToEnd();
+  }
+
+  function init() {
+    var roots = document.querySelectorAll('[data-term]');
+    Array.prototype.forEach.call(roots, function (root) {
+      try {
+        boot(root);
+      } catch (err) {
+        if (window.console && typeof window.console.warn === 'function') {
+          window.console.warn('Rigel terminal preview failed to start.', err);
+        }
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+  } else {
+    init();
+  }
+})();
