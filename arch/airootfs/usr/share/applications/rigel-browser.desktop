@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Rigel Browser
+GenericName=Web Browser
+Comment=Private browser for Rigel (WebKitGTK engine; Firefox is the fallback)
+Exec=rigel-browser %U
+TryExec=/usr/bin/rigel-browser
+Terminal=false
+Categories=Network;WebBrowser;Privacy;
+Keywords=web;browser;internet;private;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;

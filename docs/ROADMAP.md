@@ -158,6 +158,33 @@ press the button.
 
 ---
 
+## Parallel piece: Rigel Browser (complete for scope; see docs/ROUND-BROWSER.md)
+
+**Size:** Medium. **Status:** built on branch `rigel-browser` on top of 0.18.
+
+**Goal:** a private Rigel browser written in Rust for the desktop and the
+store, with Firefox kept as the fallback for sites that fail.
+
+- Done: separate Rust crate and binary `browser/` -> `rigel-browser`, installed
+  in the Arch image without touching the desktop build. Real engine: WebKitGTK
+  4.1 (Arch `webkit2gtk-4.1` 2.54.5 + `gtk3` 1:3.24.52), real pages and TLS.
+- Done: graphite/teal square window with tab bar, address and search bar
+  (DuckDuckGo fallback), Back/Forward/Reload/Home, local plain-file bookmarks
+  and history, Clear History, Find in page, downloads to `~/Downloads`.
+- Done: privacy by default - no request until a page is opened, no telemetry,
+  no accounts, ephemeral session, honest user agent, simple unit-tested
+  third-party tracker blocking. Network off shows a local "Network is off" page
+  and sends nothing.
+- Done: Servo backend kept behind the `servo-backend` feature flag with the
+  blocker written down (no prebuilt embeddable Servo 0.9 library, Arch only
+  ships the servoshell demo, cold build takes hours). Firefox stays in the ISO.
+- Done: unit tests (URL parsing, search fallback, history/bookmarks storage,
+  network state, tracker rules) and a headless QEMU check on the live ISO with
+  network off and on, real https://example.com and a saved screenshot.
+- Limit: the 0.18 live desktop is raw framebuffer with no X11/Wayland display,
+  so the browser window is verified under Xvfb in QEMU; Rigel 0.18 has no Store
+  app, so the launcher is a standard `.desktop` entry plus the Terminal.
+
 ## M19: Disk installer, persistence and encrypted home
 
 **Size:** Large

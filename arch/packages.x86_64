@@ -31,6 +31,17 @@ dhcpcd
 # linux-firmware is left out of the live image for now to keep it small.
 # Wi-Fi and laptop firmware support is tracked for a later milestone.
 
+# Rigel Browser: our Rust browser on the WebKitGTK 4.1 engine (GTK 3).
+# Firefox stays in the image as the fallback browser for sites that fail.
+webkit2gtk-4.1
+gtk3
+ttf-liberation
+firefox
+# Headless X display and screenshot tool for the browser QEMU test.
+xorg-server-xvfb
+xorg-xwd
+imagemagick
+
 syslinux
 archlinux-keyring
 inetutils

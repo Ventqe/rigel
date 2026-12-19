@@ -120,6 +120,61 @@ rigel-desktop --render-test out.ppm --size 1280x800   # draw UI to a PPM file
 rigel-setup                   # reopen the wizard in the running desktop
 ```
 
+## Rigel Browser (new in this branch)
+
+![Rigel Browser in QEMU under Xvfb loading https://example.com](docs/assets/rigel-browser.png)
+
+*Rigel Browser on the live Arch ISO (QEMU): real WebKitGTK 4.1 engine, real TLS,
+real page title "Example Domain". The live 0.18 desktop is raw framebuffer, so
+the test runs the window under Xvfb; see the display limit below.*
+
+This branch adds **Rigel Browser**, a separate Rust binary and crate in
+`browser/`, installed in the Arch image as `/usr/bin/rigel-browser`. It does not
+touch the desktop build.
+
+- **Engine:** WebKitGTK 4.1 (crate `webkit2gtk` 2.0 + `gtk` 0.18; Arch packages
+  `webkit2gtk-4.1` 2.54.5 and `gtk3` 1:3.24.52). A Servo backend stays behind
+  the `servo-backend` Cargo feature flag and is **blocked for now**; the build
+  fails with the reason written down in [docs/ROUND-BROWSER.md](docs/ROUND-BROWSER.md).
+- **Why not Servo yet:** Servo 0.9.0 (`servo` crate) has no prebuilt embeddable
+  library, Arch only packages the `servo` demo shell (`servoshell`), and a cold
+  Servo build takes hours and several GB on 4 cores. WebKitGTK builds here in
+  about two minutes and ships a 634 KB binary.
+- **Look:** graphite and teal, square corners, no glass: tab bar, address and
+  search bar (DuckDuckGo fallback), Back/Forward/Reload/Home, bookmarks,
+  history, Clear History, Find in page, downloads to `~/Downloads`.
+- **Privacy by default:** the browser makes no network request until you open a
+  page, has no telemetry and no accounts, uses an ephemeral WebKit session
+  (cookies and cache stay in RAM), sends an honest user agent ending in
+  `RigelBrowser/0.1`, and blocks third-party requests to a small built-in list
+  of tracker and ad hosts (unit tested).
+- **Rigel network stays off:** while `rigel-net status` is off, opening a web
+  page shows a local **"Network is off"** page and sends nothing; it does not
+  hang. Turn the network on with `rigel-net on` or the top-bar NET OFF badge.
+- **Local plain files:** history (`~/.local/share/rigel-browser/history.tsv`)
+  and bookmarks (`bookmarks.tsv`) are tab-separated text, mode 600; Clear
+  History empties the history file.
+- **Firefox stays installed** as the fallback browser for sites that fail in
+  Rigel Browser.
+- **Launchers:** a standard desktop entry (`/usr/share/applications/rigel-browser.desktop`)
+  is installed for the desktop's Store/menu, and `rigel-browser` runs from the
+  Terminal. Rigel 0.18 has no Store app yet, and the live desktop draws directly
+  to the framebuffer with no X11/Wayland display: on that desktop
+  `rigel-browser` prints a plain message and exits. The browser window needs an
+  X11 or Wayland session; the QEMU check runs it under Xvfb.
+
+```sh
+rigel-browser                      # local start page (no network)
+rigel-browser --url https://example.com
+rigel-browser --net-status         # NET ON / NET IDLE / NET OFF
+rigel-browser --help
+./scripts/build_browser.sh         # build the crate in the Arch bootstrap + unit tests
+./scripts/browser_test.sh          # QEMU test on the Arch ISO (offline + online + screenshot)
+```
+
+Details, evidence, research links, tests and honest limits:
+[docs/ROUND-BROWSER.md](docs/ROUND-BROWSER.md).
+
 ## Privacy defaults
 
 - **Networking is off after every boot.** The e1000 driver is loaded so the
@@ -361,12 +416,16 @@ scripts/build_arch_iso.sh     Build build/rigel-arch.iso from a verified Arch bo
 scripts/arch_test.sh          Headless Arch ISO QEMU test (SeaBIOS + UEFI/OVMF, wizard, real agents)
 tests/arch_qemu_test.py       Python test driver for the Arch ISO (monitor key events + test hooks)
 linux/desktop/                Rigel desktop app (Rust, static musl): fbdev, evdev, pty, Files, Edit, setup wizard
+browser/                      Rigel Browser (Rust, WebKitGTK 4.1): tabs, address bar, bookmarks, history, find, downloads
 scripts/build_desktop.sh      Build build/rigel-desktop
+scripts/build_browser.sh      Build build/rigel-browser in the Arch bootstrap chroot + unit tests
+scripts/browser_test.sh       Headless QEMU test for Rigel Browser on the Arch ISO
+tests/browser_qemu_test.py    Browser test driver (offline message, real example.com, screenshot)
 linux/rootfs/                 Overlay for the 0.16 Alpine rootfs (preserved)
 scripts/build_linux.sh        Build the 0.16 Alpine Linux image (preserved)
 scripts/linux_test.sh         Headless 0.16 Alpine QEMU test (preserved)
 tests/linux_qemu_test.py      Python test driver for the 0.16 image
-docs/                         Roadmap, round notes and assets
+docs/                         Roadmap, round notes (ROUND-BROWSER.md for the browser), assets
 kernel/, src/, user/, tests/, run.sh   Own-kernel research prototype (milestones 1-15) plus run modes
 build/                        Local build outputs, ISO and caches (git ignored)
 ```
