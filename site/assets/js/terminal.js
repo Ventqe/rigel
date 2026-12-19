@@ -19,13 +19,20 @@
       ['out', 'git status: show working tree status'],
       ['out', 'git status -sb: short status'],
       ['out', 'pacman -Q: list installed packages (example)'],
+      ['out', 'rigel-net status: show the network state'],
+      ['out', 'claude --version: print the Claude Code version'],
+      ['out', 'codex --version: print the Codex version'],
       ['out', 'claude: preview a Claude Code session'],
       ['out', 'codex: preview a Codex session'],
       ['out', 'clear: clear the terminal'],
-      ['dim', 'ArrowUp and ArrowDown recall earlier commands.']
+      ['dim', 'ArrowUp and ArrowDown recall earlier commands. Reset clears history.']
     ],
     'uname -a': [
-      ['out', 'Linux rigel 6.12.4-arch1-1 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux'],
+      ['out', 'Linux rigel 7.3.9-arch1-1 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux'],
+      ['dim', 'preview: example output']
+    ],
+    'uname -sr': [
+      ['out', 'Linux 7.3.9-arch1-1'],
       ['dim', 'preview: example output']
     ],
     'cat /etc/os-release': [
@@ -40,6 +47,24 @@
     ],
     'ls': [
       ['out', 'README.txt  hello.sh  notes.txt  projects']
+    ],
+    'rigel-net status': [
+      ['out', 'NET OFF: eth0 is down (no DHCP client, no traffic)'],
+      ['dim', 'preview: example output']
+    ],
+    'rigel-net on': [
+      ['out', 'NET ON: eth0 is up, IPv4 10.0.2.15'],
+      ['dim', 'preview: example output. This page makes no network request.']
+    ],
+    'rigel-net off': [
+      ['out', 'NET OFF: eth0 is down'],
+      ['dim', 'preview: example output']
+    ],
+    'claude --version': [
+      ['out', '2.1.353 (Claude Code)']
+    ],
+    'codex --version': [
+      ['out', 'codex-cli 0.179.0']
     ],
     'git status': [
       ['out', 'On branch main'],
@@ -63,12 +88,12 @@
       ['dim', 'preview: example output']
     ],
     'pacman -Q': [
-      ['out', 'linux 6.12.4.arch1-1'],
+      ['out', 'linux 7.3.9.arch1-1'],
       ['out', 'pacman 7.0.0-1'],
-      ['out', 'rigel-desktop 0.17-1'],
-      ['out', 'git 2.47.1-1'],
-      ['out', 'nodejs 22.11.0-1'],
-      ['out', 'python 3.13.0-1'],
+      ['out', 'rigel-desktop 0.18-1'],
+      ['out', 'git 2.56.1-1'],
+      ['out', 'nodejs 26.15.1-1'],
+      ['out', 'python 3.14.10-1'],
       ['dim', 'preview: example package list']
     ]
   };
@@ -154,7 +179,9 @@
     var input = root.querySelector('[data-term-input]');
     var picker = root.querySelector('[data-term-picker]');
     var hint = root.querySelector('[data-term-hint]');
+    var reset = root.querySelector('[data-term-reset]');
     var live = root.querySelector('[data-term-live]');
+    var win = root.querySelector('.term-window');
     if (!output || !form || !input) return;
 
     var history = [];
@@ -166,10 +193,15 @@
     form.hidden = false;
     if (picker) picker.hidden = false;
     if (hint) hint.hidden = false;
+    if (reset) reset.hidden = false;
 
     /* Remove the static no-JS hint now that the demo is live. */
     var staticHint = output.querySelector('.term-line--dim');
     if (staticHint && /Pick a command above/.test(staticHint.textContent || '')) staticHint.remove();
+
+    function focusInput() {
+      try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
+    }
 
     function announce(message) {
       if (!live) return;
@@ -206,6 +238,19 @@
       scrollToEnd();
     }
 
+    function clearHistory() {
+      history = [];
+      historyIndex = 0;
+      draft = '';
+    }
+
+    function resetSession() {
+      clearOutput();
+      clearHistory();
+      input.value = '';
+      announce('Terminal reset. Screen and history cleared.');
+    }
+
     function removeIdle() {
       var idle = output.querySelector('.term-line--idle');
       if (idle && idle.parentNode === output) output.removeChild(idle);
@@ -221,7 +266,7 @@
 
       if (command === 'clear') {
         clearOutput();
-        announce('Terminal cleared');
+        announce('Terminal cleared. History kept. Reset clears history.');
         return;
       }
 
@@ -232,6 +277,9 @@
         if (first === 'git') {
           appendLine('out', 'preview: only "git status" and "git status -sb" are simulated here.');
           appendLine('dim', 'Type help to see the full command list.');
+        } else if (first === 'rigel-setup') {
+          appendLine('out', 'Rigel Setup is not part of this web preview.');
+          appendLine('dim', 'It runs on the live image. See the 0.18 setup capture above.');
         } else {
           appendLine('out', 'bash: ' + first + ': command not found');
           appendLine('dim', 'Type help to see the commands in this preview.');
@@ -260,7 +308,7 @@
       var value = input.value;
       input.value = '';
       submit(value);
-      try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
+      focusInput();
     });
 
     input.addEventListener('keydown', function (event) {
@@ -284,6 +332,10 @@
             try { input.setSelectionRange(input.value.length, input.value.length); } catch (err) { /* noop */ }
           }, 0);
         }
+      } else if ((event.ctrlKey || event.metaKey) && (key === 'l' || key === 'L')) {
+        event.preventDefault();
+        clearOutput();
+        announce('Terminal cleared. History kept. Reset clears history.');
       }
     });
 
@@ -297,9 +349,25 @@
         if (!command) return;
         submit(command);
         /* Pointer users expect to type next. Keyboard activation keeps focus on the button. */
-        if (event.detail > 0) {
-          try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
-        }
+        if (event.detail > 0) focusInput();
+      });
+    }
+
+    if (reset) {
+      reset.addEventListener('click', function () {
+        resetSession();
+        focusInput();
+      });
+    }
+
+    if (win) {
+      win.addEventListener('click', function (event) {
+        var target = event.target;
+        if (!target || target.closest('button, a, input, label, form')) return;
+        var selection = '';
+        try { selection = (window.getSelection && window.getSelection().toString()) || ''; } catch (err) { selection = ''; }
+        if (selection) return;
+        focusInput();
       });
     }
 
