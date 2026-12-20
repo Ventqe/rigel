@@ -256,3 +256,17 @@ main() {
 }
 
 main "$@"
+rc=$?
+case "${1:-status}" in
+    on|off|toggle)
+        if [ "$rc" -eq 0 ] && [ -x /usr/bin/rigel-notify ]; then
+            iface="$(pick_iface "${2:-}" 2>/dev/null || true)"
+            if [ -n "$iface" ] && iface_is_up "$iface"; then
+                /usr/bin/rigel-notify "Network: ON ($iface)" >/dev/null 2>&1 || true
+            else
+                /usr/bin/rigel-notify "Network: OFF" >/dev/null 2>&1 || true
+            fi
+        fi
+        ;;
+esac
+exit "$rc"

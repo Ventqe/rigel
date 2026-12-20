@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Apply ~/.config/rigel/input.conf touchpad settings to the running labwc.
+
+Rewrites the <device category="touchpad"> block of the session's writable
+labwc rc.xml and sends SIGHUP so labwc reloads its configuration.
+"""
+import os
+import re
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+home = Path(os.environ.get("HOME", "/home/rigel"))
+conf = home / ".config" / "rigel" / "input.conf"
+settings = {"tap_to_click": True, "two_finger_scroll": True, "natural_scroll": True}
+try:
+    for line in conf.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = [p.strip() for p in line.split("=", 1)]
+        if key in settings:
+            settings[key] = value in ("1", "true", "yes", "on")
+except FileNotFoundError:
+    pass
+
+runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/rigel-runtime-{os.getuid()}"
+rc = Path(runtime) / "rigel" / "labwc" / "rc.xml"
+if not rc.exists():
+    sys.exit(0)
+text = rc.read_text()
+block = (
+    '    <device category="touchpad">\n'
+    f'      <tap>{"yes" if settings["tap_to_click"] else "no"}</tap>\n'
+    f'      <naturalScroll>{"yes" if settings["natural_scroll"] else "no"}</naturalScroll>\n'
+    f'      <scrollMethod>{"twofinger" if settings["two_finger_scroll"] else "none"}</scrollMethod>\n'
+    '    </device>'
+)
+pattern = re.compile(r'[ \t]*<device category="touchpad">.*?</device>', re.S)
+if pattern.search(text):
+    text = pattern.sub(lambda _m: block, text, count=1)
+else:
+    text = text.replace("  </libinput>", block + "\n  </libinput>", 1)
+rc.write_text(text)
+# Reload the running compositor if there is one.
+try:
+    subprocess.run(["pkill", "-HUP", "-x", "labwc"], check=False, timeout=3,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+except Exception:
+    pass

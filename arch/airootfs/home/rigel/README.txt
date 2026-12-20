@@ -1,4 +1,4 @@
-Rigel 0.22 - "Laptop Hardware Pass"
+Rigel 0.23 - "Real Display Session"
 a private OS for people who code.
 
 This is a live Arch Linux system with the Rigel desktop.

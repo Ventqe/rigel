@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Rigel brightness keys: ask the panel to show the on-screen brightness
+# indicator. The panel calls rigel-hw brightness up|down (with the OSD).
+set -u
+action="${1:-up}"
+cfg="${HOME:-/home/rigel}/.config/rigel"
+mkdir -p "$cfg" 2>/dev/null || true
+case "$action" in
+    up) printf '225\n' > "$cfg/osd-request" 2>/dev/null || true ;;
+    down) printf '224\n' > "$cfg/osd-request" 2>/dev/null || true ;;
+esac
+exit 0

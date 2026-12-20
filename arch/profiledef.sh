@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# archiso profile for Rigel 0.22 "Laptop Hardware Pass".
+# archiso profile for Rigel 0.23 "Real Display Session".
 # Standard archiso boot modes: BIOS syslinux + UEFI systemd-boot.
 # shellcheck disable=SC2034
 
 iso_name="rigel-arch"
-iso_label="RIGEL_022"
+iso_label="RIGEL_023"
 iso_publisher="Rigel <https://github.com/Ventqe/rigel>"
-iso_application="Rigel 0.22 Laptop Hardware Pass Live"
-iso_version="0.22"
+iso_application="Rigel 0.23 Real Display Session Live"
+iso_version="0.23"
 install_dir="rigel"
 buildmodes=('iso')
 bootmodes=('bios.syslinux'

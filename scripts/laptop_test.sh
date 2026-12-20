@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Headless QEMU acceptance test for the Rigel 0.22 laptop hardware pass.
+# Headless QEMU acceptance test for the Rigel 0.23 laptop hardware pass.
 #
 # Usage:
 #   scripts/laptop_test.sh                         # test build/rigel-arch.iso (build if missing)
@@ -32,7 +32,7 @@ if [[ "${RIGEL_REBUILD_ARCH:-0}" == "1" ]]; then
         echo "FAIL: missing executable scripts/build_arch_iso.sh" >&2
         exit 1
     fi
-    echo "==> Rebuilding Rigel 0.22 Arch ISO"
+    echo "==> Rebuilding Rigel 0.23 Arch ISO"
     if ! "$ROOT/scripts/build_arch_iso.sh"; then
         echo "FAIL: scripts/build_arch_iso.sh failed" >&2
         exit 1
@@ -46,7 +46,7 @@ elif [[ ! -f "$ISO" ]]; then
         echo "FAIL: missing ISO and scripts/build_arch_iso.sh is not executable" >&2
         exit 1
     fi
-    echo "==> Missing $ISO; building Rigel 0.22 Arch ISO"
+    echo "==> Missing $ISO; building Rigel 0.23 Arch ISO"
     if ! "$ROOT/scripts/build_arch_iso.sh"; then
         echo "FAIL: scripts/build_arch_iso.sh failed" >&2
         exit 1
@@ -58,11 +58,11 @@ if [[ ! -f "$ISO" ]]; then
     exit 1
 fi
 
-echo "==> Running headless Rigel 0.22 laptop hardware QEMU test (SeaBIOS)"
+echo "==> Running headless Rigel 0.23 laptop hardware QEMU test (SeaBIOS)"
 python3 "$ROOT/tests/laptop_qemu_test.py"
 status=$?
 if [[ $status -eq 0 ]]; then
-    echo "PASS: Rigel 0.22 laptop hardware QEMU test passed (battery, Wi-Fi picker, touchpad, OSD, suspend/lock)"
+    echo "PASS: Rigel 0.23 laptop hardware QEMU test passed (battery, Wi-Fi picker, touchpad, OSD, suspend/lock)"
 else
     echo "FAIL: Rigel laptop QEMU test exited with status $status" >&2
 fi
