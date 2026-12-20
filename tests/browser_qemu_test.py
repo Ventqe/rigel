@@ -43,6 +43,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import arch_qemu_test as aqt  # noqa: E402  (reuse the proven QEMU/serial helpers)
 
 SCREENSHOT_OUT = BUILD / "rigel-browser.png"
+OFFLINE_SCREENSHOT_OUT = BUILD / "rigel-browser-offline.png"
+HOME_SCREENSHOT_OUT = BUILD / "rigel-browser-start.png"
 LOG_OUT = BUILD / "rigel-browser-test.log"
 
 OFFLINE_SCRIPT = r"""#!/bin/bash
@@ -74,6 +76,30 @@ echo "RB_OFFLINE_USER=$BUSER" >> /tmp/rb-offline.meta
 HIST=/home/rigel/.local/share/rigel-browser/history.tsv
 if [ -f "$HIST" ]; then echo "RB_HISTORY_LINES=$(wc -l < "$HIST")" >> /tmp/rb-offline.meta; else echo "RB_HISTORY_LINES=none" >> /tmp/rb-offline.meta; fi
 echo RB_OFFLINE_DONE
+"""
+
+HOME_SCRIPT = r"""#!/bin/bash
+# Run the browser as user rigel on its local new-tab page under Xvfb.
+export HOME=/home/rigel
+unset WAYLAND_DISPLAY
+export XDG_DATA_HOME=/home/rigel/.local/share
+Xvfb :93 -screen 0 1280x800x24 -nolisten tcp -ac >/tmp/rb-xvfb-home.log 2>&1 &
+XPID=$!
+sleep 2
+DISPLAY=:93 WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
+    rigel-browser > /tmp/rb-home.log 2>&1 &
+BPID=$!
+for i in $(seq 1 40); do
+    grep -q "RIGEL_BROWSER_LOADED url=rigel://home" /tmp/rb-home.log && break
+    sleep 0.5
+done
+sleep 1
+DISPLAY=:93 import -window root /tmp/rb-home.png 2>/dev/null
+kill $BPID 2>/dev/null
+sleep 1
+kill -9 $BPID 2>/dev/null
+kill $XPID 2>/dev/null
+echo RB_HOME_DONE
 """
 
 ONLINE_SCRIPT = r"""#!/bin/bash
@@ -144,8 +170,10 @@ def read_guest_file_b64(serial: aqt.UnixSerial, state: dict, path: str) -> bytes
         raise aqt.TestFailure(f"guest file base64 decode failed: {exc}") from None
 
 
-def parse_and_check_png(data: bytes) -> tuple[int, int, int, int, int]:
-    """Return width, height, bytes, distinct colours, light page pixels."""
+def parse_and_check_png(data: bytes) -> tuple[int, int, int, int, int, int, int, int]:
+    """Return width, height, bytes, distinct colours, light page pixels,
+    plus light, dark and chromatic pixel counts in the top chrome band
+    (the first 136 rows, above the web page, must be monochrome chrome)."""
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise aqt.TestFailure("screenshot is not a PNG")
     pos = 8
@@ -157,9 +185,10 @@ def parse_and_check_png(data: bytes) -> tuple[int, int, int, int, int]:
         pos += 12 + length
         if tag == b"IHDR":
             width, height, bit_depth, color_type = struct.unpack(">IIBB", body[:10])
-            if bit_depth != 8 or color_type not in (2, 6):
+            if bit_depth != 8 or color_type not in (0, 2, 4, 6):
                 raise aqt.TestFailure(f"unexpected PNG format: depth {bit_depth}, type {color_type}")
-            bpp = 3 if color_type == 2 else 4
+            # Grayscale (0/4) is a valid PNG for an all-monochrome frame.
+            bpp = {0: 1, 2: 3, 4: 2, 6: 4}[color_type]
         elif tag == b"IDAT":
             idat.extend(body)
         elif tag == b"IEND":
@@ -192,18 +221,43 @@ def parse_and_check_png(data: bytes) -> tuple[int, int, int, int, int]:
         rows.append(row)
         prev = row
     # Count distinct RGB colours (sampled) and light page pixels in the content
-    # area below the browser chrome (y 220..760).
+    # area below the browser chrome (y 220..760). The top 136 rows are Rigel
+    # Browser chrome (tabs, address bar, bookmarks bar) and must use only
+    # neutral blacks, greys and whites.
     colours = set()
     light_page = 0
+    chrome_light = 0
+    chrome_dark = 0
+    chrome_chromatic = 0
     for y in range(0, height, 2):
         row = rows[y]
         for x in range(0, width, 4):
             off = x * bpp
-            r, g, b = row[off], row[off + 1], row[off + 2]
+            if bpp <= 2:
+                r = g = b = row[off]
+            else:
+                r, g, b = row[off], row[off + 1], row[off + 2]
             colours.add((r >> 3, g >> 3, b >> 3))
             if 220 <= y <= 760 and r > 200 and g > 200 and b > 200:
                 light_page += 1
-    return width, height, len(data), len(colours), light_page
+            if y < 136:
+                if r == g == b:
+                    if r >= 235:
+                        chrome_light += 1
+                    if r <= 80:
+                        chrome_dark += 1
+                if max(r, g, b) - min(r, g, b) >= 24:
+                    chrome_chromatic += 1
+    return (
+        width,
+        height,
+        len(data),
+        len(colours),
+        light_page,
+        chrome_light,
+        chrome_dark,
+        chrome_chromatic,
+    )
 
 
 def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
@@ -318,6 +372,17 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
         )
 
         run_script(serial, state, "offline", OFFLINE_SCRIPT, timeout=90.0)
+        # Save the real QEMU/Xvfb offline page screenshot for docs (artifact only).
+        OFFLINE_SCREENSHOT_OUT.write_bytes(
+            read_guest_file_b64(serial, state, "/tmp/rb-offline.png")
+        )
+        state["next"] += 1
+        # Save the real QEMU/Xvfb new-tab page screenshot for docs (artifact only).
+        run_script(serial, state, "home", HOME_SCRIPT, timeout=60.0)
+        HOME_SCREENSHOT_OUT.write_bytes(
+            read_guest_file_b64(serial, state, "/tmp/rb-home.png")
+        )
+        state["next"] += 1
         meta = read_guest_file(serial, state, "/tmp/rb-offline.meta")
         state["next"] += 1
         log = read_guest_file(serial, state, "/tmp/rb-offline.log")
@@ -415,17 +480,32 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
 
         png = read_guest_file_b64(serial, state, "/tmp/rb-online.png")
         state["next"] += 1
-        width, height, size, colours, light_page = parse_and_check_png(png)
+        (
+            width,
+            height,
+            size,
+            colours,
+            light_page,
+            chrome_light,
+            chrome_dark,
+            chrome_chromatic,
+        ) = parse_and_check_png(png)
         SCREENSHOT_OUT.write_bytes(png)
         checks.require(
             f"screenshot saved to build/rigel-browser.png ({width}x{height}, {size} bytes, "
-            f"{colours} sampled colours, {light_page} light page pixels)",
+            f"{colours} sampled colours, {light_page} light page pixels, "
+            f"chrome {chrome_light} white / {chrome_dark} dark / {chrome_chromatic} chromatic pixels)",
             width == 1280
             and height == 800
             and size > 20000
-            and colours > 40
-            and light_page > 2000,
-            f"width={width} height={height} size={size} colours={colours} light_page={light_page}",
+            and colours >= 24
+            and light_page > 2000
+            and chrome_light >= 40
+            and chrome_dark >= 4000
+            and chrome_chromatic == 0,
+            f"width={width} height={height} size={size} colours={colours} light_page={light_page} "
+            f"chrome_light={chrome_light} chrome_dark={chrome_dark} "
+            f"chrome_chromatic={chrome_chromatic}",
         )
 
         # 6. Turn networking off again and re-check.

@@ -20,8 +20,9 @@
 //! mode (?6 is ignored).
 
 pub type Rgb = u32;
-pub const DEFAULT_FG: Rgb = 0xf2f5f7;
-pub const DEFAULT_BG: Rgb = 0x15181d;
+/// Default terminal ink and paper come from the shared mono theme.
+pub const DEFAULT_FG: Rgb = crate::theme::TEXT;
+pub const DEFAULT_BG: Rgb = crate::theme::FIELD;
 
 const SCROLLBACK_LIMIT: usize = 2000;
 
@@ -101,10 +102,13 @@ pub enum MouseAction {
 }
 
 /// Resolve an ANSI 0-15 / xterm 256-colour index to RGB.
+/// ANSI 0-15 is the Rigel mono ramp (black to white). The xterm 256-colour
+/// cube, greyscale ramp and 24-bit truecolor stay exact, so programs keep
+/// real colour output when they ask for it.
 pub fn palette_color(index: u8) -> Rgb {
     const ANSI: [Rgb; 16] = [
-        0x1c1f24, 0xe06c75, 0x98c379, 0xe5c07b, 0x61afef, 0xc678dd, 0x19e0d0, 0xd7dae0,
-        0x5c6370, 0xff7b86, 0xb5e890, 0xffd68a, 0x82c4ff, 0xdf8ff5, 0x4ff5e6, 0xffffff,
+        0x1c1c1c, 0xc0c0c0, 0x9a9a9a, 0xd0d0d0, 0xa8a8a8, 0xb8b8b8, 0xcccccc, 0xdadada,
+        0x666666, 0xffffff, 0xb0b0b0, 0xe0e0e0, 0xc0c0c0, 0xe8e8e8, 0xf0f0f0, 0xffffff,
     ];
     if index < 16 {
         return ANSI[index as usize];
@@ -2162,9 +2166,15 @@ mod tests {
         let d = cell(&vt, 0, 3).attr;
         assert_eq!(d.fg, Color::Rgb(9, 8, 7));
         assert!(d.underline);
-        // Palette checks.
-        assert_eq!(palette_color(0), 0x1c1f24);
-        assert_eq!(palette_color(6), 0x19e0d0);
+        // Palette checks: ANSI 0-15 is the neutral mono ramp, while the
+        // xterm cube, grey ramp and truecolor keep real colours.
+        for index in 0..16u8 {
+            let c = palette_color(index);
+            let (r, g, b) = ((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
+            assert_eq!((r, g, b), (r, r, r), "ANSI {index} must be neutral grey");
+        }
+        assert_eq!(palette_color(0), 0x1c1c1c);
+        assert_eq!(palette_color(6), 0xcccccc);
         assert_eq!(palette_color(15), 0xffffff);
         assert_eq!(palette_color(16), 0x000000);
         assert_eq!(palette_color(196), 0xff0000);

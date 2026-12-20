@@ -8,9 +8,11 @@
 
 Rigel is an **Arch-based Linux distribution** for coding and privacy. It boots a
 real Arch Linux user space with systemd, pacman and current Linux tools, then
-starts the **Rigel desktop**: a Rust program that draws a graphite-and-teal
-desktop on the Linux framebuffer and gives you a real VT/xterm-compatible
-Terminal, a real file browser and a real text editor.
+starts the **Rigel desktop**: a Rust program that draws a black-and-white
+minimalist desktop on the Linux framebuffer and gives you a real
+VT/xterm-compatible Terminal, a real file browser and a real text editor.
+The shared mono palette, type scale and rules are in
+[docs/ROUND-MONO.md](docs/ROUND-MONO.md).
 
 Rigel is an early hobby OS. It installs to a disk and boots in QEMU under BIOS
 and UEFI today; it is not a daily-driver or hardened system yet.
@@ -31,12 +33,12 @@ alongside the Arch path.
 
 ![Rigel Setup wizard on first boot in QEMU](docs/assets/rigel-setup.png)
 
-*Rigel first-boot setup: graphite/teal wizard in front of the live desktop,
+*Rigel first-boot setup: monochrome wizard in front of the live desktop,
 with the top bar still showing NET OFF.*
 
 ![Rigel installer in QEMU](docs/assets/rigel-installer.png)
 
-*Rigel installer (kept in 0.21): a guided graphite/teal path from disk
+*Rigel installer (kept in 0.21): a guided monochrome path from disk
 choice to encrypted home, account and bootloader.*
 
 ![vim running in the Rigel Terminal in QEMU](docs/assets/rigel-terminal-vim.png)
@@ -84,8 +86,9 @@ badge.*
   - save/restore cursor, carriage return, line feed, backspace, tab, autowrap
     with pending-wrap, wide CJK/emoji cells and one combining mark per cell;
   - primary and alternate screen buffers (47, 1047, 1048, 1049);
-  - ANSI colours 0-15 from the graphite/teal theme, xterm 256-colour palette
-    and 24-bit truecolor, with bold, dim, italic, underline and reverse;
+  - ANSI colours 0-15 from the monochrome ramp, while the xterm 256-colour
+    palette and 24-bit truecolor still render as requested, with bold, dim,
+    italic, underline and reverse;
   - OSC 0/2 window title, OSC 8 hyperlinks (shown with underline, not
     clickable), cursor show/hide and block/underline/bar cursor shapes;
   - 2000 lines of scrollback with `PgUp`/`PgDn` and `Shift+PgUp`/`Shift+PgDn`;
@@ -99,7 +102,7 @@ badge.*
     Terminal title bar has **Copy** and **Paste** buttons;
   - a resize grip in the Terminal window bottom-right corner resizes the
     window, redraws the grid and updates the pty window size (`TIOCSWINSZ`).
-- **Guided disk installer:** same graphite/teal style, keyboard and mouse
+- **Guided disk installer:** same monochrome style, keyboard and mouse
   friendly:
   1. **Disk** - lists whole candidate disks with model and size, warns that
      the whole disk will be erased, requires typing the disk name (for example
@@ -251,7 +254,7 @@ disk guard or any installer code path.
 | **Top bar** | Rigel wordmark, version from `/etc/os-release` (`0.21` on the live ISO and installed system), buttons for **Terminal**, **Files**, **Edit** and **Store**, the **NET OFF / NET ON** badge (click to toggle the network), and the clock. |
 | **Store** | Curated app catalogue with categories, keyboard search, detail pane with honest "Written in Rust" / "Standard app" badges, and real `pacman` install/remove. `rigel-store` opens it or runs the same code as a CLI. No account or telemetry. See [Rigel Store](#rigel-store). |
 | **Setup wizard** | Modal first-boot window drawn by the same renderer: Welcome, Network, Coding, Agents, Privacy, Install and Finish. Reopen with `rigel-setup`. |
-| **Installer** | Guided graphite/teal disk installer: Disk, Account, Encryption, Summary, Progress and Done. Open from the setup Finish screen or with `rigel-install`. |
+| **Installer** | Guided monochrome disk installer: Disk, Account, Encryption, Summary, Progress and Done. Open from the setup Finish screen or with `rigel-install`. |
 | **Terminal** | Real VT/xterm-compatible terminal emulator on a pty: `bash` on Arch, `/bin/sh` fallback on Alpine. Draws a live cell grid with colours and cursor; runs full-screen programs such as vim, htop, less, fzf, tmux, `claude` and `codex`. Has scrollback, mouse selection, copy/paste, mouse reporting and a resize grip. |
 | **Files** | Lists real folders and files from the live filesystem (`/`, `/home`, `/etc`, ...), opens folders, refreshes, and opens text files in Edit. |
 | **Edit** | Opens and saves real text files. `Ctrl+S` saves; the status line shows the path, size and saved/modified state. A starter note opens from `/home/rigel/notes.txt`. |
@@ -305,7 +308,7 @@ rigel-store remove ripgrep    # real pacman -Rns removal
 window's own Install action (real PS/2 key events) in the live ISO, with the
 network on and the installed state read back from pacman.*
 
-Rigel Store is a window in the same graphite-and-teal desktop and a command in
+Rigel Store is a window in the same black-and-white desktop and a command in
 the Terminal. The catalogue is plain TSV data (`linux/desktop/data/store.tsv`)
 compiled into `rigel-desktop`: 54 curated apps across Coding, Browsers, Privacy,
 Media, Office and Utilities. It includes the Coding sections (editors,
@@ -369,7 +372,8 @@ touch the desktop build.
   library, Arch only packages the `servo` demo shell (`servoshell`), and a cold
   Servo build takes hours and several GB on 4 cores. WebKitGTK builds here in
   about two minutes and ships a 634 KB binary.
-- **Look:** graphite and teal, square corners, no glass: tab bar, address and
+- **Look:** black and white minimalist, square corners, monospace chrome and
+  pages, no glass: tab bar, address and
   search bar (DuckDuckGo fallback), Back/Forward/Reload/Home, bookmarks,
   history, Clear History, Find in page, downloads to `~/Downloads`.
 - **Privacy by default:** the browser makes no network request until you open a

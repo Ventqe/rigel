@@ -5,43 +5,51 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rigel Browser - Start</title>
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; background: #15171a; color: #e6e9ec; }
-  body { font-family: "Liberation Sans", "DejaVu Sans", sans-serif; }
-  .wrap { max-width: 820px; margin: 0 auto; padding: 56px 28px 40px 28px; }
-  .mark { color: #2fd3c4; font-size: 13px; letter-spacing: 4px; font-weight: 700; margin-bottom: 18px; }
-  h1 { font-size: 34px; font-weight: 700; margin: 0 0 12px 0; color: #f2f4f6; }
-  p { font-size: 16px; line-height: 1.5; color: #c3cad1; margin: 0 0 14px 0; }
-  form { display: flex; margin: 28px 0 30px 0; }
-  input[type=text] { flex: 1; background: #101215; color: #e6e9ec; border: 1px solid #2fd3c4; border-right: none; padding: 12px 14px; font-size: 16px; border-radius: 0; outline: none; }
-  input[type=text]::placeholder { color: #6f7a85; }
-  button { background: #2fd3c4; color: #0d1416; border: 1px solid #2fd3c4; border-radius: 0; padding: 12px 22px; font-size: 16px; font-weight: 700; cursor: pointer; }
-  button:hover { background: #55e0d3; }
-  .rule { height: 2px; background: #2fd3c4; width: 64px; margin: 0 0 24px 0; }
-  ul { list-style: none; padding: 0; margin: 0 0 26px 0; }
-  li { border-left: 3px solid #2a2e34; padding: 8px 0 8px 14px; margin-bottom: 6px; }
-  li b { color: #e6e9ec; display: block; font-size: 15px; margin-bottom: 3px; }
-  li span { color: #9aa3ad; font-size: 14px; }
-  .foot { color: #7f8a95; font-size: 13px; border-top: 1px solid #2a2e34; padding-top: 16px; margin-top: 8px; }
-  code { background: #1f2227; color: #2fd3c4; padding: 1px 5px; font-family: "Liberation Mono", monospace; }
+  html, body { margin: 0; padding: 0; min-height: 100%; background: __BG__; color: __TEXT__; }
+  * { box-sizing: border-box; }
+  body { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; font-size: 14px; line-height: 1.6; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 56px 40px 40px 40px; }
+  .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid __WHITE__; padding-bottom: 16px; margin-bottom: 32px; }
+  .mark { color: __WHITE__; font-size: 12px; letter-spacing: 0.24em; font-weight: 700; }
+  .meta { color: __FAINT__; font-size: 12px; letter-spacing: 0.12em; }
+  h1 { font-size: 32px; line-height: 1.2; font-weight: 700; margin: 0 0 16px 0; color: __TEXT__; letter-spacing: -0.02em; }
+  p { font-size: 14px; line-height: 1.65; color: __MUTED__; margin: 0 0 16px 0; max-width: 72ch; }
+  form { display: flex; margin: 32px 0 40px 0; background: __FIELD__; border: 1px solid __HAIRLINE_STRONG__; }
+  form:focus-within { border-color: __WHITE__; }
+  input[type=text] { flex: 1; min-width: 0; background: transparent; color: __TEXT__; border: none; padding: 14px 16px; font-family: inherit; font-size: 14px; border-radius: 0; outline: none; }
+  input[type=text]::placeholder { color: __FAINT__; }
+  button { background: __WHITE__; color: __INK__; border: 1px solid __WHITE__; border-radius: 0; padding: 0 24px; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  button:hover { background: __TEXT__; border-color: __TEXT__; }
+  button:focus-visible { outline: 2px solid __WHITE__; outline-offset: 2px; }
+  .facts { margin: 0 0 32px 0; border-top: 1px solid __HAIRLINE__; }
+  .fact { display: grid; grid-template-columns: 240px 1fr; gap: 24px; padding: 14px 0; border-bottom: 1px solid __HAIRLINE__; }
+  .fact b { color: __TEXT__; display: block; font-size: 14px; font-weight: 700; }
+  .fact span { color: __MUTED__; font-size: 14px; }
+  .foot { color: __FAINT__; font-size: 12px; line-height: 1.65; border-top: 1px solid __HAIRLINE__; padding-top: 16px; margin-top: 8px; }
+  code { background: __PANEL__; color: __TEXT__; padding: 1px 6px; font-family: inherit; font-size: 0.92em; }
+  @media (max-width: 640px) {
+    .wrap { padding: 40px 24px 32px 24px; }
+    h1 { font-size: 32px; }
+    .fact { grid-template-columns: 1fr; gap: 4px; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="mark">RIGEL BROWSER</div>
+  <div class="masthead"><div class="mark">RIGEL BROWSER</div><div class="meta">START</div></div>
   <h1>Private by default.</h1>
-  <div class="rule"></div>
   <p>Type an address or search words in the bar above. Nothing goes on the network until you open a page.</p>
   <form method="get" action="https://duckduckgo.com/">
-    <input type="text" name="q" placeholder="Search with DuckDuckGo" autocomplete="off">
+    <input type="text" name="q" placeholder="Search with DuckDuckGo" autocomplete="off" aria-label="Search with DuckDuckGo">
     <button type="submit">Search</button>
   </form>
-  <ul>
-    <li><b>Network stays off at boot</b><span>Run <code>rigel-net on</code> in Terminal, or click NET OFF in the top bar, before opening a web page.</span></li>
-    <li><b>No telemetry, no accounts</b><span>Rigel Browser has no analytics, no crash reporter and no sign-in.</span></li>
-    <li><b>Local plain files</b><span>History and bookmarks stay in <code>~/.local/share/rigel-browser/</code> and you can clear history any time.</span></li>
-    <li><b>Trackers blocked</b><span>Third-party requests to known tracker and ad hosts are blocked. Same-site resources are never blocked.</span></li>
-    <li><b>Ephemeral session</b><span>Cookies, cache and site data live in memory only and are gone when the browser closes.</span></li>
-  </ul>
+  <div class="facts">
+    <div class="fact"><b>Network stays off at boot</b><span>Run <code>rigel-net on</code> in Terminal, or click NET OFF in the top bar, before opening a web page.</span></div>
+    <div class="fact"><b>No telemetry, no accounts</b><span>Rigel Browser has no analytics, no crash reporter and no sign-in.</span></div>
+    <div class="fact"><b>Local plain files</b><span>History and bookmarks stay in <code>~/.local/share/rigel-browser/</code> and you can clear history any time.</span></div>
+    <div class="fact"><b>Trackers blocked</b><span>Third-party requests to known tracker and ad hosts are blocked. Same-site resources are never blocked.</span></div>
+    <div class="fact"><b>Ephemeral session</b><span>Cookies, cache and site data live in memory only and are gone when the browser closes.</span></div>
+  </div>
   <p class="foot">Engine: WebKitGTK 4.1. Rigel Browser 0.1. Firefox is the fallback browser for sites that do not work here.</p>
 </div>
 </body>

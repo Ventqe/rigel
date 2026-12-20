@@ -403,7 +403,7 @@ def save_screen(
     checks: Checks,
     png_path: Path,
     label: str,
-    expect_teal: bool = False,
+    expect_mono: bool = False,
     min_distinct: int = 16,
 ) -> dict:
     info = capture_screen(monitor, workdir, png_path)
@@ -414,8 +414,13 @@ def save_screen(
         and info["height"] >= 768
         and info["distinct"] >= min_distinct
     )
-    if expect_teal:
-        good = good and info["teal"] >= 400 and info["dark"] >= total // 5
+    if expect_mono:
+        good = (
+            good
+            and info["light"] >= 400
+            and info["dark"] >= total // 5
+            and info["chromatic"] == 0
+        )
     checks.require(
         f"{label} screenshot saved as valid PNG ({png_path.name}, {info['width']}x{info['height']}, "
         f"{len(info['bytes'])} bytes)",
