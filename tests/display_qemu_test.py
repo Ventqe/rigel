@@ -524,14 +524,47 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
             bool(browser_pid) and "WAYLAND_DISPLAY=wayland-0" in aqt.clean_text(chunk),
             aqt.clean_text(chunk),
         )
-        time.sleep(3.0)
+        # Give the Browser window time to map, then wait until the local start
+        # page has really painted inside it before taking the gallery capture.
+        # A fixed short sleep is racy under QEMU load and can save a blank page
+        # area (or click the desktop before the window exists).
+        time.sleep(4.0)
+        page_ready = False
+        deadline = time.time() + 25.0
+        while time.time() < deadline:
+            poll_rgb, pw, ph, _ = grab(monitor, workdir, "launcher-browser-poll")
+            light = 0
+            for py in range(300, min(700, ph), 6):
+                for px in range(120, min(1160, pw), 6):
+                    r, g, b = rgb_at(poll_rgb, pw, px, py)
+                    if min(r, g, b) > 120 and max(r, g, b) - min(r, g, b) < 24:
+                        light += 1
+            if light > 60:
+                page_ready = True
+                break
+            time.sleep(0.5)
+        # Open the History menu (popover) over the loaded page so the capture
+        # shows real content and an open Rigel Browser menu. Wait for the
+        # popover pixels to appear; click again once if the first click only
+        # focused the window.
+        menu_open = False
+        before_rgb, bw, bh, _ = grab(monitor, workdir, "browser-before-menu")
+        for _ in range(3):
+            pclick(monitor, 215, 192, 0.7)
+            time.sleep(0.8)
+            after_rgb, aw, ah, _ = grab(monitor, workdir, "browser-menu-poll")
+            menu_diff = region_diff(before_rgb, after_rgb, aw, ah, 160, 190, 560, 420)
+            if menu_diff > 250:
+                menu_open = True
+                break
         browser_rgb, w, h, browser_shot = grab(monitor, workdir, "launcher-browser", ASSETS / "rigel-session-browser-menu.png")
         browser_diff = region_diff(menu_rgb, browser_rgb, w, h, 0, 44, 1280, 800)
         checks.require(
-            f"the Rigel Browser window is visible on the Wayland desktop ({browser_diff} pixels changed)",
-            browser_diff > 20000,
-            f"browser_diff={browser_diff}",
+            f"the Rigel Browser window is visible on the Wayland desktop with its start page loaded and the History menu open ({browser_diff} pixels changed, page_ready={page_ready}, menu_open={menu_open})",
+            browser_diff > 20000 and page_ready and menu_open,
+            f"browser_diff={browser_diff} page_ready={page_ready} menu_open={menu_open}",
         )
+        aqt.send_monitor_key(monitor, "esc", 0.4)
         aqt.send_monitor_key(monitor, "alt-f4", 1.2)
         for _ in range(10):
             chunk = serial.run_command("pgrep -u rigel -x rigel-browser || true", state["next"], timeout=6.0)
@@ -542,6 +575,7 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
         serial.run_command("pkill -u rigel -x rigel-browser 2>/dev/null; true", state["next"])
         state["next"] += 1
         time.sleep(0.5)
+        aqt.send_monitor_key(monitor, "esc", 0.4)
 
         # Toast from the real volume key (QEMU volumeup -> XF86AudioRaiseVolume).
         pre_toast, w, h, _ = grab(monitor, workdir, "pre-toast")
