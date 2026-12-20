@@ -25,6 +25,30 @@ the real Wayland **labwc** session, its windows and the Rigel apps keep every
   to labwc/libinput, lid-close suspend with lock on resume, and the
   framebuffer fallback without `/dev/dri` all still work.
 
+## Focus-ring fix (post-release)
+
+The shipped 0.24 lock screen capture showed a blue ring (RGB 53, 132, 228,
+`#3584e4`) around the focused password field. The cause was in
+`linux/session/src/lock.rs`: the CSS styled only plain `entry`, so GTK's default
+`entry:focus` rule won and painted its blue focus border. The lock CSS now
+styles `entry`, `entry:focus`, `entry:focus-within`, `entry:hover` and
+`entry:active` with a white (`WHITE`) border, no outline and no shadow, plus
+white `caret-color`, white-fill/ink-text selection and explicit `outline: none`.
+The colours come from the shared theme constants (FIELD, TEXT, WHITE, INK).
+
+The same default-theme risk was removed from the rest of the GTK GUI:
+
+- `browser/src/app.rs`: global outline suppression; white borders with no
+  outline or shadow on focused buttons, entries, the address field, tabs,
+  menu items and scrollbar sliders; white caret; white/ink selection.
+- `browser/src/home.html`, `browser/src/offline.html` and the error-page
+  template in `browser/src/app.rs`: white/ink `::selection`; white caret on
+  the start-page search field.
+- Existing custom-drawn surfaces (top bar, launcher, Settings, toasts, OSD,
+  Terminal chrome, Setup, Installer, Store) already used only theme constants;
+  a scan of all `docs/assets/*.png` found the lock screen as the only capture
+  with any chromatic pixels, and it now has none.
+
 ## Palette
 
 Every value is neutral: R = G = B. There is no teal, green, red, yellow or
@@ -134,39 +158,49 @@ RIGEL_SKIP_ARCH_BUILD=1 ./scripts/store_qemu_test.sh
 python3 tests/browser_qemu_test.py
 ```
 
-Results:
+Results on the focus-fix ISO (SHA-256 `3070e143...dfaa`):
 
 - Desktop unit tests: 44 passed, 0 failed
 - Browser unit tests (browser/): 32 passed, 0 failed
-- Display session QEMU (BIOS and UEFI): 42/42 (35/35 BIOS in 146.7 s, 7/7 UEFI in 115.6 s)
+- Display session QEMU (BIOS and UEFI): 42/42 (35/35 BIOS in 144.5 s, 7/7 UEFI in 115.4 s)
+- Browser QEMU: 17/17 in 85.4 s
+
+Results on the previous 0.24 ISO (SHA-256 `86fdd241...3d83`), NOT re-run on the
+focus-fix ISO:
+
 - Laptop hardware QEMU: 52/52 in 156.7 s (fallback-display mode, see limits)
 - Live Arch ISO QEMU (BIOS and UEFI): 164/164 (82/82 BIOS in 324.5 s, 82/82 UEFI in 396.5 s)
   (UEFI root shell appeared at 117.5 s; SHELL_TIMEOUT raised from 180 s to 300 s
   after one 180 s timeout during UEFI boot, checks unchanged)
 - Installer QEMU (BIOS and UEFI): 84/84 (42/42 BIOS in 415.2 s, 42/42 UEFI in 503.3 s)
 - Store QEMU: 23/23 in 102.8 s
-- Browser QEMU: 17/17 in 90.7 s
 
 ISO:
 
 - Path: `build/rigel-arch.iso`
 - Size: 1739259904 bytes
-- SHA-256: 86fdd2413b0b326bb88561e38761bc2daf36c4a60678fea1d94435f3f9083d83
+- SHA-256: 3070e143e531bb8940de78fe1008c6b6ed541dafe75b4a674efb85f4e0cddfaa
+- Previous 0.24 ISO (before the focus-ring fix): size 1739259904 bytes,
+  SHA-256 86fdd2413b0b326bb88561e38761bc2daf36c4a60678fea1d94435f3f9083d83
 
 All visual checks now require neutral white/dark pixels and zero chromatic
 pixels (channel spread threshold) instead of teal/graphite pixels.
 
 ## Screenshots
 
-Fresh QEMU screenshots of the restyled 0.24 build are saved in `docs/assets/`:
+Fresh QEMU screenshots of the restyled 0.24 build are saved in `docs/assets/`.
+The display session suite and the browser suite recaptured their screenshots on
+the focus-fix ISO, including the fixed lock screen. Captures from the laptop,
+terminal, setup, installer, store and framebuffer suites are from the previous
+0.24 ISO and were not recaptured (those suites were not re-run).
 
 - `docs/assets/rigel-session-desktop.png` - real Wayland session desktop and top bar
 - `docs/assets/rigel-session-settings.png` - Settings window (Wi-Fi picker, touchpad)
 - `docs/assets/rigel-session-browser.png` - Rigel Browser on `https://example.com` (Browser QEMU)
-- `docs/assets/rigel-session-browser-menu.png` - Browser start page as a session window
+- `docs/assets/rigel-session-browser-menu.png` - Browser window as a session window (page area still blank at capture)
 - `docs/assets/rigel-session-htop.png` - Terminal (htop) as a real window
 - `docs/assets/rigel-session-toast.png` - top-bar toast with volume OSD
-- `docs/assets/rigel-session-lock.png` - lock screen
+- `docs/assets/rigel-session-lock.png` - lock screen (focused password field now has a white 1 px border, no colour)
 - `docs/assets/rigel-session-uefi.png` - session under UEFI
 - `docs/assets/rigel-laptop-*.png` - fallback-display laptop run: battery, Wi-Fi picker,
   touchpad settings and tap, brightness/volume OSD, lock screen, desktop after unlock
@@ -182,6 +216,10 @@ rows during the QEMU runs.
 
 ## Honest limits
 
+- Laptop, live Arch ISO, installer and store QEMU suites were not re-run on the
+  focus-fix ISO. Their listed counts are from the previous 0.24 ISO; the fix
+  changes only the lock-entry CSS and browser GTK/page CSS, and the display and
+  browser suites (which cover those surfaces) passed on the new ISO.
 - Everything below was verified in QEMU with software rendering only; no
   physical laptop or desktop was tested for this release.
 - **Still needs real hardware:**

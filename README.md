@@ -703,7 +703,8 @@ desktop screenshots `build/rigel-arch-{bios,uefi}.png` and logs in `build/`
 from verified QEMU screendumps (SeaBIOS run) and viewed during this milestone.
 Result for 0.22: **164/164 checks passed** (82/82 BIOS in 307.5 s, 82/82 UEFI in
 368.2 s) under SeaBIOS and UEFI/OVMF on the 0.22 ISO. Log: `build/arch_final.log`.
-0.24 result: **164/164 checks passed** (82/82 BIOS in 324.5 s, 82/82 UEFI in 396.5 s; see `docs/ROUND24.md`).
+0.24 result: **164/164 checks passed** (82/82 BIOS in 324.5 s, 82/82 UEFI in 396.5 s)
+on the previous 0.24 ISO (not re-run on the focus-fix ISO; see `docs/ROUND24.md`).
 
 ### Laptop hardware QEMU test (0.22)
 
@@ -739,8 +740,10 @@ Result for 0.22: **49/49 checks passed in 152.3 s** under SeaBIOS/KVM on the
 0.22 ISO (SHA-256 `9379e2ca7e9de79744ca9a85d2aa31da77fb380bffabacf7c77f7451c899141d`),
 including all screenshots listed above and the check that neither test password
 appears in the serial console/log. Log: `build/laptop_test_final.log`.
-0.24 result: **52/52 checks passed in 156.7 s** in fallback-display mode (see `docs/ROUND24.md`).
-The display session QEMU suite (Wayland labwc): **42/42** (35/35 BIOS, 7/7 UEFI).
+0.24 result: **52/52 checks passed in 156.7 s** in fallback-display mode (previous
+0.24 ISO; not re-run on the focus-fix ISO; see `docs/ROUND24.md`).
+The display session QEMU suite (Wayland labwc): **42/42** (35/35 BIOS in 144.5 s,
+7/7 UEFI in 115.4 s) on the focus-fix ISO.
 
 Rigel Store acceptance test (uses the same `build/rigel-arch.iso`; boot once
 under SeaBIOS, network on, real `pacman` install/run/remove of ripgrep, Store
@@ -755,7 +758,8 @@ result: **23/23 checks passed in 95.7 s** under SeaBIOS/KVM on the 0.22 ISO.
 `cargo test` Store unit tests **10/10**;
 `python3 scripts/verify_store_catalogue.py` **54/54**. See
 [docs/ROUND22.md](docs/ROUND22.md) and [docs/ROUND-STORE.md](docs/ROUND-STORE.md).
-0.24 result: **23/23 checks passed in 102.8 s** (see `docs/ROUND24.md`).
+0.24 result: **23/23 checks passed in 102.8 s** on the previous 0.24 ISO (not
+re-run on the focus-fix ISO; see `docs/ROUND24.md`).
 
 Rigel Browser acceptance test (uses the same `build/rigel-arch.iso`; SeaBIOS,
 network off then on, real `https://example.com` under Xvfb, screenshot):
@@ -769,7 +773,7 @@ result: **16/16 checks passed in 99.8 s** under SeaBIOS/KVM with Xvfb on the
 0.22 ISO (`build/browser_final.log`). `cargo test --release` in `browser/` passes
 **32/32** unit tests (run by `scripts/build_browser.sh`). See
 [docs/ROUND22.md](docs/ROUND22.md) and [docs/ROUND-BROWSER.md](docs/ROUND-BROWSER.md).
-0.24 result: **17/17 checks passed in 90.7 s** (see `docs/ROUND24.md`).
+0.24 result: **17/17 checks passed in 85.4 s** on the focus-fix ISO (see `docs/ROUND24.md`).
 
 ### Installer test (0.19 to 0.22)
 
@@ -800,7 +804,8 @@ it:
 Exact installer test counts on the 0.22 tree: **84/84** (42/42 BIOS in 422.4 s,
 42/42 UEFI in 485.9 s; `build/install_final2.log` and
 `build/install_uefi_final.log`). 0.24 result: **84/84** (42/42 BIOS in 415.2 s,
-42/42 UEFI in 503.3 s; see `docs/ROUND24.md`). Each mode
+42/42 UEFI in 503.3 s) on the previous 0.24 ISO (not re-run on the focus-fix ISO;
+see `docs/ROUND24.md`). Each mode
 installs once and boots from the disk only twice; the test takes about 11 to 12
 minutes in total. The committed `docs/assets/rigel-installer.png` is copied
 from a verified QEMU installer screendump.
