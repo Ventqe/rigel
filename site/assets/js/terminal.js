@@ -21,6 +21,7 @@
       ['out', 'pacman -Q: list installed packages (example)'],
       ['out', 'rigel-net status: show the network state'],
       ['out', 'rigel-net on: enable the network for this session'],
+      ['out', 'rigel-net off: disable the network for this session'],
       ['out', 'rigel-setup: setup wizard message'],
       ['out', 'rigel-install: disk installer message'],
       ['out', 'rigel-store: open Store in the desktop'],
@@ -36,7 +37,7 @@
       ['out', 'claude: preview a Claude Code session'],
       ['out', 'codex: preview a Codex session'],
       ['out', 'clear: clear the terminal'],
-      ['dim', 'ArrowUp and ArrowDown recall earlier commands. Reset clears history.']
+      ['dim', 'Tab completes commands. ArrowUp and ArrowDown recall history. Reset clears history.']
     ],
     'uname -a': [
       ['out', 'Linux rigel 7.3.9-arch1-1 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux'],
@@ -198,6 +199,14 @@
   OUTPUTS.claude = agentSession('claude');
   OUTPUTS.codex = agentSession('codex');
 
+  var COMMANDS = Object.keys(OUTPUTS).concat(['clear']).sort();
+
+  var BANNER = [
+    ['boot', 'Rigel 0.21 "Store and Browser" / tty1'],
+    ['boot', 'Linux 7.3.9-arch1-1 x86_64'],
+    ['dim', 'Network is off at boot. Nothing leaves the preview.']
+  ];
+
   function normalize(raw) {
     return String(raw == null ? '' : raw).trim().replace(/\s+/g, ' ');
   }
@@ -253,6 +262,7 @@
     var historyIndex = 0;
     var draft = '';
     var liveTimer = 0;
+    var completion = { matches: [], index: -1, hint: null };
 
     /* Reveal controls only when the script is running. */
     form.hidden = false;
@@ -298,9 +308,73 @@
     }
 
     function clearOutput() {
+      clearCompletionHint();
       while (output.firstChild) output.removeChild(output.firstChild);
       output.appendChild(makeIdleLine());
       scrollToEnd();
+    }
+
+    function clearCompletionHint() {
+      if (completion.hint && completion.hint.parentNode) completion.hint.parentNode.removeChild(completion.hint);
+      completion.matches = [];
+      completion.index = -1;
+      completion.hint = null;
+    }
+
+    function showCompletionHint(matches) {
+      clearCompletionHint();
+      var hintLine = makeLine('dim', 'Tab: ' + matches.join('   '));
+      hintLine.classList.add('term-line--complete');
+      var idle = output.querySelector('.term-line--idle');
+      if (idle && idle.parentNode === output) output.insertBefore(hintLine, idle);
+      else output.appendChild(hintLine);
+      completion.matches = matches;
+      completion.index = -1;
+      completion.hint = hintLine;
+      scrollToEnd();
+    }
+
+    function moveCaretToEnd() {
+      window.setTimeout(function () {
+        try { input.setSelectionRange(input.value.length, input.value.length); } catch (err) { /* noop */ }
+      }, 0);
+    }
+
+    function completeInput() {
+      var value = input.value;
+      if (!value || !/\S/.test(value)) { clearCompletionHint(); return false; }
+      if (completion.hint && completion.matches.length > 1 && completion.index >= 0 && value === completion.matches[completion.index]) {
+        completion.index = (completion.index + 1) % completion.matches.length;
+        input.value = completion.matches[completion.index];
+        moveCaretToEnd();
+        announce('Candidate: ' + input.value);
+        return true;
+      }
+      clearCompletionHint();
+      var matches = COMMANDS.filter(function (cmd) { return cmd.indexOf(value) === 0; });
+      if (!matches.length) return false;
+      if (matches.length === 1) {
+        input.value = matches[0];
+        moveCaretToEnd();
+        announce('Completed: ' + input.value);
+        return true;
+      }
+      var prefix = matches[0];
+      for (var i = 1; i < matches.length; i++) {
+        while (prefix && matches[i].indexOf(prefix) !== 0) prefix = prefix.slice(0, -1);
+      }
+      if (value !== prefix) {
+        input.value = prefix;
+        moveCaretToEnd();
+        announce('Completed to: ' + prefix);
+        return true;
+      }
+      showCompletionHint(matches);
+      completion.index = 0;
+      input.value = matches[0];
+      moveCaretToEnd();
+      announce('Candidates: ' + matches.join(', '));
+      return true;
     }
 
     function clearHistory() {
@@ -311,8 +385,14 @@
 
     function resetSession() {
       clearOutput();
+      removeIdle();
+      BANNER.forEach(function (pair) {
+        appendLine(pair[0], pair[1]);
+      });
+      output.appendChild(makeIdleLine());
       clearHistory();
       input.value = '';
+      scrollToEnd();
       announce('Terminal reset. Screen and history cleared.');
     }
 
@@ -366,6 +446,7 @@
     }
 
     function submit(raw) {
+      clearCompletionHint();
       var command = normalize(raw);
       if (!command) return;
       if (history[history.length - 1] !== command) history.push(command);
@@ -382,17 +463,22 @@
       focusInput();
     });
 
+    input.addEventListener('input', clearCompletionHint);
+
     input.addEventListener('keydown', function (event) {
       var key = event.key;
+      if (key === 'Tab' && !event.shiftKey) {
+        if (completeInput()) event.preventDefault();
+        return;
+      }
+      clearCompletionHint();
       if (key === 'ArrowUp') {
         if (!history.length) return;
         event.preventDefault();
         if (historyIndex === history.length) draft = input.value;
         historyIndex = Math.max(0, historyIndex - 1);
         input.value = history[historyIndex];
-        window.setTimeout(function () {
-          try { input.setSelectionRange(input.value.length, input.value.length); } catch (err) { /* noop */ }
-        }, 0);
+        moveCaretToEnd();
       } else if (key === 'ArrowDown') {
         if (!history.length) return;
         event.preventDefault();
