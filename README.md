@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-banner.svg" alt="Rigel: a private OS for people who code. A graphite star atlas banner with a white and grey four-point star and keyhole." width="100%">
+  <img src="https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-banner.svg" alt="Rigel: a private OS for people who code. A graphite star atlas banner with a white and grey four-point star and keyhole." width="100%">
 </p>
 
 <p align="center"><strong>Arch underneath. A Rust desktop on top. The network stays off until you say so.</strong></p>
@@ -22,42 +22,42 @@ Current release: **0.24 "Monochrome"** on `main` at `b6ddef4`. [0.24 release not
 
 Captures from the final 0.24 ISO in QEMU. The first eight are from the real Wayland session. The Settings title-bar subtitle clips its last characters in these captures; see the limits section.
 
-![The real Wayland session with Terminal, Files and Edit windows and a NET OFF top bar](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-session-desktop.png)
+![The real Wayland session with Terminal, Files and Edit windows and a NET OFF top bar](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-session-desktop.png)
 *The real Wayland session: top bar with Menu, apps, clock and NET OFF, with Terminal, Files and Edit as separate windows.*
 
-![Settings window in the Wayland session with the Wi-Fi picker and Touchpad toggles](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-session-settings.png)
+![Settings window in the Wayland session with the Wi-Fi picker and Touchpad toggles](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-session-settings.png)
 *Settings in the session: Wi-Fi picker and Touchpad toggles (tap to click, two-finger scroll, Natural scroll).*
 
-![htop running in Rigel Terminal as a window in the Wayland session](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-session-htop.png)
+![htop running in Rigel Terminal as a window in the Wayland session](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-session-htop.png)
 *`htop` in Rigel Terminal, a real terminal emulator, as a window in the session.*
 
-![Rigel Browser on example.com in the Wayland session with the NET ON badge](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-session-browser.png)
+![Rigel Browser on example.com in the Wayland session with the NET ON badge](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-session-browser.png)
 *Rigel Browser on `example.com` in the session, with `NET ON`, an ephemeral session and no saved history.*
 
-![Rigel Browser start page as a window in the Wayland session with the History menu open](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-session-browser-menu.png)
+![Rigel Browser start page as a window in the Wayland session with the History menu open](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-session-browser-menu.png)
 *Rigel Browser start page with the History menu open: private by default, and nothing goes on the network until you open a page.*
 
-![Volume indicator at 55 percent and a no audio device toast in the Wayland session](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-session-toast.png)
+![Volume indicator at 55 percent and a no audio device toast in the Wayland session](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-session-toast.png)
 *The volume indicator and a toast. QEMU has no audio device, so the toast says so.*
 
-![Rigel lock screen asking for the password below the RIGEL star](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-session-lock.png)
+![Rigel lock screen asking for the password below the RIGEL star](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-session-lock.png)
 *The lock screen: Screen locked, type your password and press Enter.*
 
-![Rigel 0.24 Wayland session booted under UEFI in QEMU](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-session-uefi.png)
+![Rigel 0.24 Wayland session booted under UEFI in QEMU](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-session-uefi.png)
 *The same session booted under UEFI.*
 
 The next two captures are from the fallback framebuffer desktop in the laptop QEMU suite. The access point and touchpad are simulated test devices.
 
-![Fallback desktop Settings window with Wi-Fi connected to a test access point, battery at 85 percent charging](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-laptop-wifi-connected.png)
+![Fallback desktop Settings window with Wi-Fi connected to a test access point, battery at 85 percent charging](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-laptop-wifi-connected.png)
 *Fallback desktop in QEMU: connected to the simulated test access point, with the battery badge at `85% CHG`.*
 
-![Fallback desktop Settings window with one scanned test network and the Touchpad pane](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-laptop-settings-touchpad.png)
+![Fallback desktop Settings window with one scanned test network and the Touchpad pane](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-laptop-settings-touchpad.png)
 *Fallback desktop in QEMU: one scanned test network and the Touchpad pane with the simulated test touchpad.*
 
-![Rigel Store with ripgrep installed](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-store.png)
+![Rigel Store with ripgrep installed](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-store.png)
 *Rigel Store in the session: 54 curated apps, installed through real `pacman`, no account and no telemetry.*
 
-![Rigel Setup privacy step in the Wayland session](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-setup.png)
+![Rigel Setup privacy step in the Wayland session](https://raw.githubusercontent.com/Ventqe/rigel/main/docs/assets/rigel-setup.png)
 *Rigel Setup, step 5 of 6 (Privacy), inside the real session.*
 
 ## What it feels like to use it
