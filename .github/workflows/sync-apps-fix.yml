@@ -1,0 +1,29 @@
+name: Fix apps copy
+on:
+  push:
+    branches: [website]
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: website
+          fetch-depth: 0
+      - name: Update apps.html from live site
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+          curl -fsSL --retry 5 --retry-all-errors -A "$UA" "https://rigel-1539b2.freebuff.site/apps" -o site/apps.html
+          grep -q "The 0.24 captures below" site/apps.html
+          git rm -f .github/workflows/sync-apps-fix.yml
+          git add site/apps.html
+          TREE=$(git write-tree)
+          OLD=$(git rev-parse HEAD)
+          NEW=$(git commit-tree "$TREE" -p "$OLD" -m "Site: fix 0.24 app capture count wording")
+          echo "new commit $NEW"
+          git push origin "$NEW:refs/heads/website"
