@@ -1,20 +1,37 @@
 # Real screenshots
 
-All 10 captures on the site are real QEMU captures copied from the Rigel repository, branch `mono`, commit `a9021c816e65942527ab98923c22be5297ca7105`, folder `docs/assets`. Each is a 1280 x 800 PNG. They show the monochrome black and white GUI restyle on branch `mono`; `main` is still Rigel 0.21.
+All captures on the site are real QEMU captures copied from the Rigel repository, `main` at commit `d996ab8beb90124495704fc0f66ccd861686bf83` (Rigel 0.24 "Monochrome"), folder `docs/assets`. Each is a 1280 x 800 PNG. They show the monochrome 0.24 build: the real Wayland session, the laptop run on the fallback desktop, the apps, setup and installer.
 
-| File | Source on `mono` | What it shows |
-| --- | --- | --- |
-| `rigel-desktop.png` | `docs/assets/rigel-desktop.png` | Rigel 0.21 desktop, top bar with NET OFF, Terminal, Files and Edit. |
-| `rigel-terminal-vim.png` | `docs/assets/rigel-terminal-vim.png` | vim in the Rigel Terminal, top bar shows NET ON. |
-| `rigel-terminal-htop.png` | `docs/assets/rigel-terminal-htop.png` | htop in the Rigel Terminal, top bar shows NET ON. |
-| `rigel-setup-welcome.png` | `docs/assets/rigel-setup-welcome.png` | Rigel Setup, step 1 of 6, Welcome to Rigel 0.21 Ready to Code. |
-| `rigel-setup.png` | `docs/assets/rigel-setup.png` | Rigel Setup, step 2 of 6, Network choice, Keep it offline selected. |
-| `rigel-installer.png` | `docs/assets/rigel-installer.png` | Rigel Install, step 4 of 5, Ready to install, encrypted home summary. |
-| `rigel-store.png` | `docs/assets/rigel-store.png` | Rigel Store after installing ripgrep, 54 apps, Written in Rust and Installed. |
-| `rigel-browser-start.png` | `docs/assets/rigel-browser-start.png` | Rigel Browser start page: Private by default. |
-| `rigel-browser-offline.png` | `docs/assets/rigel-browser-offline.png` | Rigel Browser Network is off page for https://example.com. |
-| `rigel-browser.png` | `docs/assets/rigel-browser.png` | Rigel Browser on https://example.com, under Xvfb. |
+| File | What it shows |
+| --- | --- |
+| `rigel-session-desktop.png` | Real Wayland session desktop and top bar. |
+| `rigel-session-settings.png` | Settings window with the Wi-Fi picker and Touchpad toggles. |
+| `rigel-session-htop.png` | htop in a session Terminal window. |
+| `rigel-session-browser-menu.png` | Rigel Browser start page as a session window. |
+| `rigel-session-browser.png` | Rigel Browser on https://example.com as a session window. |
+| `rigel-session-toast.png` | Volume OSD and a top-bar toast. |
+| `rigel-session-uefi.png` | The session under UEFI. |
+| `rigel-laptop-battery-discharging.png` | Laptop run: battery at 72% DISCHG. |
+| `rigel-laptop-battery-charging.png` | Laptop run: battery at 85% CHG. |
+| `rigel-laptop-settings-touchpad.png` | Laptop run: Settings with touchpad toggles. |
+| `rigel-laptop-wifi-connected.png` | Laptop run: Wi-Fi connected to the test AP. |
+| `rigel-laptop-touchpad-tap.png` | Laptop run: touchpad tap. |
+| `rigel-laptop-osd-brightness.png` | Laptop run: brightness OSD. |
+| `rigel-laptop-osd-volume.png` | Laptop run: volume OSD. |
+| `rigel-laptop-lock-screen.png` | Laptop run: fallback lock screen. |
+| `rigel-laptop-after-unlock.png` | Laptop run: desktop after unlock. |
+| `rigel-desktop.png` | 0.24 desktop after a UEFI install. |
+| `rigel-browser-start.png` | Rigel Browser start page, Private by default. |
+| `rigel-browser.png` | Same file as `rigel-session-browser.png`. |
+| `rigel-store.png` | Rigel Store after installing ripgrep. |
+| `rigel-setup-welcome.png` | Rigel Setup, step 1 of 6, Welcome to Rigel 0.24. |
+| `rigel-setup.png` | Rigel Setup, step 5 of 6, Privacy. |
+| `rigel-installer.png` | Rigel Install, step 4 of 5, Ready to install. |
+| `rigel-terminal-vim.png` | vim in a session Terminal window. |
+| `rigel-terminal-htop.png` | htop in a session Terminal window. |
+
+Note: the upstream `docs/assets/rigel-session-lock.png` capture is not used. It contains a blue GTK focus border on the password field (about 660 pixels). The lock screen is shown with the monochrome fallback capture.
 
 The command sheet and example output panes are HTML, CSS or labelled example output, not screenshots.
 
-To refresh a capture, copy the newer file from `docs/assets/` on the matching branch over the matching PNG, then update the alt text and caption if the visible version changes.
+To refresh a capture, copy the newer file from `docs/assets/` on `main` over the matching PNG, then update the alt text and caption if the visible version changes.
