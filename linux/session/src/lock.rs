@@ -18,7 +18,7 @@ use gtk::prelude::*;
 
 use crate::common;
 use crate::gfx::{
-    Canvas, Font, Rect, BLACK, DIM, FIELD, HAIRLINE_STRONG, SURFACE, TEXT, WHITE,
+    Canvas, Font, Rect, BLACK, DIM, FIELD, HAIRLINE_STRONG, INK, SURFACE, TEXT, WHITE,
 };
 
 const PAM_SUCCESS: c_int = 0;
@@ -238,9 +238,22 @@ fn build_lock_window(monitor_index: i32, lock_ptr: *mut c_void, unlocked: Rc<Ref
     // (the card centre is 24 px below the overlay centre).
     entry.set_margin_top(48);
     let provider = gtk::CssProvider::new();
-    let _ = provider.load_from_data(
-        b"entry { background-color: #070707; color: #f2f2f2; border: 1px solid #ffffff; border-radius: 0; padding: 10px; font-family: \"Liberation Mono\", \"DejaVu Sans Mono\", monospace; font-size: 16px; caret-color: #ffffff; } entry selection { background-color: #ffffff; color: #0a0a0a; }",
+    // Spell out every entry state, including :focus/:hover/:active and the
+    // caret and selection. Without these, GTK's default theme paints its blue
+    // focus ring (#3584e4) on the focused password field.
+    let css = format!(
+        "* {{ outline: none; outline-style: none; outline-width: 0; }}\n\
+         entry {{ background-image: none; background-color: #{field:06x}; color: #{text:06x}; border: 1px solid #{white:06x}; border-radius: 0; padding: 10px; font-family: \"Liberation Mono\", \"DejaVu Sans Mono\", monospace; font-size: 16px; caret-color: #{white:06x}; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; outline: none; outline-style: none; outline-width: 0; }}\n\
+         entry:focus, entry:focus-within {{ border-color: #{white:06x}; box-shadow: none; outline: none; outline-style: none; outline-width: 0; }}\n\
+         entry:hover, entry:active {{ border-color: #{white:06x}; box-shadow: none; outline: none; }}\n\
+         entry selection {{ background-color: #{white:06x}; color: #{ink:06x}; }}\n\
+         entry:selected {{ background-color: #{white:06x}; color: #{ink:06x}; }}",
+        field = FIELD,
+        text = TEXT,
+        white = WHITE,
+        ink = INK,
     );
+    let _ = provider.load_from_data(css.as_bytes());
     entry
         .style_context()
         .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);

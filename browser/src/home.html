@@ -7,6 +7,7 @@
 <style>
   html, body { margin: 0; padding: 0; min-height: 100%; background: __BG__; color: __TEXT__; }
   * { box-sizing: border-box; }
+  ::selection { background: __WHITE__; color: __INK__; }
   body { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; font-size: 14px; line-height: 1.6; }
   .wrap { max-width: 880px; margin: 0 auto; padding: 56px 40px 40px 40px; }
   .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid __WHITE__; padding-bottom: 16px; margin-bottom: 32px; }
@@ -16,7 +17,7 @@
   p { font-size: 14px; line-height: 1.65; color: __MUTED__; margin: 0 0 16px 0; max-width: 72ch; }
   form { display: flex; margin: 32px 0 40px 0; background: __FIELD__; border: 1px solid __HAIRLINE_STRONG__; }
   form:focus-within { border-color: __WHITE__; }
-  input[type=text] { flex: 1; min-width: 0; background: transparent; color: __TEXT__; border: none; padding: 14px 16px; font-family: inherit; font-size: 14px; border-radius: 0; outline: none; }
+  input[type=text] { flex: 1; min-width: 0; background: transparent; color: __TEXT__; border: none; padding: 14px 16px; font-family: inherit; font-size: 14px; border-radius: 0; outline: none; caret-color: __WHITE__; }
   input[type=text]::placeholder { color: __FAINT__; }
   button { background: __WHITE__; color: __INK__; border: 1px solid __WHITE__; border-radius: 0; padding: 0 24px; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
   button:hover { background: __WHITE__; border-color: __WHITE__; }
