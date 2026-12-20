@@ -49,8 +49,8 @@
     ],
     'cat /etc/os-release': [
       ['out', 'NAME="Rigel"'],
-      ['out', 'PRETTY_NAME="Rigel 0.21"'],
-      ['out', 'VERSION="0.21 (Store and Browser)"'],
+      ['out', 'PRETTY_NAME="Rigel 0.22"'],
+      ['out', 'VERSION="0.22 (Laptop Hardware Pass)"'],
       ['out', 'ID=rigel'],
       ['out', 'ID_LIKE=arch'],
       ['dim', 'preview: example output']
@@ -156,7 +156,7 @@
     'pacman -Q': [
       ['out', 'linux 7.3.9.arch1-1'],
       ['out', 'pacman 7.0.0-1'],
-      ['out', 'rigel-desktop 0.21-1'],
+      ['out', 'rigel-desktop 0.22-1'],
       ['out', 'git 2.56.1-1'],
       ['out', 'nodejs 26.15.1-1'],
       ['out', 'python 3.14.10-1'],
@@ -202,7 +202,7 @@
   var COMMANDS = Object.keys(OUTPUTS).concat(['clear']).sort();
 
   var BANNER = [
-    ['boot', 'Rigel 0.21 "Store and Browser" / tty1'],
+    ['boot', 'Rigel 0.22 "Laptop Hardware Pass" / tty1'],
     ['boot', 'Linux 7.3.9-arch1-1 x86_64'],
     ['dim', 'Network is off at boot. Nothing leaves the preview.']
   ];

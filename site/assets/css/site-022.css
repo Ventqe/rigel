@@ -881,3 +881,36 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ------------------------------------------------------------------ Tests and ISO */
+
+.v2-tests {
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.v2-tests > .wrap {
+  padding-bottom: clamp(42px, 5vw, 74px);
+}
+
+.v2-tests .steps-wrap {
+  max-width: 780px;
+  margin-top: clamp(22px, 2.8vw, 34px);
+}
+
+.v2-tests .steps-table {
+  width: 100%;
+}
+
+.v2-tests .aside-label {
+  margin-top: clamp(22px, 2.8vw, 34px);
+}
+
+.v2-tests .v2-facts {
+  max-width: 780px;
+}
+
+.v2-tests .v2-facts code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
