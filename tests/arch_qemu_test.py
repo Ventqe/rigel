@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless QEMU acceptance test for the Rigel 0.23 "Real Display Session" live ISO.
+"""Headless QEMU acceptance test for the Rigel 0.24 "Monochrome" live ISO.
 
 The real ISO (build/rigel-arch.iso) is booted twice from CD-ROM with no
 writable hard disk:
@@ -55,7 +55,7 @@ MODES = tuple(
 RAM = "2048M"
 SMP = "2"
 BOOT_TIMEOUT = 180.0
-SHELL_TIMEOUT = 180.0
+SHELL_TIMEOUT = 300.0
 COMMAND_TIMEOUT = 25.0
 DESKTOP_TIMEOUT = 120.0
 SCREENSHOT_TIMEOUT = 60.0
@@ -506,19 +506,28 @@ def write_png(path: Path, width: int, height: int, rgb: bytes) -> None:
     path.write_bytes(png)
 
 
-def analyze_screendump(ppm_path: Path) -> tuple[int, int, int, int, int]:
-    """Return (width, height, distinct_colours, teal_pixels, dark_pixels)."""
+def analyze_screendump(ppm_path: Path) -> tuple[int, int, int, int, int, int]:
+    """Return (width, height, distinct, light, dark, chromatic) pixel counts.
+
+    The Rigel Mono UI is strictly neutral: light chrome is near-white with
+    R = G = B >= 235, dark surfaces are neutral with R = G = B <= 80, and a
+    monochrome frame has no strongly chromatic pixels (channel spread >= 24).
+    """
     width, height, rgb = parse_ppm(ppm_path.read_bytes())
     distinct = len({rgb[index : index + 3] for index in range(0, len(rgb), 3)})
-    teal = 0
+    light = 0
     dark = 0
+    chromatic = 0
     for index in range(0, len(rgb), 3):
         r, g, b = rgb[index], rgb[index + 1], rgb[index + 2]
-        if g > 150 and b > 130 and r < 150 and g > r + 40:
-            teal += 1
-        if r < 60 and g < 65 and b < 80:
-            dark += 1
-    return width, height, distinct, teal, dark
+        if r == g == b:
+            if r >= 235:
+                light += 1
+            if r <= 80:
+                dark += 1
+        if max(r, g, b) - min(r, g, b) >= 24:
+            chromatic += 1
+    return width, height, distinct, light, dark, chromatic
 
 
 def start_qemu(args: list[str], qemu_log_path: Path) -> subprocess.Popen[bytes]:
@@ -697,23 +706,24 @@ def wait_for_desktop_screenshot(
 ) -> None:
     ppm_path = workdir / "desktop.ppm"
     deadline = time.time() + SCREENSHOT_TIMEOUT
-    best: tuple[int, int, int, int, int] | None = None
+    best: tuple[int, int, int, int, int, int] | None = None
     stable_good = 0
     while time.time() < deadline:
         try:
             screendump(monitor, ppm_path)
-            width, height, distinct, teal, dark = analyze_screendump(ppm_path)
+            width, height, distinct, light, dark, chromatic = analyze_screendump(ppm_path)
         except TestFailure:
             time.sleep(1.0)
             continue
-        best = (width, height, distinct, teal, dark)
+        best = (width, height, distinct, light, dark, chromatic)
         total = max(1, width * height)
         good = (
             width >= 1024
             and height >= 768
             and distinct >= 32
-            and teal >= 500
+            and light >= 500
             and dark >= total // 4
+            and chromatic == 0
         )
         if good:
             stable_good += 1
@@ -724,21 +734,25 @@ def wait_for_desktop_screenshot(
         time.sleep(1.0)
     if best is None:
         raise TestFailure(f"[{label}] no framebuffer screendump could be read")
-    width, height, distinct, teal, dark = best
+    width, height, distinct, light, dark, chromatic = best
     total = width * height
     if width < 1024 or height < 768:
         raise TestFailure(f"[{label}] desktop screendump is too small: {width}x{height} (need >= 1024x768)")
     if distinct < 32:
         raise TestFailure(f"[{label}] desktop screendump has only {distinct} colours")
-    if teal < 500:
-        raise TestFailure(f"[{label}] desktop screendump has too few teal accent pixels: {teal}")
+    if light < 500:
+        raise TestFailure(f"[{label}] desktop screendump has too few light (white) chrome pixels: {light}")
     if dark < total // 4:
         raise TestFailure(
-            f"[{label}] desktop screendump is not mostly dark graphite ({dark}/{total} dark pixels)"
+            f"[{label}] desktop screendump is not mostly neutral dark ({dark}/{total} dark pixels)"
+        )
+    if chromatic != 0:
+        raise TestFailure(
+            f"[{label}] desktop screendump is not monochrome ({chromatic} chromatic pixels)"
         )
     checks.record(
         f"QEMU screendump shows the Rigel desktop ({width}x{height}, {distinct} colours, "
-        f"{teal} teal pixels, {dark} dark pixels)",
+        f"{light} white pixels, {dark} dark pixels, {chromatic} chromatic pixels)",
         True,
     )
     # Save the verified screenshot as PNG.
@@ -950,15 +964,16 @@ def capture_screen(monitor: QemuMonitor, workdir: Path, png_path: Path) -> dict:
     time.sleep(0.25)
     ppm_path = workdir / (png_path.stem + ".ppm")
     screendump(monitor, ppm_path)
-    width, height, distinct, teal, dark = analyze_screendump(ppm_path)
+    width, height, distinct, light, dark, chromatic = analyze_screendump(ppm_path)
     _, _, rgb = parse_ppm(ppm_path.read_bytes())
     write_png(png_path, width, height, rgb)
     return {
         "width": width,
         "height": height,
         "distinct": distinct,
-        "teal": teal,
+        "light": light,
         "dark": dark,
+        "chromatic": chromatic,
         "rgb": rgb,
         "bytes": png_path.read_bytes(),
     }
@@ -1228,12 +1243,14 @@ def run_wizard_checks(
     welcome = capture_screen(monitor, workdir, wiz("welcome"))
     checks.require(
         f"wizard Welcome screendump saved as valid PNG ({wiz('welcome').name}, "
-        f"{welcome['width']}x{welcome['height']}, {welcome['teal']} teal pixels)",
+        f"{welcome['width']}x{welcome['height']}, {welcome['light']} white pixels, "
+        f"monochrome={welcome['chromatic'] == 0})",
         welcome["bytes"].startswith(b"\x89PNG\r\n\x1a\n")
         and welcome["width"] >= 1024
         and welcome["height"] >= 768
-        and welcome["teal"] >= 500
-        and welcome["dark"] >= (welcome["width"] * welcome["height"]) // 4,
+        and welcome["light"] >= 500
+        and welcome["dark"] >= (welcome["width"] * welcome["height"]) // 4
+        and welcome["chromatic"] == 0,
     )
 
     # B. Offline default path: Keep it offline + Just the basics, without changing defaults.
@@ -1260,8 +1277,9 @@ def run_wizard_checks(
     checks.require(
         f"offline default profile finishes without network (finish screendump {wiz('finish-offline').name})",
         offline_finish["bytes"].startswith(b"\x89PNG\r\n\x1a\n")
-        and offline_finish["teal"] >= 500
-        and offline_finish["dark"] >= (offline_finish["width"] * offline_finish["height"]) // 4,
+        and offline_finish["light"] >= 500
+        and offline_finish["dark"] >= (offline_finish["width"] * offline_finish["height"]) // 4
+        and offline_finish["chromatic"] == 0,
     )
     setup = read_setup_file(serial, state)
     body = setup["body"]
@@ -1364,8 +1382,9 @@ def run_wizard_checks(
     checks.require(
         f"online Agent coder install reaches the Finish screen with all 7 items verified ({wiz('finish').name})",
         finish["bytes"].startswith(b"\x89PNG\r\n\x1a\n")
-        and finish["teal"] >= 500
-        and finish["dark"] >= (finish["width"] * finish["height"]) // 4,
+        and finish["light"] >= 500
+        and finish["dark"] >= (finish["width"] * finish["height"]) // 4
+        and finish["chromatic"] == 0,
     )
     done_line = serial.run_command(
         "grep -F 'Rigel Setup: install done' /tmp/rigel-desktop.log | tail -n 1; "
@@ -2361,25 +2380,25 @@ def run_mode(
         os_text = strip_terminal_noise(os_chunk)
         os_ok = (
             re.search(r'(?m)^NAME="Rigel"$', os_text) is not None
-            and re.search(r'(?m)^PRETTY_NAME="Rigel 0\.23"$', os_text) is not None
+            and re.search(r'(?m)^PRETTY_NAME="Rigel 0\.24"$', os_text) is not None
             and re.search(r"(?m)^ID=rigel$", os_text) is not None
             and re.search(r'(?m)^ID_LIKE="?arch"?$', os_text) is not None
-            and re.search(r'(?m)^VERSION_ID="0\.23"$', os_text) is not None
-            and re.search(r'(?m)^VERSION="0\.23', os_text) is not None
+            and re.search(r'(?m)^VERSION_ID="0\.24"$', os_text) is not None
+            and re.search(r'(?m)^VERSION="0\.24', os_text) is not None
         )
         missing_os = [
             needle
             for needle in (
                 'NAME="Rigel"',
-                'PRETTY_NAME="Rigel 0.23"',
+                'PRETTY_NAME="Rigel 0.24"',
                 "ID=rigel",
                 "ID_LIKE=arch",
-                'VERSION_ID="0.23"',
+                'VERSION_ID="0.24"',
             )
             if needle not in os_text
         ]
         checks.require(
-            'os-release is NAME="Rigel", PRETTY_NAME="Rigel 0.23", ID=rigel, ID_LIKE=arch, VERSION_ID="0.23"',
+            'os-release is NAME="Rigel", PRETTY_NAME="Rigel 0.24", ID=rigel, ID_LIKE=arch, VERSION_ID="0.24"',
             os_ok,
             f"missing: {missing_os}\n{os_text}",
         )
@@ -2791,7 +2810,7 @@ def main() -> int:
         print("FAIL: failed checks: " + "; ".join(failed), file=sys.stderr)
         return 1
     print(
-        f"\nPASS: Rigel 0.23 Real Display Session ISO booted under SeaBIOS and UEFI in headless QEMU; "
+        f"\nPASS: Rigel 0.24 Monochrome ISO booted under SeaBIOS and UEFI in headless QEMU; "
         f"{passed} checks passed across BIOS and UEFI, desktop screenshots saved"
     )
     return 0

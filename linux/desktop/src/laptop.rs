@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use crate::app::log_line;
 use crate::gfx::{
-    ACCENT, ACCENT_DIM, BG_DARK, BORDER, Canvas, DIM, EDITOR_BG, ERROR, FAINT, Font, GOLD, PANEL,
-    Rect, SELECT, TEXT, WINDOW, text_width,
+    ACCENT, ACCENT_DIM, BG_DARK, BORDER, Canvas, DIM, EDITOR_BG, ERROR, FAINT, Font, PANEL,
+    Rect, SELECT, TEXT, WHITE, WINDOW, text_width,
 };
 use crate::input::{Event, key_to_char};
 
@@ -1049,13 +1049,14 @@ impl Laptop {
         }
         if self.battery.present {
             let charging = self.battery.status.to_ascii_lowercase().starts_with("charg");
-            let color = if charging { GOLD } else { ACCENT };
+            // Monochrome battery: one white fill and a hairline shell. The
+            // charge state is a word (CHG / DISCHG / FULL / AC), never a colour.
             let shell = Rect::new(rect.x, rect.y + 7, 28, 14);
             canvas.stroke_rect(shell, BORDER);
             canvas.fill_rect(Rect::new(shell.right(), rect.y + 11, 3, 6), BORDER);
             let inner_w = 22;
             let fill = ((self.battery.percent.clamp(0, 100) * inner_w) / 100).max(2);
-            canvas.fill_rect(Rect::new(rect.x + 3, rect.y + 10, fill, 8), color);
+            canvas.fill_rect(Rect::new(rect.x + 3, rect.y + 10, fill, 8), WHITE);
             let status = self.battery.status.to_ascii_lowercase();
             let label = if status.contains("charg") && !status.contains("discharg") {
                 "CHG"
@@ -1069,9 +1070,9 @@ impl Laptop {
                 "BAT"
             };
             let text = format!("{}% {}", self.battery.percent, label);
-            canvas.draw_text_clip(rect.x + 38, rect.y + 5, &text, if charging { GOLD } else { TEXT }, Font::Body, clip);
+            canvas.draw_text_clip(rect.x + 38, rect.y + 5, &text, if charging { WHITE } else { TEXT }, Font::Body, clip);
         } else {
-            canvas.draw_text_clip(rect.x, rect.y + 5, "AC", ACCENT, Font::Body, clip);
+            canvas.draw_text_clip(rect.x, rect.y + 5, "AC", WHITE, Font::Body, clip);
         }
     }
 
@@ -1114,13 +1115,13 @@ impl Laptop {
             canvas.draw_text_clip(row.x + 8, row.y + 5, &label, if idx == self.wifi.selected { TEXT } else { DIM }, Font::Body, text_clip);
             let sec = if net.security == "open" { "open".to_string() } else { net.security.to_ascii_uppercase() };
             let right_text = format!("{}% {}", net.signal, sec);
-            canvas.draw_text_right(row.right() - 8, row.y + 5, &right_text, GOLD, Font::Body, row);
+            canvas.draw_text_right(row.right() - 8, row.y + 5, &right_text, TEXT, Font::Body, row);
         }
         if let Some(ssid) = &self.wifi.password_ssid {
             let prompt = Rect::new(left.x + 10, left.bottom() - 96, left.w - 20, 86);
             canvas.fill_rect(prompt, EDITOR_BG);
-            canvas.stroke_rect(prompt, GOLD);
-            canvas.draw_text_clip(prompt.x + 10, prompt.y + 8, &format!("Password for {ssid}"), GOLD, Font::Body, prompt);
+            canvas.stroke_rect(prompt, WHITE);
+            canvas.draw_text_clip(prompt.x + 10, prompt.y + 8, &format!("Password for {ssid}"), WHITE, Font::Body, prompt);
             let field = Rect::new(prompt.x + 10, prompt.y + 32, prompt.w - 20, 28);
             canvas.fill_rect(field, WINDOW);
             canvas.stroke_rect(field, ACCENT);
@@ -1137,7 +1138,7 @@ impl Laptop {
         let found_line = if let Some(name) = &self.touchpad_name {
             format!("Found: {name}")
         } else {
-            "Not detected yet - settings apply when found".to_string()
+            "Not detected yet - settings still apply".to_string()
         };
         let found_clip = Rect::new(right.x + 8, right.y + 34, right.w - 16, 20);
         canvas.draw_text_clip(right.x + 12, right.y + 38, &found_line, if self.touchpad_found { ACCENT } else { DIM }, Font::Body, found_clip);
@@ -1174,7 +1175,6 @@ impl Laptop {
         let w = canvas.width as i32;
         let h = canvas.height as i32;
         let box_rect = Rect::new((w - 300) / 2, h - 132, 300, 72);
-        canvas.fill_rect(Rect::new(box_rect.x + 3, box_rect.y + 3, box_rect.w, box_rect.h), BG_DARK);
         canvas.fill_rect(box_rect, PANEL);
         canvas.stroke_rect(box_rect, ACCENT);
         let label = match self.osd_kind {
@@ -1203,7 +1203,6 @@ impl Laptop {
         canvas.draw_text_center(w / 2, h / 2 - 96, "RIGEL", TEXT, Font::Brand, full);
         canvas.draw_text_center(w / 2, h / 2 - 48, "Locked", ACCENT, Font::Title, full);
         let panel = Rect::new((w - 460) / 2, h / 2 - 10, 460, 164);
-        canvas.fill_rect(Rect::new(panel.x + 4, panel.y + 4, panel.w, panel.h), 0x101216);
         canvas.fill_rect(panel, WINDOW);
         canvas.stroke_rect(panel, ACCENT);
         canvas.draw_text_center(panel.x + panel.w / 2, panel.y + 16, "Enter your password to unlock", DIM, Font::Body, panel);

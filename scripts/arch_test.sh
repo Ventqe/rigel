@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Headless QEMU acceptance test for the Rigel 0.23 "Real Display Session" live ISO.
+# Headless QEMU acceptance test for the Rigel 0.24 "Monochrome" live ISO.
 #
 # Usage:
 #   scripts/arch_test.sh                    # test build/rigel-arch.iso (build it if missing)
@@ -33,7 +33,7 @@ if [[ "${RIGEL_REBUILD_ARCH:-0}" == "1" ]]; then
         echo "FAIL: missing executable scripts/build_arch_iso.sh" >&2
         exit 1
     fi
-    echo "==> Rebuilding Rigel 0.23 Arch ISO"
+    echo "==> Rebuilding Rigel 0.24 Arch ISO"
     if ! "$ROOT/scripts/build_arch_iso.sh"; then
         echo "FAIL: scripts/build_arch_iso.sh failed" >&2
         exit 1
@@ -47,7 +47,7 @@ elif [[ ! -f "$ISO" ]]; then
         echo "FAIL: missing $ISO and scripts/build_arch_iso.sh is not executable" >&2
         exit 1
     fi
-    echo "==> Missing $ISO; building Rigel 0.23 Arch ISO"
+    echo "==> Missing $ISO; building Rigel 0.24 Arch ISO"
     if ! "$ROOT/scripts/build_arch_iso.sh"; then
         echo "FAIL: scripts/build_arch_iso.sh failed" >&2
         exit 1
@@ -63,7 +63,7 @@ echo "==> Running headless Arch ISO QEMU acceptance test (SeaBIOS + UEFI)"
 python3 "$ROOT/tests/arch_qemu_test.py"
 status=$?
 if [[ $status -eq 0 ]]; then
-    echo "PASS: Rigel 0.23 Real Display Session ISO booted under SeaBIOS and UEFI and passed the Arch QEMU checks"
+    echo "PASS: Rigel 0.24 Monochrome ISO booted under SeaBIOS and UEFI and passed the Arch QEMU checks"
 else
     echo "FAIL: Rigel Arch QEMU test exited with status $status" >&2
 fi

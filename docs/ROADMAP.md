@@ -421,11 +421,46 @@ features inside it.
 
 ---
 
-## M24: Agent hub and signed packs
+## M24: Monochrome restyle across the display session (complete in 0.24)
+
+**Size:** Medium
+
+**Status:** complete in 0.24 and verified in QEMU under SeaBIOS and UEFI;
+physical hardware verification is still needed. See `docs/ROUND24.md` for the
+palette, type scale, rules, test counts, ISO values and real-hardware gaps.
+
+**Goal:** Carry the strict monochrome black-and-white look from the `mono`
+branch over the whole 0.23 Real Display Session tree without losing any 0.23
+behaviour.
+
+- Done in 0.24: one shared theme file (`linux/desktop/src/theme.rs`) with a
+  strictly neutral palette (page `#050505`, panels `#0a0a0a`, surface
+  `#0f0f0f`, title bar `#131313`, hairline `#2b2b2b`, text `#f2f2f2`, muted
+  `#a3a3a3`, highlights `#ffffff`) and one monospace type scale.
+- Done in 0.24: the framebuffer fallback desktop and all windows restyled:
+  top bar, launcher, Terminal, Files, Edit, Store, Settings window (Wi-Fi
+  picker, touchpad toggles), Setup wizard, Installer, dialogs, OSD and lock
+  screen. Square corners, 1 px hairlines, no shadows, gradients or accent
+  colour; active/selected/hover use white fill with black text or white
+  outlines; battery states use words (CHG/DISCHG/FULL/AC), not colour.
+- Done in 0.24: the real Wayland session restyled: panel, launcher, toasts,
+  OSD, ext-session-lock lock screen, swaylock fallback, labwc theme/decorations
+  and menus/window switcher, and a flat monochrome wallpaper.
+- Done in 0.24: Rigel Browser chrome and local start, offline and error pages
+  built from the shared theme, with monospace type and no colour.
+- Done in 0.24: 0.23 behaviour kept (Wayland labwc session, lock/unlock,
+  Wi-Fi picker, battery, brightness/volume OSD, touchpad settings, suspend
+  and resume) and the full QEMU/unit suite rerun on the rebuilt 0.24 ISO.
+- Still open for real hardware: GPU, input, multi-monitor, suspend/resume,
+  backlight, audio and Wi-Fi verification on physical machines.
+
+---
+
+## M25: Agent hub and signed packs
 
 **Size:** Large
 
-**Status: planned after the 0.23 display session and physical-laptop
+**Status: planned after the 0.24 monochrome release and physical-laptop
 verification, before 1.0.**
 
 **Goal:** Make coding agents and tool packs easy to discover and update

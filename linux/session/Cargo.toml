@@ -2,7 +2,7 @@
 
 [package]
 name = "rigel-shell"
-version = "0.1.0"
+version = "0.24.0"
 edition = "2021"
 license = "MIT"
 description = "Rigel display session components: top bar, launcher, toasts, lock screen and Wayland host for the Rigel apps"
@@ -15,7 +15,9 @@ wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 cairo-rs = "=0.18.5"
 noto-sans-mono-bitmap = { version = "=0.2.0", default-features = false, features = [
     "regular",
+    "bold",
     "size_16",
+    "size_24",
     "size_20",
     "size_32",
     "unicode-basic-latin",

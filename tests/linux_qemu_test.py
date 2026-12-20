@@ -397,7 +397,7 @@ def run_selftest_boot(qemu: str) -> None:
         expect("/etc/os-release is Rigel 0.16", 'NAME="Rigel"' in text and 'PRETTY_NAME="Rigel 0.16"' in text and 'VERSION_ID="0.16"' in text)
         expect("pty shell ran commands and pipes/redirection", "rigel-pty-ok" in text and "PIPE-TEST" in text and "Rigel selftest: redirect: redirect" in text)
         expect("Files and Edit save/read round trip passed", "Rigel selftest: Files and Edit save/read round trip ok" in text)
-        expect("renderer drew the 1280x720 Rigel desktop in memory", "Rigel selftest: renderer drew 1280x720" in text and "teal pixels" in text)
+        expect("renderer drew the 1280x720 Rigel desktop in memory", "Rigel selftest: renderer drew 1280x720" in text and "white pixels (monochrome)" in text)
         expect("selftest marker PASS and exit 0", "RIGEL_LINUX_SELFTEST_PASS" in text and "RIGEL_LINUX_SELFTEST_EXIT=0" in text)
         failed = [label for label, ok, _ in checks if not ok]
         for label, ok, _ in checks:
@@ -478,29 +478,39 @@ def run_desktop_boot(qemu: str) -> None:
         width, height, rgb = parse_ppm(ppm_path.read_bytes())
         if width < 800 or height < 600:
             raise TestFailure(f"desktop screendump is too small: {width}x{height}")
-        # Check the framebuffer is a real Rigel desktop: many colours, dark
-        # graphite background, and enough teal accent pixels for the top bar/UI.
+        # Check the framebuffer is a real monochrome Rigel desktop: many grey
+        # levels, neutral dark surfaces, white chrome, and no chromatic pixels.
         distinct = len({rgb[index : index + 3] for index in range(0, len(rgb), 3)})
-        teal = 0
+        light = 0
         dark = 0
+        chromatic = 0
         for index in range(0, len(rgb), 3):
             r, g, b = rgb[index], rgb[index + 1], rgb[index + 2]
-            if g > 150 and b > 130 and r < 150 and g > r + 40:
-                teal += 1
-            if r < 60 and g < 65 and b < 80:
-                dark += 1
+            if r == g == b:
+                if r >= 235:
+                    light += 1
+                if r <= 80:
+                    dark += 1
+            if max(r, g, b) - min(r, g, b) >= 24:
+                chromatic += 1
         total = width * height
         if distinct < 32:
             raise TestFailure(f"desktop screendump has only {distinct} colours")
-        if teal < 500:
-            raise TestFailure(f"desktop screendump has too few teal accent pixels: {teal}")
+        if light < 500:
+            raise TestFailure(f"desktop screendump has too few white chrome pixels: {light}")
         if dark < total // 4:
-            raise TestFailure(f"desktop screendump is not mostly dark graphite ({dark}/{total} dark pixels)")
+            raise TestFailure(f"desktop screendump is not mostly neutral dark ({dark}/{total} dark pixels)")
+        if chromatic != 0:
+            raise TestFailure(f"desktop screendump is not monochrome ({chromatic} chromatic pixels)")
         write_png(SCREENSHOT, width, height, rgb)
         png = SCREENSHOT.read_bytes()
         if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) <= 5000:
             raise TestFailure(f"screenshot PNG invalid or too small ({len(png)} bytes)")
-        print(f"  ok - QEMU screendump shows the Rigel desktop ({width}x{height}, {distinct} colours, {teal} teal pixels)", flush=True)
+        print(
+            f"  ok - QEMU screendump shows the Rigel desktop ({width}x{height}, {distinct} colours, "
+            f"{light} white pixels, {chromatic} chromatic pixels)",
+            flush=True,
+        )
         print(f"Desktop screenshot saved to {SCREENSHOT} ({width}x{height}, {len(png)} bytes)", flush=True)
 
         # Save the full serial console capture (boot + typed commands).

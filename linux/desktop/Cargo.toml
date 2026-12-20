@@ -2,17 +2,19 @@
 
 [package]
 name = "rigel-desktop"
-version = "0.23.0"
+version = "0.24.0"
 edition = "2024"
 license = "MIT"
-description = "Rigel 0.23 Real Display Session desktop (framebuffer, evdev, Wi-Fi picker, touchpad, battery, lock)"
+description = "Rigel 0.24 Monochrome desktop (framebuffer, evdev, Wi-Fi picker, touchpad, battery, lock)"
 publish = false
 
 [dependencies]
 noto-sans-mono-bitmap = { version = "=0.2.0", default-features = false, features = [
     "regular",
+    "bold",
     "size_16",
     "size_20",
+    "size_24",
     "size_32",
     "unicode-basic-latin",
     "unicode-latin-1-supplement",

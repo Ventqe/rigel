@@ -1,19 +1,30 @@
 <?xml version="1.0"?>
 <!-- Rigel display session: labwc (wlroots Wayland stacking compositor).
-     Graphite and teal, square corners. Rigel app windows draw their own title
-     bar; the labwc Rigel theme covers the browser, setup and installer. -->
+     Black and white minimalist, square corners. Rigel app windows draw their
+     own title bar; the labwc Rigel theme covers the browser, setup and
+     installer. -->
 <labwc_config>
   <core>
     <decoration>server</decoration>
   </core>
   <theme>
     <name>Rigel</name>
+    <fallbackAppIcon>labwc</fallbackAppIcon>
+    <!-- No titlebar icon: the mono title bar shows only the title and the
+         plain minimise, maximise and close buttons. -->
+    <titlebar>
+      <layout>:iconify,max,close</layout>
+      <showTitle>yes</showTitle>
+    </titlebar>
     <cornerRadius>0</cornerRadius>
-    <font place="ActiveWindow"><name>sans</name><size>10</size><weight>normal</weight><style>normal</style></font>
-    <font place="InactiveWindow"><name>sans</name><size>10</size><weight>normal</weight><style>normal</style></font>
-    <font place="MenuHeader"><name>sans</name><size>10</size><weight>bold</weight><style>normal</style></font>
-    <font place="MenuItem"><name>sans</name><size>10</size><weight>normal</weight><style>normal</style></font>
-    <font place="OnScreenDisplay"><name>sans</name><size>10</size><weight>normal</weight><style>normal</style></font>
+    <keepBorder>yes</keepBorder>
+    <dropShadows>no</dropShadows>
+    <dropShadowsOnTiled>no</dropShadowsOnTiled>
+    <font place="ActiveWindow"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
+    <font place="InactiveWindow"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
+    <font place="MenuHeader"><name>monospace</name><size>10</size><weight>bold</weight><style>normal</style></font>
+    <font place="MenuItem"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
+    <font place="OnScreenDisplay"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
   </theme>
   <focus>
     <raiseOnFocus>yes</raiseOnFocus>
@@ -102,7 +113,7 @@
     </device>
   </libinput>
   <windowRules>
-    <!-- Rigel apps draw their own graphite/teal title bar (close, minimise,
+    <!-- Rigel apps draw their own monochrome title bar (close, minimise,
          drag, resize grip). Browser, Setup and Installer keep the labwc
          server-side title bar from the Rigel theme so the window manager
          can move and close them like any other Wayland toplevel. -->

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rigel session autostart, run by labwc. stdout/stderr go to the session log.
-# The graphite backdrop.
+# The monochrome backdrop.
 if [ -f /usr/share/rigel/wallpaper.png ] && command -v swaybg >/dev/null 2>&1; then
     swaybg -m fill -i /usr/share/rigel/wallpaper.png >/dev/null 2>&1 &
 fi

@@ -73,6 +73,8 @@ SYN_REPORT = 0
 ABS_X, ABS_Y = 0, 1
 ABS_MT_SLOT, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_TRACKING_ID = 0x2F, 0x35, 0x36, 0x39
 BTN_LEFT, BTN_TOUCH = 0x110, 0x14A
+BTN_TOOL_FINGER, BTN_TOOL_DOUBLETAP = 0x145, 0x14D
+INPUT_PROP_POINTER = 0x00
 SW_LID = 0
 BUS_USB = 0x03
 
@@ -89,6 +91,7 @@ UI_SET_EVBIT = _iow('U', 100, 4)
 UI_SET_KEYBIT = _iow('U', 101, 4)
 UI_SET_ABSBIT = _iow('U', 103, 4)
 UI_SET_SWBIT = _iow('U', 109, 4)
+UI_SET_PROPBIT = _iow('U', 110, 4)
 
 def emit(fd, etype, code, value):
     os.write(fd, struct.pack('=qqHHi', 0, 0, etype, code, int(value)))
@@ -96,7 +99,7 @@ def emit(fd, etype, code, value):
 def syn(fd):
     emit(fd, EV_SYN, SYN_REPORT, 0)
 
-def create(name, keybits=(), absbits=(), swbits=()):
+def create(name, keybits=(), absbits=(), swbits=(), propbits=()):
     fd = os.open('/dev/uinput', os.O_WRONLY | os.O_NONBLOCK)
     for ev in (EV_SYN, EV_KEY, EV_ABS, EV_SW):
         fcntl.ioctl(fd, UI_SET_EVBIT, ev)
@@ -104,11 +107,13 @@ def create(name, keybits=(), absbits=(), swbits=()):
         fcntl.ioctl(fd, UI_SET_KEYBIT, code)
     for code, mn, mx in absbits:
         try:
-            fcntl.ioctl(fd, UI_ABS_SETUP, struct.pack('=HHiiiiii', code, 0, 0, mn, mx, 0, 0, 0))
+            fcntl.ioctl(fd, UI_ABS_SETUP, struct.pack('=HHiiiiii', code, 0, 0, mn, mx, 0, 0, 12))
         except OSError:
             fcntl.ioctl(fd, UI_SET_ABSBIT, code)
     for code in swbits:
         fcntl.ioctl(fd, UI_SET_SWBIT, code)
+    for code in propbits:
+        fcntl.ioctl(fd, UI_SET_PROPBIT, code)
     setup = struct.pack('=HHHH80sI', BUS_USB, 0x1209, 0x0001, 1, name.encode()[:80], 0)
     fcntl.ioctl(fd, UI_DEV_SETUP, setup)
     fcntl.ioctl(fd, UI_DEV_CREATE)
@@ -117,15 +122,19 @@ def create(name, keybits=(), absbits=(), swbits=()):
     return fd
 
 def make_touchpad(name='Rigel Test Touchpad', multitouch=False):
-    absbits = [(ABS_X, 0, 2000), (ABS_Y, 0, 2000)]
-    if multitouch:
-        absbits += [
-            (ABS_MT_SLOT, 0, 9),
-            (ABS_MT_TRACKING_ID, 0, 65535),
-            (ABS_MT_POSITION_X, 0, 2000),
-            (ABS_MT_POSITION_Y, 0, 2000),
-        ]
-    return create(name, keybits=(BTN_LEFT, BTN_TOUCH), absbits=absbits)
+    # Real touchpads are multitouch (MT slots); libinput expects the MT axes
+    # as well as ABS_X/ABS_Y for a device tagged ID_INPUT_TOUCHPAD.
+    absbits = [
+        (ABS_X, 0, 2000), (ABS_Y, 0, 2000),
+        (ABS_MT_SLOT, 0, 9),
+        (ABS_MT_TRACKING_ID, 0, 65535),
+        (ABS_MT_POSITION_X, 0, 2000),
+        (ABS_MT_POSITION_Y, 0, 2000),
+    ]
+    # BTN_TOOL_FINGER + INPUT_PROP_POINTER make udev tag the uinput device
+    # ID_INPUT_TOUCHPAD so libinput/labwc drives it as a real touchpad.
+    return create(name, keybits=(BTN_LEFT, BTN_TOUCH, BTN_TOOL_FINGER, BTN_TOOL_DOUBLETAP),
+                  absbits=absbits, propbits=(INPUT_PROP_POINTER,))
 
 def main():
     if len(sys.argv) < 2:
@@ -133,20 +142,43 @@ def main():
         return 2
     mode = sys.argv[1]
     if mode == 'tap':
+        import glob
         dx, dy = int(sys.argv[2]), int(sys.argv[3])
         fd = make_touchpad()
+        with open('/tmp/touchpad-info.log', 'w') as info:
+            for name_path in glob.glob('/sys/class/input/event*/device/name'):
+                try:
+                    name = open(name_path).read().strip()
+                except OSError:
+                    continue
+                if 'Rigel Test Touchpad' in name:
+                    node = '/dev/input/' + name_path.split('/')[4]
+                    info.write(f'NODE={node}\n')
+                    info.write(os.popen(f'udevadm info -q property -n {node} 2>&1').read())
+        x, y = 1000 + dx, 1000 + dy
         emit(fd, EV_ABS, ABS_X, 1000)
         emit(fd, EV_ABS, ABS_Y, 1000)
+        emit(fd, EV_ABS, ABS_MT_SLOT, 0)
+        emit(fd, EV_ABS, ABS_MT_TRACKING_ID, 1)
+        emit(fd, EV_ABS, ABS_MT_POSITION_X, 1000)
+        emit(fd, EV_ABS, ABS_MT_POSITION_Y, 1000)
         syn(fd)
         time.sleep(0.04)
-        emit(fd, EV_ABS, ABS_X, 1000 + dx)
-        emit(fd, EV_ABS, ABS_Y, 1000 + dy)
+        emit(fd, EV_ABS, ABS_X, x)
+        emit(fd, EV_ABS, ABS_Y, y)
+        emit(fd, EV_ABS, ABS_MT_SLOT, 0)
+        emit(fd, EV_ABS, ABS_MT_POSITION_X, x)
+        emit(fd, EV_ABS, ABS_MT_POSITION_Y, y)
         syn(fd)
         time.sleep(0.05)
+        emit(fd, EV_KEY, BTN_TOOL_FINGER, 1)
         emit(fd, EV_KEY, BTN_TOUCH, 1)
         syn(fd)
         time.sleep(0.06)
+        emit(fd, EV_ABS, ABS_MT_SLOT, 0)
+        emit(fd, EV_ABS, ABS_MT_TRACKING_ID, -1)
         emit(fd, EV_KEY, BTN_TOUCH, 0)
+        emit(fd, EV_KEY, BTN_TOOL_FINGER, 0)
         syn(fd)
         time.sleep(1.2)
         return 0
@@ -162,6 +194,7 @@ def main():
         emit(fd, EV_ABS, ABS_MT_TRACKING_ID, 2)
         emit(fd, EV_ABS, ABS_MT_POSITION_X, 1100)
         emit(fd, EV_ABS, ABS_MT_POSITION_Y, 1000)
+        emit(fd, EV_KEY, BTN_TOOL_DOUBLETAP, 1)
         emit(fd, EV_KEY, BTN_TOUCH, 1)
         syn(fd)
         time.sleep(0.05)
@@ -179,6 +212,7 @@ def main():
         emit(fd, EV_ABS, ABS_MT_SLOT, 1)
         emit(fd, EV_ABS, ABS_MT_TRACKING_ID, -1)
         emit(fd, EV_KEY, BTN_TOUCH, 0)
+        emit(fd, EV_KEY, BTN_TOOL_DOUBLETAP, 0)
         syn(fd)
         time.sleep(1.0)
         return 0
@@ -554,9 +588,14 @@ def save_png(
     workdir: Path,
     png_path: Path,
     label: str,
-    min_teal: int = 0,
+    min_light: int = 0,
     min_distinct: int = 16,
 ) -> dict:
+    """Capture a real QEMU screendump and require a neutral monochrome frame.
+
+    Every Rigel 0.24 surface is black, white or grey (R = G = B): light
+    chrome pixels are near-white (>= 235), dark surfaces are neutral
+    (<= 80), and any pixel with channel spread >= 24 is a colour failure."""
     info = base.capture_screen(monitor, workdir, png_path)
     total = info["width"] * info["height"]
     ok = (
@@ -565,13 +604,16 @@ def save_png(
         and info["height"] >= 768
         and info["distinct"] >= min_distinct
         and info["dark"] >= total // 4
-        and info["teal"] >= min_teal
+        and info["light"] >= min_light
+        and info["chromatic"] == 0
     )
     checks.require(
         f"{label}: real QEMU screendump saved as valid PNG ({png_path.name}, "
-        f"{info['width']}x{info['height']}, {info['distinct']} colours, {info['teal']} teal pixels)",
+        f"{info['width']}x{info['height']}, {info['distinct']} colours, "
+        f"{info['light']} white pixels, {info['chromatic']} chromatic pixels)",
         ok,
-        f"stats={{width:{info['width']}, height:{info['height']}, distinct:{info['distinct']}, teal:{info['teal']}, dark:{info['dark']}}}",
+        f"stats={{width:{info['width']}, height:{info['height']}, distinct:{info['distinct']}, "
+        f"light:{info['light']}, dark:{info['dark']}, chromatic:{info['chromatic']}}}",
     )
     return info
 
@@ -641,7 +683,7 @@ def check_battery(serial: base.UnixSerial, monitor: base.QemuMonitor, state: dic
         ok,
         f"state={st}",
     )
-    save_png(checks, monitor, workdir, TEST_DIR / "battery-discharging.png", "desktop with discharging battery indicator", min_teal=500)
+    save_png(checks, monitor, workdir, TEST_DIR / "battery-discharging.png", "desktop with discharging battery indicator", min_light=500)
 
     chunk = run(
         serial,
@@ -676,7 +718,7 @@ def check_battery(serial: base.UnixSerial, monitor: base.QemuMonitor, state: dic
         ok,
         f"state={st}",
     )
-    save_png(checks, monitor, workdir, TEST_DIR / "battery-charging.png", "desktop with charging battery indicator", min_teal=500)
+    save_png(checks, monitor, workdir, TEST_DIR / "battery-charging.png", "desktop with charging battery indicator", min_light=500)
 
 
 def start_simulated_ap(serial: base.UnixSerial, state: dict[str, int], checks: base.Checks) -> None:
@@ -775,7 +817,7 @@ def check_touchpad(serial: base.UnixSerial, monitor: base.QemuMonitor, state: di
     )
     write_guest_file(serial, state, "/tmp/rigel_touchpad.py", TOUCHPAD_SCRIPT, mode="755")
 
-    # Move the pointer to (0, 0) with the PS/2 mouse, then let a virtual
+    # Move the pointer to (0, 0) with the PS/2 mouse, then let the virtual
     # touchpad tap at delta (+642, +22) land on the Settings top-bar button.
     base.pointer_to(monitor, 0, 0)
     time.sleep(0.25)
@@ -795,6 +837,13 @@ def check_touchpad(serial: base.UnixSerial, monitor: base.QemuMonitor, state: di
     checks.record("desktop detects the virtual touchpad via input hotplug ('Rigel Test Touchpad')", True)
     base.wait_desktop_log(serial, state, "Rigel touchpad: tap click at 642,22", 20)
     checks.record("tap-to-click synthesizes a real left click at the tapped position (642,22)", True)
+    save_png(checks, monitor, workdir, TEST_DIR / "touchpad-tap.png", "desktop after the virtual touchpad tap", min_light=0, min_distinct=16)
+    info_chunk = run(serial, state, "grep -E 'ID_INPUT_TOUCHPAD=' /tmp/touchpad-info.log | head -n 1", timeout=10.0)
+    checks.require(
+        "uinput touchpad is tagged ID_INPUT_TOUCHPAD=1 by udev (libinput/labwc drives it)",
+        "ID_INPUT_TOUCHPAD=1" in base.clean_text(info_chunk),
+        base.clean_text(info_chunk),
+    )
     base.wait_desktop_log(serial, state, "Rigel Settings: opened", 20)
     checks.record("tap-to-click on the Settings top-bar button opens the Settings window", True)
 
@@ -812,7 +861,7 @@ def check_touchpad(serial: base.UnixSerial, monitor: base.QemuMonitor, state: di
         ok,
         f"state={st}",
     )
-    save_png(checks, monitor, workdir, TEST_DIR / "settings-touchpad.png", "Settings window with Wi-Fi picker and touchpad toggles", min_teal=500)
+    save_png(checks, monitor, workdir, TEST_DIR / "settings-touchpad.png", "Settings window with Wi-Fi picker and touchpad toggles", min_light=500)
 
     # Settings opens with focus in Wi-Fi. Tab -> Touchpad; Down,Down -> Natural scroll.
     base.send_monitor_key(monitor, "tab", 0.35)
@@ -981,7 +1030,7 @@ def check_wifi(serial: base.UnixSerial, monitor: base.QemuMonitor, state: dict[s
         base.clean_text(chunk),
     )
 
-    save_png(checks, monitor, workdir, TEST_DIR / "wifi-connected.png", "desktop after Wi-Fi picker connects to RigelTestAP", min_teal=500)
+    save_png(checks, monitor, workdir, TEST_DIR / "wifi-connected.png", "desktop after Wi-Fi picker connects to RigelTestAP", min_light=500)
 
 
 def check_osd(serial: base.UnixSerial, monitor: base.QemuMonitor, state: dict[str, int], checks: base.Checks, workdir: Path) -> None:
@@ -1006,7 +1055,7 @@ def check_osd(serial: base.UnixSerial, monitor: base.QemuMonitor, state: dict[st
         ok and osd_value.isdigit(),
         f"state={st}",
     )
-    save_png(checks, monitor, workdir, TEST_DIR / "osd-brightness.png", "brightness on-screen indicator", min_teal=500)
+    save_png(checks, monitor, workdir, TEST_DIR / "osd-brightness.png", "brightness on-screen indicator", min_light=500)
     wait_pid_gone(serial, state, pid, timeout=15.0)
     up_val = int(last_log_match(serial, state, r"Rigel OSD: brightness [0-9]+%", r"brightness (\d+)%") or "-1")
 
@@ -1037,7 +1086,7 @@ def check_osd(serial: base.UnixSerial, monitor: base.QemuMonitor, state: dict[st
         ok,
         f"state={st}",
     )
-    save_png(checks, monitor, workdir, TEST_DIR / "osd-volume.png", "volume on-screen indicator", min_teal=500)
+    save_png(checks, monitor, workdir, TEST_DIR / "osd-volume.png", "volume on-screen indicator", min_light=500)
     wait_pid_gone(serial, state, pid, timeout=15.0)
     vol_up = int(last_log_match(serial, state, r"Rigel OSD: volume [0-9]+%", r"volume (\d+)%") or "-1")
 
@@ -1133,7 +1182,7 @@ def check_suspend_lock(serial: base.UnixSerial, monitor: base.QemuMonitor, state
         ok,
         f"state={st}",
     )
-    save_png(checks, monitor, workdir, TEST_DIR / "lock-screen.png", "lock screen after suspend/resume", min_teal=0, min_distinct=16)
+    save_png(checks, monitor, workdir, TEST_DIR / "lock-screen.png", "lock screen after suspend/resume", min_light=0, min_distinct=16)
 
     base.type_monitor_text(monitor, "wrongpass", delay=0.12)
     base.send_monitor_key(monitor, "ret", 0.6)
@@ -1154,7 +1203,7 @@ def check_suspend_lock(serial: base.UnixSerial, monitor: base.QemuMonitor, state
         ok,
         f"state={st}",
     )
-    save_png(checks, monitor, workdir, TEST_DIR / "desktop-after-unlock.png", "desktop restored after unlock", min_teal=500)
+    save_png(checks, monitor, workdir, TEST_DIR / "desktop-after-unlock.png", "desktop restored after unlock", min_light=500)
 
 
 def run_laptop_checks(
@@ -1204,6 +1253,13 @@ def main() -> int:
     serial_sock = workdir / "serial.sock"
     monitor_sock = workdir / "monitor.sock"
     args = base.qemu_args(qemu, "BIOS", accel_args, workdir, serial_sock, monitor_sock, None)
+    # The 0.22 laptop suite exercises the framebuffer fallback desktop and its
+    # evdev touchpad/lid/S3 paths (the Wayland session's laptop features are
+    # covered by display_qemu_test.py). bochs-display has no DRM/KMS card, so
+    # rigel-session falls back to /usr/bin/rigel-desktop.
+    gpu_index = args.index("-device")
+    if args[gpu_index + 1] == "virtio-gpu-pci":
+        args[gpu_index + 1] = "bochs-display"
 
     proc = None
     serial: base.UnixSerial | None = None
@@ -1228,6 +1284,32 @@ def main() -> int:
             "clean Arch ISO boot with no systemd emergency shell or fatal serial markers",
             not any(marker in boot for marker in base.FATAL_BOOT_MARKERS),
             base.tail_text(boot),
+        )
+        # Fallback-display mode: stop the automatic Wayland session and start
+        # /usr/bin/rigel-desktop directly on the framebuffer so the 0.22 evdev
+        # touchpad/lid/S3 paths run (the Wayland session's laptop features are
+        # covered by display_qemu_test.py).
+        fallback = serial.run_command(
+            "systemctl stop getty@tty1 >/dev/null 2>&1 || true; "
+            "pkill -TERM -x rigel-session 2>/dev/null || true; "
+            "pkill -TERM -x rigel-shell 2>/dev/null || true; "
+            "pkill -TERM -x labwc 2>/dev/null || true; sleep 1; "
+            "pkill -KILL -x rigel-session 2>/dev/null || true; "
+            "pkill -KILL -x rigel-shell 2>/dev/null || true; "
+            "pkill -KILL -x labwc 2>/dev/null || true; "
+            ": > /tmp/rigel-desktop.log; "
+            "systemd-run --quiet --collect --unit=rigel-fb-desktop --uid=rigel "
+            "--setenv=HOME=/home/rigel --setenv=USER=rigel --setenv=LOGNAME=rigel "
+            "/bin/sh -c 'exec /usr/bin/rigel-desktop >> /tmp/rigel-desktop.log 2>&1'; "
+            "sleep 1; printf 'FALLBACK_STARTED=1\\n'",
+            state["next"],
+            timeout=20.0,
+        )
+        state["next"] += 1
+        checks.require(
+            "framebuffer fallback desktop launched for the 0.22 laptop suite",
+            base.parse_value(fallback, "FALLBACK_STARTED") == "1",
+            base.clean_text(fallback),
         )
         base.wait_for_desktop(serial, state, timeout=DESKTOP_TIMEOUT)
         print(f"  rigel-desktop running as rigel after {time.time() - started:.1f}s", flush=True)

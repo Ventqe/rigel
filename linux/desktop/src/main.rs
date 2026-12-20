@@ -15,6 +15,7 @@ mod laptop;
 mod pty;
 mod setup;
 mod store;
+mod theme;
 mod vt;
 
 use std::fs;
@@ -660,13 +661,29 @@ fn run_selftest() -> i32 {
         log_line("RIGEL_LINUX_SELFTEST_FAIL: renderer produced too few colours");
         return 1;
     }
-    let accent = canvas.pixels.iter().filter(|p| **p == gfx::ACCENT).count();
-    if accent < 100 {
-        log_line("RIGEL_LINUX_SELFTEST_FAIL: renderer did not draw the teal Rigel accent");
+    let light = canvas.pixels.iter().filter(|p| **p == gfx::WHITE).count();
+    if light < 100 {
+        log_line("RIGEL_LINUX_SELFTEST_FAIL: renderer did not draw the white Rigel marks");
+        return 1;
+    }
+    let chromatic = canvas
+        .pixels
+        .iter()
+        .filter(|p| {
+            let r = (**p >> 16) & 0xff;
+            let g = (**p >> 8) & 0xff;
+            let b = **p & 0xff;
+            r != g || g != b
+        })
+        .count();
+    if chromatic != 0 {
+        log_line(&format!(
+            "RIGEL_LINUX_SELFTEST_FAIL: renderer drew {chromatic} non-grey pixels on the default desktop"
+        ));
         return 1;
     }
     log_line(&format!(
-        "Rigel selftest: renderer drew {}x{} with {} colours and {accent} teal pixels",
+        "Rigel selftest: renderer drew {}x{} with {} colours and {light} white pixels (monochrome)",
         canvas.width, canvas.height, distinct
     ));
 

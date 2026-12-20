@@ -9,7 +9,7 @@ if [ -x /usr/bin/rigel-shell ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
     exec /usr/bin/rigel-shell lock
 fi
 if command -v swaylock >/dev/null 2>&1; then
-    exec swaylock -c 1c1f24 --ring-color 19e0d0 --key-hl-color 19e0d0
+    exec swaylock -c 050505 --inside-color 0f0f0f --ring-color ffffff --key-hl-color ffffff --text-color f2f2f2 --line-color ffffff --separator-color 2b2b2b
 fi
 echo "rigel-lock: no Wayland session is running" >&2
 exit 1

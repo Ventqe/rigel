@@ -1,7 +1,7 @@
 //! Rigel session lock screen.
 //!
 //! Uses the ext-session-lock-v1 protocol through gtk-session-lock, so labwc
-//! hides every other surface and the screen is blanked to graphite while the
+//! hides every other surface and the screen is blanked to near-black while the
 //! password is checked with PAM (pam_unix). Wrong passwords keep the session
 //! locked. Also used by the suspend hook through `rigel-lock`.
 
@@ -18,7 +18,7 @@ use gtk::prelude::*;
 
 use crate::common;
 use crate::gfx::{
-    self, Canvas, Font, Rect, ACCENT, ACCENT_DIM, BG_DARK, BORDER, DIM, ERROR, PANEL, TEXT, TOP, WINDOW,
+    Canvas, Font, Rect, BLACK, DIM, FIELD, HAIRLINE_STRONG, SURFACE, TEXT, WHITE,
 };
 
 const PAM_SUCCESS: c_int = 0;
@@ -151,19 +151,19 @@ fn swaylock_fallback() -> i32 {
     let status = Command::new("swaylock")
         .args([
             "-c",
-            "1c1f24",
+            "050505",
             "--inside-color",
-            "20242a",
+            "0f0f0f",
             "--ring-color",
-            "19e0d0",
+            "ffffff",
             "--key-hl-color",
-            "19e0d0",
+            "ffffff",
             "--text-color",
-            "f2f5f7",
+            "f2f2f2",
             "--line-color",
-            "19e0d0",
+            "ffffff",
             "--separator-color",
-            "3a4048",
+            "2b2b2b",
         ])
         .status();
     match status {
@@ -179,12 +179,11 @@ fn draw_lock(width: i32, height: i32, error: &str) -> Canvas {
     let mut canvas = Canvas::new(width.max(320) as usize, height.max(240) as usize);
     let w = canvas.width as i32;
     let h = canvas.height as i32;
-    canvas.fill(BG_DARK);
-    canvas.fill_rect(Rect::new(0, 0, w, 3), ACCENT);
+    canvas.fill(BLACK);
     let cx = w / 2;
     canvas.draw_mark(cx, h / 2 - 170, 58.0, 255);
-    canvas.draw_text_center(cx, h / 2 - 96, "RIGEL", TEXT, Font::Brand, Rect::new(0, 0, w, h));
-    canvas.draw_text_center(cx, h / 2 - 44, "Screen locked", ACCENT, Font::Title, Rect::new(0, 0, w, h));
+    canvas.draw_text_center(cx, h / 2 - 96, "RIGEL", WHITE, Font::Brand, Rect::new(0, 0, w, h));
+    canvas.draw_text_center(cx, h / 2 - 44, "Screen locked", WHITE, Font::Title, Rect::new(0, 0, w, h));
     canvas.draw_text_center(
         cx,
         h / 2 + 116,
@@ -194,15 +193,15 @@ fn draw_lock(width: i32, height: i32, error: &str) -> Canvas {
         Rect::new(0, 0, w, h),
     );
     if !error.is_empty() {
-        canvas.draw_text_center(cx, h / 2 + 142, error, ERROR, Font::Body, Rect::new(0, 0, w, h));
+        canvas.draw_text_center(cx, h / 2 + 142, error, WHITE, Font::Body, Rect::new(0, 0, w, h));
     }
     let clock = common::clock_hhmm();
     canvas.draw_text_center(cx, h - 44, &clock, TEXT, Font::Body, Rect::new(0, 0, w, h));
     // A locked, quiet card behind the password entry.
     let card = Rect::new(cx - 190, h / 2 - 4, 380, 56);
-    canvas.fill_rect(card, WINDOW);
-    canvas.stroke_rect(card, ACCENT_DIM);
-    let _ = (PANEL, BORDER, TOP, gfx::FAINT);
+    canvas.fill_rect(card, SURFACE);
+    canvas.stroke_rect(card, HAIRLINE_STRONG);
+    let _ = (FIELD, TEXT);
     canvas
 }
 
@@ -240,7 +239,7 @@ fn build_lock_window(monitor_index: i32, lock_ptr: *mut c_void, unlocked: Rc<Ref
     entry.set_margin_top(48);
     let provider = gtk::CssProvider::new();
     let _ = provider.load_from_data(
-        b"entry { background-color: #15181c; color: #f2f5f7; border: 1px solid #19e0d0; border-radius: 0; padding: 10px; font-size: 16px; caret-color: #19e0d0; } entry selection { background-color: #124a48; color: #f2f5f7; }",
+        b"entry { background-color: #070707; color: #f2f2f2; border: 1px solid #ffffff; border-radius: 0; padding: 10px; font-family: \"Liberation Mono\", \"DejaVu Sans Mono\", monospace; font-size: 16px; caret-color: #ffffff; } entry selection { background-color: #ffffff; color: #0a0a0a; }",
     );
     entry
         .style_context()

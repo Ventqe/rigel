@@ -1,4 +1,4 @@
-Rigel 0.23 - "Real Display Session"
+Rigel 0.24 - "Monochrome"
 a private OS for people who code.
 
 This is a live Arch Linux system with the Rigel desktop.

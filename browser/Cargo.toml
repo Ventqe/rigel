@@ -2,7 +2,7 @@
 
 [package]
 name = "rigel-browser"
-version = "0.1.0"
+version = "0.24.0"
 edition = "2021"
 license = "MIT"
 description = "Rigel Browser: a small private browser for Rigel (WebKitGTK engine, Servo backend planned)"

@@ -10,7 +10,7 @@ checksum = "a27daf9557165efe1d09b52f97393bf6283cadb0a76fbe64a1061e15553a994a"
 
 [[package]]
 name = "rigel-desktop"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "noto-sans-mono-bitmap",
 ]

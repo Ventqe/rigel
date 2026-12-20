@@ -1,5 +1,5 @@
 //! Hosts one Rigel app (Terminal, Files, Edit, Store, Setup, Installer) in a
-//! real Wayland toplevel window. The app keeps its own graphite/teal Rigel
+//! real Wayland toplevel window. The app keeps its own monochrome Rigel
 //! title bar; move, resize, minimise, close, focus and Alt+Tab are handled by
 //! the labwc compositor (move/resize via GTK's interactive drag helpers).
 

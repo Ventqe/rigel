@@ -1,14 +1,47 @@
 #!/bin/sh
 # Lock the Rigel Wayland session before suspend and after resume.
+#
+# The locker is started through systemd-run as a transient service so it
+# lives outside systemd-sleep's unit and survives suspend/resume. Output is
+# appended to the session log so lock errors and password attempts are
+# visible there.
 case "$1" in
     pre|post)
         for dir in /run/user/[0-9]*; do
             [ -d "$dir" ] || continue
             uid="${dir##*/}"
             user="$(getent passwd "$uid" | cut -d: -f1)"
+            home="$(getent passwd "$uid" | cut -d: -f6)"
             [ -n "$user" ] || continue
-            if [ -S "$dir/wayland-0" ]; then
-                su - "$user" -c "XDG_RUNTIME_DIR=$dir WAYLAND_DISPLAY=wayland-0 /usr/bin/rigel-lock" >/dev/null 2>&1 &
+            wd=""
+            for sock in "$dir"/wayland-*; do
+                if [ -S "$sock" ]; then
+                    wd="${sock##*/}"
+                    break
+                fi
+            done
+            [ -n "$wd" ] || continue
+            marker="$home/.config/rigel/locked"
+            if [ "$1" = "pre" ]; then
+                rm -f "$marker" 2>/dev/null || true
+                systemd-run --quiet --collect --unit="rigel-lock-pre-$$" \
+                    --uid="$user" \
+                    --setenv=HOME="$home" --setenv=USER="$user" --setenv=LOGNAME="$user" \
+                    --setenv=XDG_RUNTIME_DIR="$dir" --setenv=WAYLAND_DISPLAY="$wd" \
+                    /bin/sh -c "/usr/bin/rigel-lock >> /tmp/rigel-desktop.log 2>&1" \
+                    >/dev/null 2>&1 &
+                n=0
+                while [ ! -f "$marker" ] && [ "$n" -lt 30 ]; do
+                    sleep 0.1
+                    n=$((n + 1))
+                done
+            elif [ ! -f "$marker" ]; then
+                systemd-run --quiet --collect --unit="rigel-lock-post-$$" \
+                    --uid="$user" \
+                    --setenv=HOME="$home" --setenv=USER="$user" --setenv=LOGNAME="$user" \
+                    --setenv=XDG_RUNTIME_DIR="$dir" --setenv=WAYLAND_DISPLAY="$wd" \
+                    /bin/sh -c "/usr/bin/rigel-lock >> /tmp/rigel-desktop.log 2>&1" \
+                    >/dev/null 2>&1 &
             fi
         done
         ;;

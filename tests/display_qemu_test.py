@@ -10,8 +10,9 @@ Wayland toplevel windows.
 BIOS (full pass, real PS/2 keyboard and mouse through the QEMU monitor):
   1. Session: labwc runs as user rigel on virtio_gpu DRM, rigel-shell panel
      and swaybg wallpaper run, "Rigel desktop ready on WAYLAND labwc" is
-     logged, the top bar is drawn (teal line + graphite bar in the
-     screendump) and a desktop screenshot is saved.
+     logged, the top bar is drawn (white text and hairline on the near-black
+     bar in the screendump, with zero chromatic pixels) and a desktop
+     screenshot is saved.
   2. Setup wizard: opens on first boot, closes with its window-manager close
      button and stays reopenable.
   3. Terminal: Alt+1 focuses the Terminal window, `htop` draws, `vim` edits
@@ -122,18 +123,26 @@ def grab(monitor: aqt.QemuMonitor, workdir: Path, name: str, save: Path | None =
     return rgb, w, h, out
 
 
-def top_bar_stats(rgb: bytes, w: int, h: int) -> tuple[int, int, int]:
-    """Return (dark samples, teal samples, total samples) in rows 0..43."""
-    dark = teal = total = 0
+def top_bar_stats(rgb: bytes, w: int, h: int) -> tuple[int, int, int, int]:
+    """Return (dark samples, light/white samples, chromatic samples, total)
+    in rows 0..43 of the Rigel session top bar.
+
+    The 0.24 Monochrome bar is neutral: near-black (#0a0a0a) fill, #2b2b2b
+    hairline, grey muted labels and #ffffff highlights. No pixel may carry a
+    colour cast (channel spread >= 24 counts as chromatic)."""
+    dark = light = chromatic = total = 0
     for y in range(0, min(44, h), 2):
         for x in range(0, w, 4):
             r, g, b = rgb_at(rgb, w, x, y)
             total += 1
-            if r < 90 and g < 100 and b < 110:
+            spread = max(r, g, b) - min(r, g, b)
+            if spread >= 24:
+                chromatic += 1
+            if max(r, g, b) < 90:
                 dark += 1
-            if g > 140 and b > 130 and r < 100:
-                teal += 1
-    return dark, teal, total
+            if min(r, g, b) > 140 and spread < 24:
+                light += 1
+    return dark, light, chromatic, total
 
 
 def region_diff(a: bytes, b: bytes, w: int, h: int, x0: int, y0: int, x1: int, y1: int, step: int = 2) -> int:
@@ -332,16 +341,17 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
         dismiss_setup(monitor, serial, state, checks)
         time.sleep(0.8)
         rgb, w, h, shot = grab(monitor, workdir, "desktop", ASSETS / ("rigel-session-desktop.png" if full else "rigel-session-uefi.png"))
-        dark, teal, total = top_bar_stats(rgb, w, h)
+        dark, light, chromatic, total = top_bar_stats(rgb, w, h)
         checks.require(
-            f"top bar is drawn on the DRM output (1280x800 screendump: {teal}/{total} teal bar pixels, {dark}/{total} graphite pixels)",
+            f"top bar is drawn on the DRM output in monochrome (1280x800 screendump: {light}/{total} light bar pixels, {dark}/{total} dark bar pixels, {chromatic} chromatic pixels)",
             w == 1280
             and h == 800
             and shot.exists()
             and shot.stat().st_size > 10000
-            and teal > 200
-            and dark > total // 2,
-            f"{w}x{h} teal={teal} dark={dark} total={total} file={shot}",
+            and light > 150
+            and dark > total // 2
+            and chromatic == 0,
+            f"{w}x{h} light={light} dark={dark} chromatic={chromatic} total={total} file={shot}",
         )
         if not full:
             elapsed = time.time() - started

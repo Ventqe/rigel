@@ -5,11 +5,13 @@
 //!   rigel-shell lock           lock screen (ext-session-lock + PAM)
 //!   rigel-shell menu           ask the running panel to toggle the app menu
 //!   rigel-shell notify TEXT    show a toast in the panel
-//!   rigel-shell wallpaper OUT.ppm   render the clean graphite backdrop
+//!   rigel-shell wallpaper OUT.ppm   render the clean monochrome backdrop
 //!
 //! The Rigel apps themselves reuse the desktop drawing, VT, Store, Setup and
 //! Installer code from ../../desktop/src through #[path] modules.
 
+#[path = "../../desktop/src/theme.rs"]
+mod theme;
 #[path = "../../desktop/src/gfx.rs"]
 mod gfx;
 #[path = "../../desktop/src/vt.rs"]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless QEMU acceptance test for the Rigel 0.23 "Real Display Session" disk installer.
+"""Headless QEMU acceptance test for the Rigel 0.24 "Monochrome" disk installer.
 
 For both SeaBIOS and UEFI/OVMF this test:
 
@@ -83,7 +83,7 @@ PASSWORD = "rigeltest19"
 CONFIRM_DISK = "vda"
 TARGET_DISK = "/dev/vda"
 PERSIST_FILE = "/home/rigeluser/persist-proof.txt"
-PERSIST_TOKEN = "rigel-0.23-persist-b2e7"
+PERSIST_TOKEN = "rigel-0.24-persist-b2e7"
 
 
 class Session:
@@ -403,7 +403,7 @@ def save_screen(
     checks: Checks,
     png_path: Path,
     label: str,
-    expect_teal: bool = False,
+    expect_mono: bool = False,
     min_distinct: int = 16,
 ) -> dict:
     info = capture_screen(monitor, workdir, png_path)
@@ -414,8 +414,13 @@ def save_screen(
         and info["height"] >= 768
         and info["distinct"] >= min_distinct
     )
-    if expect_teal:
-        good = good and info["teal"] >= 400 and info["dark"] >= total // 5
+    if expect_mono:
+        good = (
+            good
+            and info["light"] >= 400
+            and info["dark"] >= total // 5
+            and info["chromatic"] == 0
+        )
     checks.require(
         f"{label} screenshot saved as valid PNG ({png_path.name}, {info['width']}x{info['height']}, "
         f"{len(info['bytes'])} bytes)",
@@ -685,13 +690,13 @@ def check_installed_system(
     )
     repos = [r.strip() for r in parse_value(chunk, "REPOS").split(",") if r.strip()]
     checks.require(
-        f"{boot_label}: installed Arch system has working pacman DB + repos, os-release 0.23, hostname {HOSTNAME}",
+        f"{boot_label}: installed Arch system has working pacman DB + repos, os-release 0.24, hostname {HOSTNAME}",
         parse_int(chunk, "PKG_COUNT") > 50
         and re.match(r"^linux \d+\.\d+", parse_value(chunk, "PKG_LINUX")) is not None
         and re.match(r"^sudo \d+\.\d+", parse_value(chunk, "PKG_SUDO")) is not None
         and "core" in repos and "extra" in repos
-        and parse_value(chunk, "OS_ID") == "0.23"
-        and parse_value(chunk, "OS_PRETTY") == "Rigel 0.23"
+        and parse_value(chunk, "OS_ID") == "0.24"
+        and parse_value(chunk, "OS_PRETTY") == "Rigel 0.24"
         and parse_value(chunk, "HOSTNAME_NOW") == HOSTNAME,
         clean_text(chunk),
     )
@@ -797,7 +802,7 @@ def run_mode(
         except OSError:
             pass
 
-    print(f"\n=== Rigel 0.23 install test: {mode} ({' '.join(accel)}) ===", flush=True)
+    print(f"\n=== Rigel 0.24 install test: {mode} ({' '.join(accel)}) ===", flush=True)
     print(f"  target disk image: {disk} ({DISK_GIB} GiB sparse file; host disks untouched)", flush=True)
     live = Session(
         qemu, mode, accel, f"{mode.lower()}-live", disk,
@@ -928,7 +933,7 @@ def main() -> int:
         print("FAIL: failed checks: " + "; ".join(failed), file=sys.stderr)
         return 1
     print(
-        f"\nPASS: Rigel 0.23 installed from the live ISO to real disk images under BIOS and UEFI, "
+        f"\nPASS: Rigel 0.24 installed from the live ISO to real disk images under BIOS and UEFI, "
         f"booted from disk only twice per mode, encrypted home unlocked and persistence verified; "
         f"{passed}/{len(all_results)} checks passed across BIOS and UEFI"
     )

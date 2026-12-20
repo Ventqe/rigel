@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 
 use crate::app::{TITLE_HEIGHT, log_line};
 use crate::gfx::{
-    ACCENT, ACCENT_DIM, BG_DARK, BORDER, CLOSE, Canvas, DIM, EDITOR_BG, ERROR, FAINT, Font, GOLD,
-    GOLD_BG, PANEL, Rect, SELECT, TEXT, TITLE_BG, WINDOW, char_width, line_height, text_width,
+    Canvas, DISABLED, FAINT, FIELD, Font, HAIRLINE, INK, MUTED, PANEL, Rect, SURFACE, TEXT, WHITE,
+    char_width, text_width,
 };
 use crate::input::key_to_char;
 
@@ -1363,7 +1363,7 @@ impl Store {
             return;
         }
         if lay.sidebar.contains(x, y) {
-            let rows_y = lay.sidebar.y + 24;
+            let rows_y = lay.sidebar.y + SIDEBAR_HEADER_H;
             if y >= rows_y {
                 let row = ((y - rows_y) / SIDEBAR_ROW_H) as usize;
                 if row < self.categories.len() {
@@ -1374,7 +1374,7 @@ impl Store {
             return;
         }
         if lay.list.contains(x, y) {
-            let rows_y = lay.list.y + 24;
+            let rows_y = lay.list.y + LIST_HEADER_H;
             if y >= rows_y {
                 let row = ((y - rows_y) / LIST_ROW_H) as usize;
                 let idx = self.list_scroll + row;
@@ -1531,7 +1531,7 @@ impl Store {
             win_rect.w,
             win_rect.h - TITLE_HEIGHT,
         );
-        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), WINDOW);
+        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), SURFACE);
         let lay = layout(win_rect, self.job.is_some());
         self.draw_search(canvas, &lay, active);
         self.draw_sidebar(canvas, &lay, active);
@@ -1544,130 +1544,133 @@ impl Store {
     }
 
     fn draw_search(&self, canvas: &mut Canvas, lay: &StoreLayout, active: bool) {
-        canvas.fill_rect(lay.search, EDITOR_BG);
-        canvas.stroke_rect(
-            lay.search,
-            if active && self.focus == Focus::Search {
-                ACCENT
-            } else {
-                BORDER
-            },
-        );
-        let clip = lay.search.inset(6, 2);
+        let focused = active && self.focus == Focus::Search;
+        canvas.fill_rect(lay.search, FIELD);
+        canvas.stroke_rect(lay.search, if focused { WHITE } else { HAIRLINE });
+        let clip = lay.search.inset(1, 1);
         let label = "Search: ";
-        canvas.draw_text_clip(lay.search.x + 8, lay.search.y + 5, label, FAINT, Font::Body, clip);
-        let lx = lay.search.x + 8 + text_width(label, Font::Body);
-        let query_clip = Rect::new(lx, lay.search.y, clip.right() - lx, clip.h);
+        let ty = lay.search.y + (lay.search.h - 18) / 2;
+        canvas.draw_text_clip(lay.search.x + 14, ty, label, MUTED, Font::Body, clip);
+        let lx = lay.search.x + 14 + text_width(label, Font::Body);
+        let query_clip = Rect::new(lx, lay.search.y, (clip.right() - lx).max(0), clip.h);
         if self.query.is_empty() {
             canvas.draw_text_clip(
                 lx,
-                lay.search.y + 5,
+                ty,
                 "type to search apps, or / and Ctrl+F",
-                DIM,
+                FAINT,
                 Font::Body,
                 query_clip,
             );
         } else {
-            canvas.draw_text_clip(lx, lay.search.y + 5, &self.query, TEXT, Font::Body, query_clip);
+            canvas.draw_text_clip(lx, ty, &self.query, TEXT, Font::Body, query_clip);
         }
-        if active && self.focus == Focus::Search {
+        if focused {
             let cx = lx + text_width(&self.query, Font::Body) + 1;
-            if cx < query_clip.right() - 4 {
-                canvas.fill_rect_clip(Rect::new(cx, lay.search.y + 6, 8, 16), query_clip, ACCENT);
+            if cx < query_clip.right() - 3 {
+                canvas.fill_rect_clip(Rect::new(cx, ty, 2, 18), query_clip, WHITE);
             }
         }
+        // Refresh is a quiet secondary rectangle: hairline border, white text.
         canvas.fill_rect(lay.refresh, PANEL);
-        canvas.stroke_rect(lay.refresh, BORDER);
+        canvas.stroke_rect(lay.refresh, HAIRLINE);
         canvas.draw_text_center(
             lay.refresh.x + lay.refresh.w / 2,
-            lay.refresh.y + 4,
+            lay.refresh.y + (lay.refresh.h - 18) / 2,
             "Refresh",
-            ACCENT,
+            TEXT,
             Font::Body,
             lay.refresh,
         );
     }
 
     fn draw_sidebar(&self, canvas: &mut Canvas, lay: &StoreLayout, active: bool) {
+        let _ = active;
         let area = lay.sidebar;
-        canvas.fill_rect(area, EDITOR_BG);
-        canvas.stroke_rect(area, BORDER);
+        canvas.fill_rect(area, FIELD);
+        canvas.stroke_rect(area, HAIRLINE);
         let clip = area.inset(1, 1);
-        canvas.draw_text_clip(area.x + 8, area.y + 4, "CATEGORIES", DIM, Font::Body, clip);
-        let rows_y = area.y + 24;
+        // Section header with one hairline under it.
+        canvas.draw_text_clip(area.x + 16, area.y + 11, "CATEGORIES", FAINT, Font::Body, clip);
+        canvas.fill_rect_clip(
+            Rect::new(area.x, area.y + SIDEBAR_HEADER_H - 1, area.w, 1),
+            clip,
+            HAIRLINE,
+        );
+        let rows_y = area.y + SIDEBAR_HEADER_H;
         for (idx, name) in self.categories.iter().enumerate() {
             let ry = rows_y + idx as i32 * SIDEBAR_ROW_H;
             if ry + SIDEBAR_ROW_H > area.bottom() {
                 break;
             }
-            let row = Rect::new(area.x + 3, ry, area.w - 6, SIDEBAR_ROW_H - 2);
+            let row = Rect::new(area.x + 8, ry + 1, area.w - 16, SIDEBAR_ROW_H - 2);
             let chosen = idx == self.category;
+            // Selected category: white fill, black text.
             if chosen {
-                canvas.fill_rect_clip(row, clip, SELECT);
-            }
-            if active && self.focus == Focus::Categories && chosen {
-                canvas.stroke_rect_clip(row, clip, ACCENT);
+                canvas.fill_rect_clip(row, clip, WHITE);
             }
             let count = if idx == 0 {
                 catalogue().apps.len()
             } else {
                 catalogue().category_count(name)
             };
+            let ty = ry + (SIDEBAR_ROW_H - 18) / 2;
             canvas.draw_text_clip(
-                row.x + 7,
-                ry + 3,
+                row.x + 8,
+                ty,
                 name,
-                if chosen { ACCENT } else { TEXT },
+                if chosen { INK } else { TEXT },
                 Font::Body,
                 clip,
             );
             canvas.draw_text_right(
-                row.right() - 6,
-                ry + 3,
+                row.right() - 8,
+                ty,
                 &count.to_string(),
-                if chosen { ACCENT } else { FAINT },
+                if chosen { INK } else { FAINT },
                 Font::Body,
                 clip,
             );
         }
-        // Privacy note at the bottom of the sidebar when there is room.
-        let note_y = area.bottom() - 60;
-        if note_y > rows_y + self.categories.len() as i32 * SIDEBAR_ROW_H + 4 {
-            let note_clip = Rect::new(area.x + 7, note_y, area.w - 14, 56);
+        // Quiet privacy note at the bottom of the sidebar when there is room.
+        let note_y = area.bottom() - 78;
+        if note_y > rows_y + self.categories.len() as i32 * SIDEBAR_ROW_H + 16 {
+            let note_clip = Rect::new(area.x + 16, note_y, area.w - 32, 66);
+            canvas.fill_rect_clip(Rect::new(note_clip.x, note_y - 12, note_clip.w, 1), clip, HAIRLINE);
             canvas.draw_text_clip(note_clip.x, note_y, "Local only.", FAINT, Font::Body, note_clip);
-            canvas.draw_text_clip(note_clip.x, note_y + 18, "No account.", FAINT, Font::Body, note_clip);
-            canvas.draw_text_clip(note_clip.x, note_y + 36, "No ratings.", FAINT, Font::Body, note_clip);
+            canvas.draw_text_clip(note_clip.x, note_y + 20, "No account.", FAINT, Font::Body, note_clip);
+            canvas.draw_text_clip(note_clip.x, note_y + 40, "No ratings.", FAINT, Font::Body, note_clip);
         }
     }
 
     fn draw_list(&self, canvas: &mut Canvas, lay: &StoreLayout, active: bool) {
+        let _ = active;
         let area = lay.list;
-        canvas.fill_rect(area, EDITOR_BG);
-        canvas.stroke_rect(
-            area,
-            if active && self.focus == Focus::List {
-                ACCENT
-            } else {
-                BORDER
-            },
-        );
+        canvas.fill_rect(area, FIELD);
+        canvas.stroke_rect(area, HAIRLINE);
         let clip = area.inset(1, 1);
+        // Section header with one hairline under it.
         let header = format!("APPS ({})", self.visible.len());
-        canvas.draw_text_clip(area.x + 8, area.y + 4, &header, DIM, Font::Body, clip);
-        let rows_y = area.y + 24;
+        canvas.draw_text_clip(area.x + 16, area.y + 11, &header, FAINT, Font::Body, clip);
+        canvas.fill_rect_clip(
+            Rect::new(area.x, area.y + LIST_HEADER_H - 1, area.w, 1),
+            clip,
+            HAIRLINE,
+        );
+        let rows_y = area.y + LIST_HEADER_H;
         let rows = lay.list_rows();
         if self.visible.is_empty() {
             canvas.draw_text_clip(
-                area.x + 10,
-                rows_y + 8,
+                area.x + 16,
+                rows_y + 16,
                 "No apps match.",
-                DIM,
+                MUTED,
                 Font::Body,
                 clip,
             );
             canvas.draw_text_clip(
-                area.x + 10,
-                rows_y + 28,
+                area.x + 16,
+                rows_y + 40,
                 "Esc clears the search.",
                 FAINT,
                 Font::Body,
@@ -1681,33 +1684,42 @@ impl Store {
                 continue;
             };
             let ry = rows_y + (row - start) as i32 * LIST_ROW_H;
-            let row_rect = Rect::new(area.x + 3, ry, area.w - 6, LIST_ROW_H - 2);
+            let row_rect = Rect::new(area.x + 8, ry + 2, area.w - 20, LIST_ROW_H - 4);
             let selected = row == self.selected;
+            // Selected app: full white rectangle, black text. No colour bar.
             if selected {
-                canvas.fill_rect_clip(row_rect, clip, SELECT);
-                canvas.fill_rect_clip(Rect::new(row_rect.x, row_rect.y, 3, row_rect.h), clip, ACCENT);
+                canvas.fill_rect_clip(row_rect, clip, WHITE);
             }
+            let primary = if selected { INK } else { TEXT };
+            let secondary = if selected { INK } else { MUTED };
             let installed = self.installed.has(app);
-            let name_clip = Rect::new(row_rect.x + 9, ry, row_rect.w - 86, 22);
+            let installed_w = if installed {
+                text_width("Installed", Font::Body) + 14
+            } else {
+                0
+            };
+            let name_x = row_rect.x + 12;
+            let name_w = (row_rect.w - 24 - installed_w).max(40);
+            let name_clip = Rect::new(name_x, row_rect.y, name_w, row_rect.h);
             canvas.draw_text_clip(
-                name_clip.x,
-                ry + 4,
+                name_x,
+                ry + 6,
                 &app.name,
-                if selected { ACCENT } else { TEXT },
-                Font::Body,
-                Rect::new(name_clip.x, clip.y, name_clip.w, clip.h),
+                primary,
+                Font::Title,
+                name_clip,
             );
             if installed {
                 canvas.draw_text_right(
-                    row_rect.right() - 6,
-                    ry + 4,
+                    row_rect.right() - 12,
+                    ry + 9,
                     "Installed",
-                    ACCENT,
+                    secondary,
                     Font::Body,
-                    clip,
+                    Rect::new(row_rect.x, clip.y, row_rect.w, clip.h),
                 );
             }
-            let badge = if (row_rect.w - 16) >= 28 * char_width(Font::Body) {
+            let badge = if (row_rect.w - 24) >= 28 * char_width(Font::Body) {
                 app.badge()
             } else {
                 app.badge_short()
@@ -1718,68 +1730,71 @@ impl Store {
                 format!("{badge} · {}", app.section)
             };
             canvas.draw_text_clip(
-                row_rect.x + 9,
-                ry + 22,
+                row_rect.x + 12,
+                ry + 28,
                 &meta,
-                if app.rust { ACCENT } else { DIM },
+                secondary,
                 Font::Body,
-                Rect::new(row_rect.x + 9, clip.y, row_rect.w - 12, clip.h),
+                Rect::new(row_rect.x + 12, clip.y, row_rect.w - 24, clip.h),
             );
         }
-        // Thin scroll marker when there are more apps than fit.
+        // Quiet scroll marker when there are more apps than fit.
         if self.visible.len() > rows {
-            let track = Rect::new(area.right() - 5, rows_y, 3, rows as i32 * LIST_ROW_H - 4);
-            canvas.fill_rect_clip(track, clip, BORDER);
+            let track = Rect::new(area.right() - 10, rows_y + 2, 3, rows as i32 * LIST_ROW_H - 8);
+            canvas.fill_rect_clip(track, clip, HAIRLINE);
             let max_scroll = self.visible.len().saturating_sub(rows).max(1);
-            let thumb_h = ((rows * track.h as usize) / self.visible.len()).max(10) as i32;
+            let thumb_h = ((rows * track.h as usize) / self.visible.len()).max(12) as i32;
             let max_top = (track.h - thumb_h).max(0);
             let top = track.y + ((self.list_scroll.min(max_scroll) as i32 * max_top) / max_scroll as i32);
-            canvas.fill_rect_clip(Rect::new(track.x, top, 3, thumb_h), clip, ACCENT_DIM);
+            canvas.fill_rect_clip(Rect::new(track.x, top, 3, thumb_h), clip, WHITE);
         }
     }
 
     fn draw_detail(&self, canvas: &mut Canvas, lay: &StoreLayout, active: bool) {
         let area = lay.detail;
-        canvas.fill_rect(area, EDITOR_BG);
-        canvas.stroke_rect(area, BORDER);
+        canvas.fill_rect(area, FIELD);
+        canvas.stroke_rect(area, HAIRLINE);
         let clip = area.inset(1, 1);
         let Some(app) = self.selected_entry() else {
             canvas.draw_text_clip(
-                area.x + 14,
-                area.y + 16,
+                area.x + 20,
+                area.y + 22,
                 "Select an app from the list.",
-                DIM,
+                MUTED,
                 Font::Body,
                 clip,
             );
             return;
         };
         let installed = self.installed.has(app);
-        let di = Rect::new(area.x + 12, area.y + 10, area.w - 24, area.h - 20);
+        let di = Rect::new(area.x + 20, area.y + 18, area.w - 40, area.h - 36);
         let action = action_rect(area);
-        let msg_rect = Rect::new(di.x, action.y - 44, di.w, 40);
-        let top_clip = Rect::new(di.x, di.y, di.w, (msg_rect.y - di.y - 4).max(24));
+        let msg_rect = Rect::new(di.x, action.y - 48, di.w, 42);
+        let top_clip = Rect::new(di.x, di.y, di.w, (msg_rect.y - di.y - 6).max(24));
         let cw = char_width(Font::Body).max(1);
         let max_chars = (di.w / cw).max(8) as usize;
         let mut y = di.y;
 
-        canvas.draw_text_clip(di.x, y, &app.name, TEXT, Font::Title, top_clip);
-        y += 27;
+        // App name is the detail heading: same mono, 24 px bold.
+        canvas.draw_text_clip(di.x, y, &app.name, TEXT, Font::Heading, top_clip);
+        y += 34;
 
-        // Badges: honest Rust / Standard label first.
+        // Quiet rectangular tags. Written in Rust is inverted; the rest use
+        // hairline outlines, so no coloured pills remain.
         let mut x = di.x;
         if app.rust {
-            x = draw_pill(canvas, x, y, "Written in Rust", BG_DARK, ACCENT, top_clip);
+            x = draw_tag(canvas, x, y, "Written in Rust", INK, WHITE, WHITE, top_clip);
         } else {
-            x = draw_pill(canvas, x, y, "Standard app", TEXT, PANEL, top_clip);
+            x = draw_tag(canvas, x, y, "Standard app", TEXT, PANEL, HAIRLINE, top_clip);
         }
-        x = draw_pill(
+        x = draw_tag(
             canvas,
             x,
             y,
             if app.open_source { "Open source" } else { "Proprietary" },
-            if app.open_source { DIM } else { GOLD },
-            if app.open_source { PANEL } else { GOLD_BG },
+            if app.open_source { MUTED } else { TEXT },
+            PANEL,
+            if app.open_source { HAIRLINE } else { WHITE },
             top_clip,
         );
         if installed {
@@ -1787,27 +1802,26 @@ impl Store {
                 Source::Setup => "Installed by Setup",
                 _ => "Installed",
             };
-            let _ = draw_pill(canvas, x, y, label, ACCENT, SELECT, top_clip);
+            let _ = draw_tag(canvas, x, y, label, WHITE, FIELD, WHITE, top_clip);
         }
-        y += 26;
+        y += 32;
 
         // Description.
         let desc_lines = wrap_text(&app.description, max_chars);
-        for (i, line) in desc_lines.iter().take(3).enumerate() {
+        for line in desc_lines.iter().take(3) {
             if y + 18 > top_clip.bottom() {
                 break;
             }
             canvas.draw_text_clip(di.x, y, line, TEXT, Font::Body, top_clip);
-            y += 18;
-            let _ = i;
+            y += 19;
         }
         y += 4;
-        if y + 6 < top_clip.bottom() {
-            canvas.fill_rect_clip(Rect::new(di.x, y, di.w, 1), top_clip, BORDER);
+        if y + 8 < top_clip.bottom() {
+            canvas.fill_rect_clip(Rect::new(di.x, y, di.w, 1), top_clip, HAIRLINE);
         }
         y += 8;
 
-        // Plain facts.
+        // Plain facts: muted label column, white value column, aligned rows.
         let mut source_text = app.source.label().to_string();
         if app.source == Source::Aur && self.aur.is_some() {
             source_text = format!("AUR (helper: {})", self.aur.as_deref().unwrap_or("yay"));
@@ -1828,7 +1842,7 @@ impl Store {
         draw_field(canvas, di, top_clip, cw, "Command", &app.command, &mut y);
         // Licence can be long: wrap it instead of cutting it off silently.
         if y + 18 <= top_clip.bottom() {
-            canvas.draw_text_clip(di.x, y, "Licence", FAINT, Font::Body, top_clip);
+            canvas.draw_text_clip(di.x, y, "Licence", MUTED, Font::Body, top_clip);
             let vx = di.x + 9 * cw;
             let vclip = Rect::new(vx, top_clip.y, di.right() - vx, top_clip.h);
             let value_chars = ((di.right() - vx) / cw).max(8) as usize;
@@ -1838,9 +1852,8 @@ impl Store {
                     break;
                 }
                 canvas.draw_text_clip(vx, y, line, TEXT, Font::Body, vclip);
-                y += 18;
+                y += 19;
             }
-            y += 1;
         }
         draw_field(
             canvas,
@@ -1851,44 +1864,48 @@ impl Store {
             state_text(app, &self.installed),
             &mut y,
         );
-        y += 4;
+        y += 2;
 
-        // Plain notes: helper or network warnings first, then the Rust-first rule.
+        // Notes use words, not colour: warnings are white, quiet notes muted.
         let mut notes: Vec<(String, u32)> = Vec::new();
         match app.source {
             Source::Aur if !installed && self.aur.is_none() => notes.push((
                 "Needs AUR helper. Install yay or paru in the Terminal first.".to_string(),
-                GOLD,
+                TEXT,
             )),
             Source::Flatpak if !installed && !self.flatpak => notes.push((
                 "Needs Flatpak. Install flatpak first.".to_string(),
-                GOLD,
+                TEXT,
             )),
             Source::Setup => notes.push((
                 "Installed and signed in by you through Rigel Setup. Rigel never stores keys or tokens."
                     .to_string(),
-                DIM,
+                MUTED,
             )),
             Source::ComingSoon => notes.push((
                 "Rigel Browser is not installable yet. It will use the Servo engine.".to_string(),
-                GOLD,
+                TEXT,
             )),
             Source::Arch | Source::Aur | Source::Flatpak if !installed && !self.net_on => {
-                notes.push((NETWORK_NOTE.to_string(), GOLD));
+                notes.push((NETWORK_NOTE.to_string(), TEXT));
             }
             _ => {}
         }
         if app.rust {
             notes.push((
                 "Rigel picks Rust apps first when a real one exists.".to_string(),
-                DIM,
+                MUTED,
             ));
         } else {
             notes.push((
                 "Standard app: no Rust app covers this yet, so Rigel falls back to the normal version."
                     .to_string(),
-                DIM,
+                MUTED,
             ));
+        }
+        if !notes.is_empty() && y + 6 < top_clip.bottom() {
+            canvas.fill_rect_clip(Rect::new(di.x, y, di.w, 1), top_clip, HAIRLINE);
+            y += 8;
         }
         for (note, color) in notes {
             for line in wrap_text(&note, max_chars).into_iter().take(2) {
@@ -1896,41 +1913,37 @@ impl Store {
                     break;
                 }
                 canvas.draw_text_clip(di.x, y, &line, color, Font::Body, top_clip);
-                y += 18;
+                y += 19;
             }
             y += 2;
         }
 
-        // Message area above the action button.
+        // Message area above the action button. Errors and confirmations are
+        // distinguished by wording, not colour.
         if !self.message.is_empty() {
-            let color = if self.message_error {
-                ERROR
-            } else if self.confirm_remove.is_some() {
-                GOLD
-            } else {
-                ACCENT
-            };
+            let color = if self.message_error { TEXT } else { WHITE };
             let mclip = Rect::new(msg_rect.x, msg_rect.y, msg_rect.w, msg_rect.h);
             let lines = wrap_text(&self.message, (msg_rect.w / cw).max(8) as usize);
             for (i, line) in lines.iter().take(2).enumerate() {
-                canvas.draw_text_clip(msg_rect.x, msg_rect.y + i as i32 * 18, line, color, Font::Body, mclip);
+                canvas.draw_text_clip(msg_rect.x, msg_rect.y + i as i32 * 20, line, color, Font::Body, mclip);
             }
         }
 
-        // Action button.
+        // Primary action: one plain rectangle, white fill with black text when
+        // enabled; plain grey and a hairline when disabled. No second border.
         let primary = self.primary_for(app);
         let enabled = primary.kind != PrimaryKind::Disabled;
-        let (bg, fg, border) = match primary.kind {
-            PrimaryKind::Install => (ACCENT, BG_DARK, ACCENT),
-            PrimaryKind::Remove => (CLOSE, TEXT, CLOSE),
-            PrimaryKind::OpenSetup => (SELECT, ACCENT, ACCENT),
-            PrimaryKind::Disabled => (PANEL, FAINT, BORDER),
+        let (bg, fg, border) = if enabled {
+            (WHITE, INK, WHITE)
+        } else {
+            (PANEL, DISABLED, HAIRLINE)
         };
+        let _ = active;
         canvas.fill_rect(action, bg);
-        canvas.stroke_rect(action, if active && self.focus == Focus::Detail && enabled { TEXT } else { border });
+        canvas.stroke_rect(action, border);
         canvas.draw_text_center(
             action.x + action.w / 2,
-            action.y + 8,
+            action.y + (action.h - 18) / 2,
             &primary.label,
             fg,
             Font::Body,
@@ -1942,29 +1955,29 @@ impl Store {
         let Some(job) = self.job.as_ref() else {
             return;
         };
-        canvas.fill_rect(area, TITLE_BG);
-        canvas.stroke_rect(area, GOLD);
-        let clip = area.inset(6, 2);
+        canvas.fill_rect(area, PANEL);
+        canvas.stroke_rect(area, HAIRLINE);
+        let clip = area.inset(1, 1);
         let secs = job.started.elapsed().as_secs();
         let dots = ".".repeat((self.anim % 4) as usize);
         let top = format!("{}: {} ({secs}s){dots}", job.kind.verb(), job.stage);
-        canvas.draw_text_clip(area.x + 10, area.y + 4, &top, GOLD, Font::Body, clip);
+        canvas.draw_text_clip(area.x + 16, area.y + 9, &top, WHITE, Font::Body, clip);
         // Indeterminate progress bar: real work is running, no fake percentage.
-        let bar = Rect::new(area.x + 10, area.y + 25, area.w - 20, 4);
-        canvas.fill_rect_clip(bar, clip, BORDER);
+        let bar = Rect::new(area.x + 16, area.y + 34, area.w - 32, 3);
+        canvas.fill_rect_clip(bar, clip, HAIRLINE);
         let seg_w = (bar.w / 5).max(24);
         let span = (bar.w - seg_w).max(1);
         let pos = ((job.started.elapsed().as_millis() as i32) / 12) % (span + seg_w);
         let seg_x = bar.x + (pos - seg_w).clamp(0, span);
         let seg_w2 = (bar.right() - seg_x).min(seg_w);
-        canvas.fill_rect_clip(Rect::new(seg_x, bar.y, seg_w2, bar.h), clip, ACCENT);
+        canvas.fill_rect_clip(Rect::new(seg_x, bar.y, seg_w2, bar.h), clip, WHITE);
         let detail = job.last_line();
         if !detail.is_empty() {
-            canvas.draw_text_clip(area.x + 10, area.y + 31, &detail, DIM, Font::Body, clip);
+            canvas.draw_text_clip(area.x + 16, area.y + 42, &detail, MUTED, Font::Body, clip);
         } else {
             canvas.draw_text_clip(
-                area.x + 10,
-                area.y + 31,
+                area.x + 16,
+                area.y + 42,
                 &format!("Using real package tools for {}.", job.package),
                 FAINT,
                 Font::Body,
@@ -1981,10 +1994,10 @@ impl Store {
         } else {
             hint
         };
-        canvas.draw_text_clip(hint.x + 2, hint.y + 1, left, FAINT, Font::Body, left_clip);
+        canvas.draw_text_clip(hint.x, hint.y + 1, left, FAINT, Font::Body, left_clip);
         if hint.w > 900 {
             canvas.draw_text_right(
-                hint.right() - 2,
+                hint.right(),
                 hint.y + 1,
                 "Local only. No account. No telemetry.",
                 FAINT,
@@ -2007,19 +2020,31 @@ fn draw_field(
     if *y + 18 > top_clip.bottom() {
         return;
     }
-    canvas.draw_text_clip(di.x, *y, label, FAINT, Font::Body, top_clip);
+    canvas.draw_text_clip(di.x, *y, label, MUTED, Font::Body, top_clip);
     let vx = di.x + 9 * cw;
     let vclip = Rect::new(vx, top_clip.y, di.right() - vx, top_clip.h);
     canvas.draw_text_clip(vx, *y, value, TEXT, Font::Body, vclip);
     *y += 19;
 }
 
-fn draw_pill(canvas: &mut Canvas, x: i32, y: i32, text: &str, fg: u32, bg: u32, clip: Rect) -> i32 {
-    let w = text_width(text, Font::Body) + 12;
-    let rect = Rect::new(x, y, w, 21);
+/// A quiet rectangular tag. No rounded corners, no colour: either a white fill
+/// with black text (the strong tag) or a hairline outline with a text colour.
+fn draw_tag(
+    canvas: &mut Canvas,
+    x: i32,
+    y: i32,
+    text: &str,
+    fg: u32,
+    bg: u32,
+    border: u32,
+    clip: Rect,
+) -> i32 {
+    let w = text_width(text, Font::Body) + 16;
+    let rect = Rect::new(x, y, w, 24);
     canvas.fill_rect_clip(rect, clip, bg);
-    canvas.draw_text_clip(x + 6, y + 1, text, fg, Font::Body, clip);
-    x + w + 6
+    canvas.stroke_rect_clip(rect, clip, border);
+    canvas.draw_text_clip(x + 8, y + 3, text, fg, Font::Body, clip);
+    x + w + 8
 }
 
 fn wrap_text(text: &str, max_chars: usize) -> Vec<String> {
@@ -2061,8 +2086,14 @@ fn wrap_text(text: &str, max_chars: usize) -> Vec<String> {
 // Layout geometry
 // ---------------------------------------------------------------------------
 
-const SIDEBAR_ROW_H: i32 = 26;
-const LIST_ROW_H: i32 = 42;
+const SIDEBAR_HEADER_H: i32 = 40;
+const LIST_HEADER_H: i32 = 40;
+const SIDEBAR_ROW_H: i32 = 30;
+const LIST_ROW_H: i32 = 50;
+const STORE_PAD_X: i32 = 20;
+const STORE_PAD_Y: i32 = 16;
+const STORE_GAP: i32 = 16;
+const JOB_H: i32 = 58;
 
 struct StoreLayout {
     search: Rect,
@@ -2076,8 +2107,8 @@ struct StoreLayout {
 
 impl StoreLayout {
     fn list_rows(&self) -> usize {
-        let rows_y = self.list.y + 24;
-        (((self.list.bottom() - 4 - rows_y).max(0)) / LIST_ROW_H).max(1) as usize
+        let rows_y = self.list.y + LIST_HEADER_H;
+        (((self.list.bottom() - 6 - rows_y).max(0)) / LIST_ROW_H).max(1) as usize
     }
 }
 
@@ -2088,27 +2119,41 @@ fn layout(win_rect: Rect, busy: bool) -> StoreLayout {
         win_rect.w,
         win_rect.h - TITLE_HEIGHT,
     );
-    let inner = body.inset(10, 8);
-    let refresh_w = 84;
-    let search = Rect::new(inner.x, inner.y, (inner.w - refresh_w - 8).max(80), 30);
-    let refresh = Rect::new(search.right() + 8, inner.y + 2, refresh_w, 26);
-    let hint = Rect::new(inner.x + 2, inner.bottom() - 18, inner.w - 4, 18);
-    let job_h = if busy { 50 } else { 0 };
-    let content_bottom = hint.y - 6 - job_h;
-    let content_h = (content_bottom - (search.bottom() + 8)).max(120);
-    let content_y = search.bottom() + 8;
-    let gap = 10;
-    let sidebar_w = (inner.w * 17 / 100).clamp(118, 188);
-    let list_w = (inner.w * 28 / 100).clamp(200, 320);
-    let sidebar = Rect::new(inner.x, content_y, sidebar_w, content_h);
-    let list = Rect::new(sidebar.right() + gap, content_y, list_w, content_h);
-    let detail_x = list.right() + gap;
-    let detail = Rect::new(detail_x, content_y, (inner.right() - detail_x).max(160), content_h);
+    let inner = body.inset(STORE_PAD_X, STORE_PAD_Y);
+    let header_h = 36;
+    let refresh_w = 92;
+    let search = Rect::new(inner.x, inner.y, (inner.w - refresh_w - 8).max(80), header_h);
+    let refresh = Rect::new(search.right() + 8, inner.y, refresh_w, header_h);
+    let hint = Rect::new(
+        inner.x,
+        inner.bottom() - 18,
+        (inner.w - 4).max(40),
+        18,
+    );
     let job = if busy {
-        Some(Rect::new(inner.x, hint.y - 6 - 46, inner.w, 46))
+        Some(Rect::new(inner.x, hint.y - 12 - JOB_H, inner.w, JOB_H))
     } else {
         None
     };
+    let below_header = 16;
+    let content_y = search.bottom() + below_header;
+    let content_bottom = if busy {
+        job.map(|r| r.y - 10).unwrap_or(hint.y - 12)
+    } else {
+        hint.y - 12
+    };
+    let content_h = (content_bottom - content_y).max(120);
+    let sidebar_w = (inner.w * 18 / 100).clamp(128, 184);
+    let list_w = (inner.w * 30 / 100).clamp(220, 330);
+    let sidebar = Rect::new(inner.x, content_y, sidebar_w, content_h);
+    let list = Rect::new(sidebar.right() + STORE_GAP, content_y, list_w, content_h);
+    let detail_x = list.right() + STORE_GAP;
+    let detail = Rect::new(
+        detail_x,
+        content_y,
+        (inner.right() - detail_x).max(160),
+        content_h,
+    );
     StoreLayout {
         search,
         refresh,
@@ -2121,7 +2166,12 @@ fn layout(win_rect: Rect, busy: bool) -> StoreLayout {
 }
 
 fn action_rect(detail: Rect) -> Rect {
-    Rect::new(detail.x + 12, detail.bottom() - 10 - 34, detail.w - 24, 34)
+    Rect::new(
+        detail.x + 20,
+        detail.bottom() - 18 - 40,
+        detail.w - 40,
+        40,
+    )
 }
 
 // ---------------------------------------------------------------------------

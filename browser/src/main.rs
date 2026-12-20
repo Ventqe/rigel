@@ -39,7 +39,8 @@ fn help_text() -> String {
            rigel-browser --url URL        open URL (or search words)\n  \
            rigel-browser --home           open the local start page\n  \
            rigel-browser --data-dir DIR   use DIR for history.tsv and bookmarks.tsv\n  \
-           rigel-browser --net-status     print NET ON / NET IDLE / NET OFF and exit\n           rigel-browser --software-render  force software WebKit rendering (no DMA-BUF)\n  \
+           rigel-browser --net-status     print NET ON / NET IDLE / NET OFF and exit\n  \
+           rigel-browser --software-render  force software WebKit rendering (no DMA-BUF)\n  \
            rigel-browser --version\n  \
            rigel-browser --help\n\
          \n\

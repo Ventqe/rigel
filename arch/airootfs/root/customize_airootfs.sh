@@ -26,6 +26,12 @@ install -m 644 /usr/share/rigel/issue /etc/issue
 install -m 644 /usr/share/rigel/hosts /etc/hosts
 install -m 644 /usr/share/rigel/pacman.conf /etc/pacman.conf
 install -m 644 /usr/share/rigel/mirrorlist /etc/pacman.d/mirrorlist
+# Monochrome window icon for labwc title bars (overwrites the packaged
+# colourful labwc.svg; the icon theme cache is refreshed below).
+if [ -f /usr/share/rigel/rigel-mono.svg ]; then
+    install -m 644 /usr/share/rigel/rigel-mono.svg /usr/share/icons/hicolor/scalable/apps/labwc.svg
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+fi
 printf 'uninitialized\n' > /etc/machine-id
 chmod 444 /etc/machine-id
 

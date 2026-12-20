@@ -17,8 +17,8 @@ use gtk::glib::translate::ToGlibPtr;
 use crate::app::{version, Kind};
 use crate::common;
 use crate::gfx::{
-    self, Canvas, Font, Rect, ACCENT, ACCENT_DIM, BG_DARK, BORDER, CLOSE, DIM, EDITOR_BG, GOLD,
-    GOLD_BG, PANEL, SELECT, TEXT, TOP, TOP_LINE, WINDOW, text_width,
+    Canvas, Font, Rect, DESKTOP, FAINT, FIELD, HAIRLINE, HAIRLINE_STRONG, INK, MUTED, SURFACE, TEXT,
+    TITLE_BAR, WHITE, text_width,
 };
 use crate::laptop::{Laptop, OsdKind, TouchpadConfig};
 
@@ -106,13 +106,13 @@ fn bat_rect(width: i32) -> Rect {
 }
 
 fn draw_button(canvas: &mut Canvas, rect: Rect, label: &str, active: bool, clip: Rect) {
-    canvas.fill_rect(rect, if active { SELECT } else { PANEL });
-    canvas.stroke_rect(rect, if active { ACCENT } else { BORDER });
+    canvas.fill_rect(rect, if active { WHITE } else { DESKTOP });
+    canvas.stroke_rect(rect, if active { WHITE } else { HAIRLINE });
     canvas.draw_text_center(
         rect.x + rect.w / 2,
         rect.y + 7,
         label,
-        if active { ACCENT } else { TEXT },
+        if active { INK } else { TEXT },
         Font::Body,
         clip,
     );
@@ -123,15 +123,15 @@ pub fn draw_bar(width: i32, net_on: bool, laptop: &Laptop, clock: &str, launcher
     let mut canvas = Canvas::new(width.max(640) as usize, BAR_H as usize);
     let w = canvas.width as i32;
     let full = Rect::new(0, 0, w, BAR_H);
-    canvas.fill_rect(full, TOP);
-    canvas.fill_rect(Rect::new(0, BAR_H - 2, w, 2), TOP_LINE);
+    canvas.fill_rect(full, DESKTOP);
+    canvas.fill_rect(Rect::new(0, BAR_H - 1, w, 1), HAIRLINE);
     canvas.draw_mark(28, 21, 17.0, 255);
-    canvas.draw_text_font(54, 7, "RIGEL", TEXT, Font::Brand);
+    canvas.draw_text_font(54, 7, "RIGEL", WHITE, Font::Brand);
     canvas.draw_text_font(
         54 + text_width("RIGEL", Font::Brand) + 10,
         19,
         version(),
-        ACCENT,
+        MUTED,
         Font::Body,
     );
     draw_button(&mut canvas, menu_rect(), "Menu", launcher_open, full);
@@ -142,9 +142,9 @@ pub fn draw_bar(width: i32, net_on: bool, laptop: &Laptop, clock: &str, launcher
 
     let net = net_rect(w);
     let (bg, border, fg, label) = if net_on {
-        (GOLD_BG, GOLD, GOLD, "NET ON")
+        (WHITE, WHITE, INK, "NET ON")
     } else {
-        (PANEL, BORDER, DIM, "NET OFF")
+        (DESKTOP, HAIRLINE, MUTED, "NET OFF")
     };
     canvas.fill_rect(net, bg);
     canvas.stroke_rect(net, border);
@@ -153,8 +153,8 @@ pub fn draw_bar(width: i32, net_on: bool, laptop: &Laptop, clock: &str, launcher
     // 0.22 battery badge: battery glyph + percent + charge state; hidden
     // when the machine has no battery and no AC adapter.
     let bat = bat_rect(w);
-    canvas.fill_rect(bat, PANEL);
-    canvas.stroke_rect(bat, BORDER);
+    canvas.fill_rect(bat, DESKTOP);
+    canvas.stroke_rect(bat, HAIRLINE);
     laptop.draw_battery(&mut canvas, bat, full);
 
     canvas.draw_text_right(bat.x - 12, 14, clock, TEXT, Font::Body, full);
@@ -166,27 +166,27 @@ fn draw_launcher(width: i32, height: i32, hover: Option<usize>) -> Canvas {
     let w = canvas.width as i32;
     let h = canvas.height as i32;
     let full = Rect::new(0, 0, w, h);
-    canvas.fill_rect(full, WINDOW);
-    canvas.stroke_rect(full, ACCENT_DIM);
-    canvas.fill_rect(Rect::new(0, 0, w, 36), TOP);
-    canvas.fill_rect(Rect::new(0, 36, w, 2), ACCENT);
+    canvas.fill_rect(full, SURFACE);
+    canvas.stroke_rect(full, HAIRLINE_STRONG);
+    canvas.fill_rect(Rect::new(0, 0, w, 36), TITLE_BAR);
+    canvas.fill_rect(Rect::new(0, 36, w, 1), HAIRLINE);
     canvas.draw_mark(22, 18, 10.0, 255);
-    canvas.draw_text_font(40, 6, "RIGEL APPS", ACCENT, Font::Title);
+    canvas.draw_text_font(40, 6, "RIGEL APPS", WHITE, Font::Title);
     let row_h = 38;
     for (i, (label, _id)) in LAUNCHER_ITEMS.iter().enumerate() {
         let y = 44 + i as i32 * row_h;
         let row = Rect::new(6, y, w - 12, row_h - 4);
         if hover == Some(i) {
-            canvas.fill_rect(row, SELECT);
-            canvas.stroke_rect(row, ACCENT);
+            canvas.fill_rect(row, WHITE);
+            canvas.stroke_rect(row, WHITE);
         }
-        canvas.draw_text_clip(20, y + 7, label, if hover == Some(i) { ACCENT } else { TEXT }, Font::Body, full);
+        canvas.draw_text_clip(20, y + 7, label, if hover == Some(i) { INK } else { TEXT }, Font::Body, full);
     }
     canvas.draw_text_clip(
         16,
         h - 22,
         "Esc closes. The top bar and this menu start real windows.",
-        gfx::FAINT,
+        FAINT,
         Font::Body,
         full,
     );
@@ -198,9 +198,8 @@ fn draw_osd_panel(laptop: &Laptop) -> Canvas {
     let h = 72i32;
     let mut canvas = Canvas::new(w as usize, h as usize);
     let full = Rect::new(0, 0, w, h);
-    canvas.fill_rect(full, BG_DARK);
-    canvas.fill_rect(Rect::new(0, 0, w, h), PANEL);
-    canvas.stroke_rect(full, ACCENT);
+    canvas.fill_rect(full, TITLE_BAR);
+    canvas.stroke_rect(full, WHITE);
     let label = match laptop.osd_kind {
         OsdKind::Brightness => "Brightness",
         OsdKind::Volume => "Volume",
@@ -212,10 +211,10 @@ fn draw_osd_panel(laptop: &Laptop) -> Canvas {
     let title = format!("{} {}%", label, laptop.osd_value.clamp(0, 100));
     canvas.draw_text_center(w / 2, 10, &title, TEXT, Font::Title, full);
     let bar = Rect::new(24, 46, w - 48, 10);
-    canvas.fill_rect(bar, EDITOR_BG);
+    canvas.fill_rect(bar, FIELD);
     let fill = ((laptop.osd_value.clamp(0, 100) * bar.w) / 100).max(2);
-    canvas.fill_rect(Rect::new(bar.x, bar.y, fill, bar.h), ACCENT);
-    canvas.stroke_rect(bar, BORDER);
+    canvas.fill_rect(Rect::new(bar.x, bar.y, fill, bar.h), WHITE);
+    canvas.stroke_rect(bar, HAIRLINE);
     canvas
 }
 
@@ -250,9 +249,8 @@ fn draw_toast(text: &str) -> Canvas {
     let h = 56i32;
     let mut canvas = Canvas::new(w as usize, h as usize);
     let full = Rect::new(0, 0, w, h);
-    canvas.fill_rect(full, WINDOW);
-    canvas.stroke_rect(full, ACCENT);
-    canvas.fill_rect(Rect::new(0, 0, 4, h), ACCENT);
+    canvas.fill_rect(full, SURFACE);
+    canvas.stroke_rect(full, WHITE);
     canvas.draw_mark(28, 28, 14.0, 255);
     canvas.draw_text_clip(52, 19, text, TEXT, Font::Body, full);
     canvas
