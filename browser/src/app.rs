@@ -63,7 +63,7 @@ fn browser_css() -> String {
     let mono = "\"Liberation Mono\", \"DejaVu Sans Mono\", monospace";
     format!(
         r#"
-* {{ border-radius: 0; text-shadow: none; -gtk-icon-shadow: none; box-shadow: none; background-image: none; }}
+* {{ border-radius: 0; text-shadow: none; -gtk-icon-shadow: none; box-shadow: none; background-image: none; outline: none; outline-style: none; outline-width: 0; }}
 window, .rb-root {{ background-color: {bg}; color: {text}; font-family: {mono}; font-size: 14px; }}
 button {{
   background-image: none;
@@ -83,7 +83,7 @@ button {{
 button:hover {{ background-color: {white}; color: {ink}; border-color: {white}; }}
 button:active, button:checked {{ background-color: {white}; color: {ink}; border-color: {white}; }}
 button:disabled {{ color: {disabled}; border-color: {hairline}; background-color: {surface}; }}
-button:focus {{ border-color: {white}; }}
+button:focus, button:focus-visible {{ border-color: {white}; box-shadow: none; outline: none; outline-style: none; outline-width: 0; }}
 entry {{
   background-image: none;
   background-color: {field};
@@ -94,11 +94,16 @@ entry {{
   min-height: 0;
   box-shadow: none;
   text-shadow: none;
+  caret-color: {white};
+  outline: none;
+  outline-style: none;
+  outline-width: 0;
   font-family: {mono};
   font-size: 14px;
 }}
-entry:focus {{ border-color: {white}; }}
-selection {{ background-color: {white}; color: {ink}; }}
+entry:focus, entry:focus-within {{ border-color: {white}; box-shadow: none; outline: none; outline-style: none; outline-width: 0; }}
+entry:hover, entry:active {{ border-color: {white}; box-shadow: none; outline: none; }}
+selection, entry selection {{ background-color: {white}; color: {ink}; }}
 
 .rb-tabs {{ background-color: {field}; border-bottom: 1px solid {hairline}; padding: 0 8px; }}
 .rb-tab {{
@@ -117,6 +122,7 @@ selection {{ background-color: {white}; color: {ink}; }}
   font-weight: normal;
 }}
 .rb-tab-title:hover {{ background-color: {white}; color: {ink}; border: none; }}
+.rb-tab-title:focus, .rb-tab-close:focus, .rb-tab-new:focus, .rb-menu-item:focus, scrollbar slider:focus {{ border-color: {white}; box-shadow: none; outline: none; outline-style: none; outline-width: 0; }}
 .rb-tab-active .rb-tab-title {{ color: {text}; font-weight: bold; }}
 .rb-tab-active .rb-tab-title:hover {{ background-color: {white}; color: {ink}; }}
 .rb-tab-close {{
@@ -138,8 +144,8 @@ selection {{ background-color: {white}; color: {ink}; }}
 .rb-tab-new:hover {{ background-color: {white}; color: {ink}; border-color: {white}; }}
 
 .rb-toolbar {{ background-color: {surface}; padding: 8px 12px; border-bottom: 1px solid {hairline}; }}
-.rb-address {{ background-color: {field}; color: {text}; border: 1px solid {hairline}; padding: 6px 10px; box-shadow: none; }}
-.rb-address:focus {{ border-color: {white}; }}
+.rb-address {{ background-color: {field}; color: {text}; border: 1px solid {hairline}; padding: 6px 10px; box-shadow: none; caret-color: {white}; outline: none; outline-style: none; outline-width: 0; }}
+.rb-address:focus, .rb-address:focus-within {{ border-color: {white}; box-shadow: none; outline: none; outline-style: none; outline-width: 0; }}
 .rb-find {{ background-color: {title_bar}; padding: 8px 12px; border-bottom: 1px solid {hairline}; }}
 .rb-status {{ background-color: {field}; color: {muted}; border-top: 1px solid {hairline}; padding: 6px 12px; font-size: 12px; }}
 
@@ -367,6 +373,7 @@ fn error_page(message: &str) -> String {
 <style>
   html, body { margin: 0; padding: 0; height: 100%; background: __BG__; color: __TEXT__; }
   * { box-sizing: border-box; }
+  ::selection { background: __WHITE__; color: __INK__; }
   body { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; font-size: 14px; line-height: 1.6; }
   .wrap { max-width: 820px; margin: 0 auto; padding: 72px 40px 48px 40px; }
   .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid __WHITE__; padding-bottom: 16px; margin-bottom: 40px; }
