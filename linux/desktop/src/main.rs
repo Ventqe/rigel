@@ -11,9 +11,11 @@ mod app;
 mod gfx;
 mod input;
 mod install;
+mod laptop;
 mod pty;
 mod setup;
 mod store;
+mod theme;
 mod vt;
 
 use std::fs;
@@ -25,6 +27,7 @@ use std::time::{Duration, Instant};
 
 use app::{App, EditBuffer, Kind, log_line, version};
 use gfx::{Canvas, Framebuffer, Rect, find_framebuffer, write_ppm};
+use input::DeviceKind;
 use pty::PtyShell;
 
 const F_GETFL: c_int = 3;
@@ -43,6 +46,7 @@ fn main() {
     }
     let mut selftest = false;
     let mut render_path: Option<PathBuf> = None;
+    let mut render_wallpaper_path: Option<PathBuf> = None;
     let mut render_setup_path: Option<PathBuf> = None;
     let mut render_store_path: Option<PathBuf> = None;
     let mut store_query = String::new();
@@ -66,6 +70,15 @@ fn main() {
                     render_path = Some(PathBuf::from(&args[i]));
                 } else {
                     eprintln!("rigel-desktop: --render-test needs an output PPM path");
+                    std::process::exit(2);
+                }
+            }
+            "--render-wallpaper" => {
+                i += 1;
+                if i < args.len() {
+                    render_wallpaper_path = Some(PathBuf::from(&args[i]));
+                } else {
+                    eprintln!("rigel-desktop: --render-wallpaper needs an output PPM path");
                     std::process::exit(2);
                 }
             }
@@ -172,6 +185,17 @@ fn main() {
     }
     if let Some(path) = render_path {
         let code = run_render_test(&path, size.0, size.1);
+        std::process::exit(code);
+    }
+    if let Some(path) = render_wallpaper_path {
+        let canvas = app::wallpaper_backdrop(size.0, size.1);
+        let code = match write_ppm(&path, &canvas) {
+            Ok(()) => 0,
+            Err(err) => {
+                eprintln!("Rigel desktop render-wallpaper failed: {err}");
+                1
+            }
+        };
         std::process::exit(code);
     }
     if let Some(path) = render_setup_path {
@@ -342,13 +366,23 @@ fn run_desktop(fb_arg: Option<&str>, serial_input: bool, force_setup: bool, forc
             log_line("Rigel desktop: exit requested");
             return 0;
         }
-        // Keyboard and mouse evdev events.
+        // Keyboard, mouse, touchpad and lid-switch evdev events.
         let events = app.input.as_mut().map(|i| i.poll_events()).unwrap_or_default();
-        for (is_keyboard, is_mouse, event) in events {
-            if is_mouse {
-                app.handle_pointer_event(&event);
-            } else if is_keyboard && event.kind == 1 {
-                app.handle_key_event(event.code, event.value);
+        app.sync_input_state();
+        for (kind, event) in events {
+            match kind {
+                DeviceKind::Mouse => app.handle_pointer_event(&event),
+                DeviceKind::Touchpad => app.handle_touchpad_event(&event),
+                DeviceKind::Keyboard => {
+                    if event.kind == 1 {
+                        app.handle_key_event(event.code, event.value);
+                    }
+                }
+                DeviceKind::Switch => {
+                    if event.kind == 5 {
+                        app.handle_switch_event(event.code, event.value);
+                    }
+                }
             }
         }
         // Serial fallback input.
@@ -627,13 +661,29 @@ fn run_selftest() -> i32 {
         log_line("RIGEL_LINUX_SELFTEST_FAIL: renderer produced too few colours");
         return 1;
     }
-    let accent = canvas.pixels.iter().filter(|p| **p == gfx::ACCENT).count();
-    if accent < 100 {
-        log_line("RIGEL_LINUX_SELFTEST_FAIL: renderer did not draw the teal Rigel accent");
+    let light = canvas.pixels.iter().filter(|p| **p == gfx::WHITE).count();
+    if light < 100 {
+        log_line("RIGEL_LINUX_SELFTEST_FAIL: renderer did not draw the white Rigel marks");
+        return 1;
+    }
+    let chromatic = canvas
+        .pixels
+        .iter()
+        .filter(|p| {
+            let r = (**p >> 16) & 0xff;
+            let g = (**p >> 8) & 0xff;
+            let b = **p & 0xff;
+            r != g || g != b
+        })
+        .count();
+    if chromatic != 0 {
+        log_line(&format!(
+            "RIGEL_LINUX_SELFTEST_FAIL: renderer drew {chromatic} non-grey pixels on the default desktop"
+        ));
         return 1;
     }
     log_line(&format!(
-        "Rigel selftest: renderer drew {}x{} with {} colours and {accent} teal pixels",
+        "Rigel selftest: renderer drew {}x{} with {} colours and {light} white pixels (monochrome)",
         canvas.width, canvas.height, distinct
     ));
 

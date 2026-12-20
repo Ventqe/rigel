@@ -13,20 +13,21 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use crate::gfx::{
-    ACCENT, ACCENT_DIM, BG, BG_DARK, BORDER, Canvas, CLOSE, DIM, EDITOR_BG, ERROR, FAINT, Font, GOLD,
-    GOLD_BG, PANEL, Rect, SELECT, SHADOW, TEXT, TITLE_BG, TOP, TOP_LINE, WINDOW, char_width,
-    line_height, text_width,
+    BLACK, Canvas, DESKTOP, FAINT, FIELD, Font, HAIRLINE, HAIRLINE_STRONG, INK, MUTED, PANEL, Rect,
+    SURFACE, TEXT, TITLE_BAR, WHITE, char_width, line_height, text_width,
 };
 use crate::input::{Event, Input, key_to_char};
 use crate::pty::PtyShell;
 use crate::vt::{self, Cell, Color, CursorStyle, MouseAction, MouseMode, Vt};
 use crate::install::Installer;
+use crate::laptop::{Laptop, TouchpadOut};
 use crate::setup::SetupWizard;
 use crate::store::Store;
 
-pub const TOP_HEIGHT: i32 = 44;
-pub const BOTTOM_HEIGHT: i32 = 26;
-pub const TITLE_HEIGHT: i32 = 30;
+pub const TOP_HEIGHT: i32 = crate::theme::TOP_BAR_H;
+pub const BOTTOM_HEIGHT: i32 = crate::theme::BOTTOM_BAR_H;
+pub const TITLE_HEIGHT: i32 = crate::theme::WINDOW_TITLE_H;
+const FILES_ROW_H: i32 = 28;
 struct DistroInfo {
     is_rigel: bool,
     version: String,
@@ -68,9 +69,9 @@ fn distro_info() -> &'static DistroInfo {
         let name = os_release_value(&text, "NAME").unwrap_or_default();
         let is_rigel = name == "Rigel";
         let version = if is_rigel {
-            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.21".to_string())
+            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.24".to_string())
         } else {
-            "0.21".to_string()
+            "0.24".to_string()
         };
         // Never borrow an edition name from a non-Rigel host's os-release
         // (for example Ubuntu's "noble" during --render-test).
@@ -86,7 +87,11 @@ fn distro_info() -> &'static DistroInfo {
                 "0.18" => "Ready to Code".to_string(),
                 "0.19" => "Your Own Machine".to_string(),
                 "0.20" => "Real Terminal".to_string(),
-                _ => "Store and Browser".to_string(),
+                "0.21" => "Store and Browser".to_string(),
+                "0.22" => "Laptop Hardware Pass".to_string(),
+                "0.23" => "Real Display Session".to_string(),
+                "0.24" => "Monochrome".to_string(),
+                _ => "Monochrome".to_string(),
             }
         });
         DistroInfo { is_rigel, version, codename }
@@ -117,12 +122,33 @@ pub fn log_line(text: &str) {
     let _ = std::io::stdout().flush();
 }
 
+/// What a solo (Wayland) Rigel window hosts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoloMode {
+    App(Kind),
+    Setup,
+    Install,
+}
+
+/// Region of a solo Rigel window hit by the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoloHit {
+    Body,
+    Title,
+    Close,
+    Minimize,
+    Copy,
+    Paste,
+    ResizeGrip,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Terminal,
     Files,
     Edit,
     Store,
+    Settings,
 }
 
 impl Kind {
@@ -132,6 +158,7 @@ impl Kind {
             Kind::Files => "Files",
             Kind::Edit => "Edit",
             Kind::Store => "Store",
+            Kind::Settings => "Settings",
         }
     }
 
@@ -141,10 +168,11 @@ impl Kind {
             Kind::Files => 1,
             Kind::Edit => 2,
             Kind::Store => 3,
+            Kind::Settings => 4,
         }
     }
 
-    pub const ALL: [Kind; 4] = [Kind::Terminal, Kind::Files, Kind::Edit, Kind::Store];
+    pub const ALL: [Kind; 5] = [Kind::Terminal, Kind::Files, Kind::Edit, Kind::Store, Kind::Settings];
 }
 
 // ---------------------------------------------------------------------------
@@ -639,7 +667,7 @@ struct WindowState {
 pub struct App {
     pub width: i32,
     pub height: i32,
-    windows: [WindowState; 4],
+    windows: [WindowState; 5],
     z: Vec<Kind>,
     focus: Kind,
     dragging: Option<(Kind, i32, i32)>,
@@ -664,34 +692,61 @@ pub struct App {
     pub setup: SetupWizard,
     pub installer: Installer,
     pub store: Store,
+    pub laptop: Laptop,
+    lid_closed: bool,
     terminal_dump_seen: Option<String>,
     terminal_state_seen: Option<String>,
+    laptop_state_seen: Option<String>,
+    solo: Option<SoloMode>,
+    ptr_x: i32,
+    ptr_y: i32,
+    pub minimize_request: bool,
+    pub launch_install: bool,
+    pub focus_request: bool,
 }
 
+/// Store window sits on the same 32 px outer grid as the desktop windows.
 fn store_rect(width: i32, height: i32) -> Rect {
-    if width >= 1200 && height <= 760 {
-        Rect::new(90, 62, width - 180, height - 110)
-    } else if width >= 1000 {
-        Rect::new(32, 58, width - 64, height - 104)
+    if width >= 1000 {
+        let margin = 32;
+        let top = 64;
+        let bottom = height - crate::theme::BOTTOM_BAR_H - 16;
+        Rect::new(margin, top, width - margin * 2, (bottom - top).max(360))
     } else {
-        Rect::new(10, 52, (width - 20).max(300), (height - 96).max(240))
+        Rect::new(12, 56, (width - 24).max(320), (height - 96).max(300))
     }
 }
 
-fn layout_for(width: i32, height: i32) -> [Rect; 4] {
+fn layout_for(width: i32, height: i32) -> [Rect; 5] {
     let store = store_rect(width, height);
+    let top = 64;
+    let bottom = height - crate::theme::BOTTOM_BAR_H - 16;
     if width >= 1200 && height <= 760 {
+        let gap = 16;
+        let margin = 32;
+        let half = (width - margin * 2 - gap) / 2;
+        let upper_h = 360;
+        let lower_y = top + upper_h + gap;
+        let lower_w = (width - 320).min(960);
         [
-            Rect::new(36, 76, 610, 366),
-            Rect::new(670, 76, 574, 366),
-            Rect::new(160, 470, 960, 220),
+            Rect::new(margin, top, half, upper_h),
+            Rect::new(margin + half + gap, top, half, upper_h),
+            Rect::new((width - lower_w) / 2, lower_y, lower_w, (bottom - lower_y).max(160)),
+            store,
             store,
         ]
-    } else if width >= 1100 {
+    } else if width >= 900 {
+        let gap = 16;
+        let margin = 24;
+        let half = (width - margin * 2 - gap) / 2;
+        let upper_h = 356;
+        let lower_y = top + upper_h + gap;
+        let lower_w = (width - 128).max(480);
         [
-            Rect::new(32, 72, 590, 370),
-            Rect::new(640, 72, 600, 370),
-            Rect::new(120, 466, 1000, 240),
+            Rect::new(margin, top, half, upper_h),
+            Rect::new(margin + half + gap, top, half, upper_h),
+            Rect::new((width - lower_w) / 2, lower_y, lower_w, (bottom - lower_y).max(140)),
+            store,
             store,
         ]
     } else {
@@ -703,6 +758,7 @@ fn layout_for(width: i32, height: i32) -> [Rect; 4] {
                 Rect::new(12, 296, (width - 24).max(320), 200),
                 Rect::new(12, 510, (width - 24).max(320), (height - 548).max(120)),
                 store,
+                store,
             ]
         } else {
             [
@@ -710,9 +766,24 @@ fn layout_for(width: i32, height: i32) -> [Rect; 4] {
                 Rect::new(604, 66, width - 628, 336),
                 Rect::new(80, 420, width - 160, (height - 470).max(140)),
                 store,
+                store,
             ]
         }
     }
+}
+
+/// Paints the quiet monochrome Rigel backdrop (used by the framebuffer
+/// desktop, the Wayland wallpaper PNG and the `--render-wallpaper` mode).
+/// One flat near-black page: no bands, no gradient, no watermark.
+fn paint_wallpaper(canvas: &mut Canvas) {
+    canvas.fill(DESKTOP);
+}
+
+/// Returns a full mono Rigel wallpaper canvas.
+pub fn wallpaper_backdrop(width: usize, height: usize) -> Canvas {
+    let mut canvas = Canvas::new(width.max(320), height.max(240));
+    paint_wallpaper(&mut canvas);
+    canvas
 }
 
 fn default_home() -> PathBuf {
@@ -876,11 +947,13 @@ impl App {
         let setup = SetupWizard::new(&home);
         let installer = Installer::new(&home);
         let store = Store::new(&home);
+        let laptop = Laptop::new(&home);
         let windows = [
             WindowState { rect: rects[0], open: true },
             WindowState { rect: rects[1], open: true },
             WindowState { rect: rects[2], open: true },
             WindowState { rect: rects[3], open: false },
+            WindowState { rect: rects[4], open: false },
         ];
         let default_path = home.join("notes.txt");
         Self {
@@ -911,9 +984,103 @@ impl App {
             setup,
             installer,
             store,
+            laptop,
+            lid_closed: false,
             terminal_dump_seen: None,
             terminal_state_seen: None,
+            laptop_state_seen: None,
+            solo: None,
+            ptr_x: 0,
+            ptr_y: 0,
+            minimize_request: false,
+            launch_install: false,
+            focus_request: false,
         }
+    }
+
+    /// Build an App that hosts exactly one Rigel app in its own window.
+    /// The window fills the whole canvas; the Rigel title bar and body are
+    /// drawn by the same code as the framebuffer desktop.
+    pub fn new_solo(mode: SoloMode, width: i32, height: i32) -> Self {
+        let home = default_home();
+        let notes = home.join("notes.txt");
+        let edit = EditBuffer::open(&notes).unwrap_or_else(|msg| {
+            let mut e = EditBuffer::from_text(notes.clone(), "");
+            e.message = msg;
+            e.message_error = true;
+            e
+        });
+        let mut app = Self::base(
+            width,
+            height,
+            home.clone(),
+            Terminal::new(),
+            Files::new(home),
+            edit,
+        );
+        app.net_on = read_network_state();
+        app.net_message = if app.net_on {
+            "Network: on (turned on by the user)".into()
+        } else {
+            "Network: off (no DHCP, no traffic)".into()
+        };
+        app.solo = Some(mode);
+        for k in Kind::ALL {
+            app.windows[k.index()].open = false;
+        }
+        if let SoloMode::App(kind) = mode {
+            app.windows[kind.index()] = WindowState {
+                rect: Rect::new(0, 0, width.max(320), height.max(240)),
+                open: true,
+            };
+            app.z = vec![kind];
+            app.focus = kind;
+        }
+        app.store.set_network(app.net_on);
+        app
+    }
+
+    pub fn solo_kind(&self) -> Option<Kind> {
+        match self.solo {
+            Some(SoloMode::App(kind)) => Some(kind),
+            _ => None,
+        }
+    }
+
+    /// Load a file into the Edit app (solo window mode).
+    pub fn load_edit_file(&mut self, path: &Path) -> Result<(), String> {
+        self.edit = EditBuffer::open(path)?;
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// Draw the single hosted app for a solo window.
+    pub fn draw_solo(&mut self) -> Canvas {
+        let mode = self.solo.unwrap_or(SoloMode::App(self.focus));
+        let mut canvas = Canvas::new(self.width.max(320) as usize, self.height.max(240) as usize);
+        match mode {
+            SoloMode::Setup => {
+                canvas.fill(DESKTOP);
+                self.setup.draw(&mut canvas);
+            }
+            SoloMode::Install => {
+                canvas.fill(DESKTOP);
+                self.installer.draw(&mut canvas);
+            }
+            SoloMode::App(kind) => {
+                // Size the app window to the canvas the host gave us: the
+                // Wayland host resizes it when the toplevel is resized.
+                let w = self.width.max(320);
+                let h = self.height.max(240);
+                self.windows[kind.index()].rect = Rect::new(0, 0, w, h);
+                if kind == Kind::Terminal {
+                    self.sync_terminal_size();
+                }
+                canvas.fill(SURFACE);
+                self.draw_window(&mut canvas, kind);
+            }
+        }
+        canvas
     }
 
     /// Open (or deliberately skip) the setup wizard at desktop startup.
@@ -936,19 +1103,56 @@ impl App {
     /// Poll setup/install helper logs, reopen requests, network state and the
     /// documented Terminal dump test hook. Returns true on a redraw.
     pub fn poll_hooks(&mut self) -> bool {
-        let mut changed = self.setup.tick();
-        if self.setup.install_requested {
-            self.setup.install_requested = false;
-            self.open_installer();
-            changed = true;
+        let mut changed = false;
+        // Each Rigel app runs in its own process in the Wayland session. A
+        // helper file such as ~/.config/rigel/reopen or store-reopen must be
+        // answered only by the app it belongs to; otherwise another app
+        // consumes the request and focuses the wrong window.
+        let single = self.solo.is_none();
+        let owns_setup = single || matches!(self.solo, Some(SoloMode::Setup));
+        let owns_install = single || matches!(self.solo, Some(SoloMode::Install));
+        let owns_store = single || matches!(self.solo, Some(SoloMode::App(Kind::Store)));
+        if owns_setup {
+            if self.setup.tick() {
+                changed = true;
+            }
+            if self.setup.just_reopened {
+                self.setup.just_reopened = false;
+                self.focus_request = true;
+                changed = true;
+            }
+            if self.setup.install_requested {
+                self.setup.install_requested = false;
+                if matches!(self.solo, Some(SoloMode::Setup)) {
+                    // In the Wayland session the installer is its own window.
+                    self.launch_install = true;
+                    if self.setup.open {
+                        self.setup.open = false;
+                        log_line("Rigel Setup: closed (installer opened)");
+                    }
+                } else {
+                    self.open_installer();
+                }
+                changed = true;
+            }
         }
-        let installer_was_open = self.installer.open;
-        if self.installer.tick() {
-            changed = true;
+        if owns_install {
+            let installer_was_open = self.installer.open;
+            if self.installer.tick() {
+                changed = true;
+            }
+            if self.installer.just_reopened {
+                self.installer.just_reopened = false;
+                self.focus_request = true;
+                changed = true;
+            }
+            if single && !installer_was_open && self.installer.open && self.setup.open {
+                self.setup.open = false;
+                log_line("Rigel Setup: closed (installer opened)");
+                changed = true;
+            }
         }
-        if !installer_was_open && self.installer.open && self.setup.open {
-            self.setup.open = false;
-            log_line("Rigel Setup: closed (installer opened)");
+        if self.laptop.tick() {
             changed = true;
         }
         let net = read_network_state();
@@ -957,13 +1161,22 @@ impl App {
             self.store.set_network(net);
             changed = true;
         }
-        if self.store.take_reopen_request() {
-            self.open_kind(Kind::Store);
-            changed = true;
+        if owns_store {
+            if self.store.take_reopen_request() {
+                self.open_kind(Kind::Store);
+                self.focus_request = true;
+                changed = true;
+            }
+            if self.store.tick(self.net_on) {
+                changed = true;
+            }
         }
-        if self.store.tick(self.net_on) {
-            changed = true;
-        }
+        // Only the Terminal app (or the single-process framebuffer desktop)
+        // owns the Terminal grid; the other Rigel app processes must not
+        // answer the Terminal test hooks with their empty grids.
+        let terminal_hooks =
+            self.solo.is_none() || matches!(self.solo, Some(SoloMode::App(Kind::Terminal)));
+        if terminal_hooks {
         let request = Path::new("/tmp/rigel-terminal-dump.request");
         if request.exists() {
             let content = fs::read_to_string(request).unwrap_or_default();
@@ -1000,6 +1213,28 @@ impl App {
                 self.terminal_state_seen = Some(content);
             }
         }
+        }
+        // In the framebuffer desktop the single App answers the laptop state
+        // hook; in the Wayland session the panel process does it (see panel.rs).
+        if self.solo.is_none() {
+            let laptop_request = Path::new("/tmp/rigel-laptop-state.request");
+            if laptop_request.exists() {
+                let content = fs::read_to_string(laptop_request).unwrap_or_default();
+                let already = self.laptop_state_seen.as_deref() == Some(content.as_str());
+                if !already {
+                    let text = self.laptop.state_text();
+                    if fs::write("/tmp/rigel-laptop-state.txt", text).is_ok() {
+                        log_line("Rigel laptop: state written");
+                    }
+                    changed = true;
+                }
+                if fs::remove_file(laptop_request).is_ok() {
+                    self.laptop_state_seen = None;
+                } else {
+                    self.laptop_state_seen = Some(content);
+                }
+            }
+        }
         changed
     }
 
@@ -1029,6 +1264,11 @@ impl App {
         if kind == Kind::Store {
             self.store.set_network(self.net_on);
             self.store.on_open();
+        }
+        if kind == Kind::Settings {
+            self.laptop.open_settings();
+            self.net_on = read_network_state();
+            self.store.set_network(self.net_on);
         }
         self.dirty = true;
     }
@@ -1066,7 +1306,11 @@ impl App {
     }
 
     fn close_rect(win: &WindowState) -> Rect {
-        Rect::new(win.rect.right() - 28, win.rect.y + 4, 22, 22)
+        Rect::new(win.rect.right() - 34, win.rect.y + 5, 24, 24)
+    }
+
+    fn min_rect(win: &WindowState) -> Rect {
+        Rect::new(win.rect.right() - 56, win.rect.y + 4, 22, 22)
     }
 
     fn sync_terminal_size(&mut self) {
@@ -1074,7 +1318,7 @@ impl App {
         if !win.open {
             return;
         }
-        let inner = Self::body_of(win).inset(10, 8);
+        let inner = Self::body_of(win).inset(12, 12);
         let cw = char_width(Font::Body).max(1);
         let lh = line_height(Font::Body).max(1);
         let cols = (inner.w.max(200) / cw).max(20);
@@ -1084,12 +1328,127 @@ impl App {
 
     fn copy_button_rect(win: &WindowState) -> Rect {
         let close = Self::close_rect(win);
-        Rect::new(close.x - 62, win.rect.y + 5, 46, 20)
+        Rect::new(close.x - 90, win.rect.y + 5, 46, 20)
     }
 
     fn paste_button_rect(win: &WindowState) -> Rect {
         let close = Self::close_rect(win);
-        Rect::new(close.x - 114, win.rect.y + 5, 48, 20)
+        Rect::new(close.x - 142, win.rect.y + 5, 48, 20)
+    }
+
+    /// Hit test used by the Wayland window host on the Rigel-drawn title bar.
+    pub fn solo_hit(&self, x: i32, y: i32) -> SoloHit {
+        let Some(SoloMode::App(kind)) = self.solo else {
+            return SoloHit::Body;
+        };
+        let win = self.windows[kind.index()].clone();
+        if Self::close_rect(&win).contains(x, y) {
+            return SoloHit::Close;
+        }
+        if Self::min_rect(&win).contains(x, y) {
+            return SoloHit::Minimize;
+        }
+        if Self::resize_grip_rect(&win).contains(x, y) {
+            return SoloHit::ResizeGrip;
+        }
+        if kind == Kind::Terminal {
+            if Self::copy_button_rect(&win).contains(x, y) {
+                return SoloHit::Copy;
+            }
+            if Self::paste_button_rect(&win).contains(x, y) {
+                return SoloHit::Paste;
+            }
+        }
+        if y < win.rect.y + TITLE_HEIGHT {
+            return SoloHit::Title;
+        }
+        SoloHit::Body
+    }
+
+    /// Pointer press from the Wayland window host, relative to the window.
+    pub fn gtk_pointer_down(&mut self, x: i32, y: i32) {
+        self.ptr_x = x;
+        self.ptr_y = y;
+        self.mouse_press(x, y);
+    }
+
+    fn focus_for_pointer(&self) -> Kind {
+        match self.solo {
+            Some(SoloMode::App(kind)) => kind,
+            _ => self.focus,
+        }
+    }
+
+    /// Pointer motion while a button is held (terminal selection / mouse report).
+    pub fn gtk_pointer_move(&mut self, x: i32, y: i32) {
+        self.ptr_x = x;
+        self.ptr_y = y;
+        let kind = self.focus_for_pointer();
+        if kind != Kind::Terminal {
+            return;
+        }
+        let win = self.windows[Kind::Terminal.index()].clone();
+        if !win.open {
+            return;
+        }
+        if self.terminal.selecting {
+            if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                if let Some(sel) = self.terminal.selection.as_mut() {
+                    sel.end = (row, col);
+                }
+                self.dirty = true;
+            }
+            return;
+        }
+        if self.terminal_mouse_down
+            && matches!(self.terminal.vt.mouse_mode(), MouseMode::Drag | MouseMode::Any)
+        {
+            if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                if let Some(seq) = self.terminal.vt.mouse_sequence(MouseAction::Motion(0), col, row)
+                {
+                    self.terminal.write(&seq);
+                    self.dirty = true;
+                }
+            }
+        }
+    }
+
+    /// Pointer button release from the Wayland window host.
+    pub fn gtk_pointer_up(&mut self, x: i32, y: i32) {
+        self.ptr_x = x;
+        self.ptr_y = y;
+        if self.terminal.selecting {
+            self.terminal.selecting = false;
+        }
+        if self.terminal_mouse_down {
+            self.terminal_mouse_down = false;
+            let win = self.windows[Kind::Terminal.index()].clone();
+            if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                if let Some(seq) = self.terminal.vt.mouse_sequence(MouseAction::Up(0), col, row) {
+                    self.terminal.write(&seq);
+                }
+            }
+        }
+        self.dragging = None;
+        self.resizing = None;
+        if let Some(input) = self.input.as_mut() {
+            input.left_down = false;
+        }
+        self.dirty = true;
+    }
+
+    /// Keyboard event from the Wayland window host. `code` is a Linux evdev
+    /// key code; modifier state comes from the toolkit.
+    pub fn gtk_key(&mut self, code: u16, shift: bool, ctrl: bool, alt: bool, value: i32) {
+        // Modifier keys themselves: state is taken from the toolkit on the
+        // next non-modifier key, and the legacy handlers only need the state.
+        if matches!(code, 42 | 54 | 29 | 97 | 56 | 100 | 58) {
+            return;
+        }
+        self.shift = shift;
+        self.ctrl = ctrl;
+        self.alt = alt;
+        self.handle_key_event(code, value);
     }
 
     fn resize_grip_rect(win: &WindowState) -> Rect {
@@ -1097,7 +1456,7 @@ impl App {
     }
 
     fn terminal_grid_layout(win: &WindowState) -> (Rect, i32, i32) {
-        let inner = Self::body_of(win).inset(10, 8);
+        let inner = Self::body_of(win).inset(12, 12);
         let cw = char_width(Font::Body).max(1);
         let lh = line_height(Font::Body).max(1);
         (inner, cw, lh)
@@ -1190,11 +1549,100 @@ impl App {
         self.dirty = true;
     }
 
+    /// Notice a touchpad discovered by input hotplug and log it once.
+    pub fn sync_input_state(&mut self) {
+        let found = self.input.as_ref().and_then(|input| {
+            if input.touchpad_found {
+                Some(input.touchpad_name.clone().unwrap_or_else(|| "Touchpad".to_string()))
+            } else {
+                None
+            }
+        });
+        if let Some(name) = found {
+            if !self.laptop.touchpad_found || self.laptop.touchpad_name.as_deref() != Some(name.as_str()) {
+                self.laptop.touchpad_found = true;
+                self.laptop.touchpad_name = Some(name.clone());
+                log_line(&format!("Rigel touchpad: detected {name}"));
+                self.dirty = true;
+            }
+        }
+    }
+
+    pub fn handle_touchpad_event(&mut self, event: &Event) {
+        if self.laptop.locked {
+            return;
+        }
+        if event.kind == 1 && (event.code == 0x110 || event.code == 0x111 || event.code == 0x112) {
+            self.handle_pointer_event(event);
+            return;
+        }
+        let cfg = self.laptop.touchpad.clone();
+        let outs = if let Some(input) = self.input.as_mut() {
+            self.laptop.gestures.handle(
+                event,
+                &cfg,
+                &mut input.mouse_x,
+                &mut input.mouse_y,
+                self.width,
+                self.height,
+            )
+        } else {
+            Vec::new()
+        };
+        let (mx, my) = self
+            .input
+            .as_ref()
+            .map(|input| (input.mouse_x, input.mouse_y))
+            .unwrap_or((0, 0));
+        for out in outs {
+            match out {
+                TouchpadOut::Tap(x, y) => {
+                    log_line(&format!("Rigel touchpad: tap click at {x},{y}"));
+                    let down = Event { kind: 1, code: 0x110, value: 1 };
+                    self.handle_pointer_event(&down);
+                    let up = Event { kind: 1, code: 0x110, value: 0 };
+                    self.handle_pointer_event(&up);
+                }
+                TouchpadOut::Scroll(delta) => {
+                    log_line(&format!(
+                        "Rigel touchpad: two-finger scroll delta={delta} natural={}",
+                        if cfg.natural_scroll { 1 } else { 0 }
+                    ));
+                    self.terminal_wheel(mx, my, delta);
+                    self.dirty = true;
+                }
+            }
+        }
+    }
+
+    pub fn handle_switch_event(&mut self, code: u16, value: i32) {
+        // EV_SW code 0 = SW_LID. 1 means the lid is closed.
+        if code != 0 {
+            return;
+        }
+        if value == 1 {
+            if self.lid_closed {
+                return;
+            }
+            self.lid_closed = true;
+            log_line("Rigel power: lid closed");
+            self.laptop.suspend();
+            log_line("Rigel power: resumed; screen locked");
+            self.net_on = read_network_state();
+            self.dirty = true;
+        } else if value == 0 {
+            self.lid_closed = false;
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Drawing
     // -----------------------------------------------------------------------
 
     pub fn draw(&mut self) -> Canvas {
+        if self.solo.is_some() {
+            return self.draw_solo();
+        }
         self.sync_terminal_size();
         let mut canvas = Canvas::new(self.width.max(320) as usize, self.height.max(240) as usize);
         self.draw_wallpaper(&mut canvas);
@@ -1208,98 +1656,94 @@ impl App {
         }
         self.setup.draw(&mut canvas);
         self.installer.draw(&mut canvas);
+        self.laptop.draw_osd(&mut canvas);
+        if self.laptop.locked {
+            self.laptop.draw_lock(&mut canvas);
+        }
         canvas
     }
 
     fn draw_wallpaper(&self, canvas: &mut Canvas) {
-        canvas.fill(BG);
-        let w = canvas.width as i32;
-        let h = canvas.height as i32;
-        // Soft graphite bands.
-        canvas.fill_rect(Rect::new(0, TOP_HEIGHT, w, 10), 0x23262b);
-        let star_x = w - 190;
-        let star_y = 200;
-        canvas.draw_mark(star_x, star_y, 150.0, 22);
-        canvas.draw_text_font(star_x - 150, star_y + 178, "RIGEL", 0x343a42, Font::Brand);
-        canvas.draw_text_clip(
-            28,
-            h - BOTTOM_HEIGHT - 34,
-            "a private OS for people who code.",
-            FAINT,
-            Font::Body,
-            Rect::new(0, 0, w, h),
-        );
+        paint_wallpaper(canvas);
     }
 
-    fn top_buttons(&self) -> [(Kind, Rect); 4] {
-        let start = 196;
+    fn top_buttons(&self) -> [(Kind, Rect); 5] {
+        let start = 224;
         let bw = 92;
         let gap = 8;
         [
-            (Kind::Terminal, Rect::new(start, 7, bw, 30)),
-            (Kind::Files, Rect::new(start + bw + gap, 7, bw, 30)),
-            (Kind::Edit, Rect::new(start + (bw + gap) * 2, 7, bw, 30)),
-            (Kind::Store, Rect::new(start + (bw + gap) * 3, 7, bw, 30)),
+            (Kind::Terminal, Rect::new(start, 9, bw, 30)),
+            (Kind::Files, Rect::new(start + bw + gap, 9, bw, 30)),
+            (Kind::Edit, Rect::new(start + (bw + gap) * 2, 9, bw, 30)),
+            (Kind::Store, Rect::new(start + (bw + gap) * 3, 9, bw, 30)),
+            (Kind::Settings, Rect::new(start + (bw + gap) * 4, 9, bw, 30)),
         ]
     }
 
     fn net_badge_rect(&self) -> Rect {
-        Rect::new(self.width - 112, 8, 96, 28)
+        Rect::new(self.width - 32 - 92, 9, 92, 30)
     }
 
     fn draw_top_bar(&self, canvas: &mut Canvas) {
         let w = canvas.width as i32;
-        canvas.fill_rect(Rect::new(0, 0, w, TOP_HEIGHT), TOP);
-        canvas.fill_rect(Rect::new(0, TOP_HEIGHT - 2, w, 2), TOP_LINE);
-        canvas.draw_mark(28, 21, 17.0, 255);
-        canvas.draw_text_font(54, 7, "RIGEL", TEXT, Font::Brand);
-        canvas.draw_text_font(54 + text_width("RIGEL", Font::Brand) + 10, 19, version(), ACCENT, Font::Body);
+        canvas.fill_rect(Rect::new(0, 0, w, TOP_HEIGHT), DESKTOP);
+        canvas.fill_rect(Rect::new(0, TOP_HEIGHT - 1, w, 1), HAIRLINE);
+        // Logo: white star and keyhole on black, with the wordmark and version.
+        canvas.draw_mark(28, 24, 15.0, 255);
+        canvas.draw_text_font(52, 4, "RIGEL", WHITE, Font::Brand);
+        let version_x = 52 + text_width("RIGEL", Font::Brand) + 12;
+        canvas.draw_text_font(version_x, 15, version(), MUTED, Font::Body);
         let full = Rect::new(0, 0, w, TOP_HEIGHT);
         for (kind, rect) in self.top_buttons() {
             let active = self.focus == kind && self.windows[kind.index()].open;
-            canvas.fill_rect(rect, if active { SELECT } else { PANEL });
-            canvas.stroke_rect(rect, if active { ACCENT } else { BORDER });
+            canvas.fill_rect(rect, if active { WHITE } else { DESKTOP });
+            canvas.stroke_rect(rect, if active { WHITE } else { HAIRLINE });
             canvas.draw_text_center(
                 rect.x + rect.w / 2,
-                rect.y + 7,
+                rect.y + 6,
                 kind.title(),
-                if active { ACCENT } else { TEXT },
+                if active { INK } else { TEXT },
                 Font::Body,
                 full,
             );
         }
         let badge = self.net_badge_rect();
-        let (bg, border, fg, label) = if self.net_on {
-            (GOLD_BG, GOLD, GOLD, "NET ON")
+        let (bg, border, fg) = if self.net_on {
+            (WHITE, WHITE, INK)
         } else {
-            (PANEL, BORDER, DIM, "NET OFF")
+            (DESKTOP, HAIRLINE, MUTED)
         };
+        let label = if self.net_on { "NET ON" } else { "NET OFF" };
         canvas.fill_rect(badge, bg);
         canvas.stroke_rect(badge, border);
         canvas.draw_text_center(badge.x + badge.w / 2, badge.y + 6, label, fg, Font::Body, full);
         let clock = self.clock_string();
-        canvas.draw_text_right(badge.x - 14, 14, &clock, DIM, Font::Body, full);
+        let clock_w = text_width(&clock, Font::Body);
+        let clock_start = badge.x - 14 - clock_w;
+        let battery_rect = Rect::new((clock_start - 152).max(704), 8, 142, 28);
+        self.laptop.draw_battery(canvas, battery_rect, full);
+        canvas.draw_text_right(badge.x - 14, 15, &clock, MUTED, Font::Body, full);
     }
 
     fn draw_bottom_bar(&self, canvas: &mut Canvas) {
         let w = canvas.width as i32;
         let h = canvas.height as i32;
         let rect = Rect::new(0, h - BOTTOM_HEIGHT, w, BOTTOM_HEIGHT);
-        canvas.fill_rect(rect, BG_DARK);
-        canvas.fill_rect(Rect::new(0, rect.y, w, 1), BORDER);
+        canvas.fill_rect(rect, BLACK);
+        canvas.fill_rect(Rect::new(0, rect.y, w, 1), HAIRLINE);
         let clip = Rect::new(0, rect.y, w, BOTTOM_HEIGHT);
-        let left_clip = Rect::new(0, rect.y, (w - 270).max(200), BOTTOM_HEIGHT);
+        let left_clip = Rect::new(0, rect.y, (w - 380).max(200), BOTTOM_HEIGHT);
         canvas.draw_text_clip(
-            14,
-            rect.y + 4,
-            "Click a top-bar button. Network starts off; use the NET badge.",
-            DIM,
+            32,
+            rect.y + 5,
+            "Top bar: apps. Network starts off at boot.",
+            MUTED,
             Font::Body,
             left_clip,
         );
         canvas.draw_text_right(
-            w - 14,
-            rect.y + 4,
+            w - 32,
+            rect.y + 5,
             edition_title().as_str(),
             FAINT,
             Font::Body,
@@ -1314,76 +1758,100 @@ impl App {
         }
         let rect = win.rect;
         let active = self.focus == kind;
-        canvas.fill_rect(Rect::new(rect.x + 5, rect.y + 5, rect.w, rect.h), SHADOW);
-        canvas.fill_rect(rect, WINDOW);
-        canvas.fill_rect(Rect::new(rect.x, rect.y, rect.w, TITLE_HEIGHT), TITLE_BG);
-        if active {
-            canvas.fill_rect(Rect::new(rect.x, rect.y, rect.w, 2), ACCENT);
-        }
-        canvas.stroke_rect(rect, if active { ACCENT_DIM } else { BORDER });
+        // Flat window: hairline outline, no shadow, no accent stripe. The
+        // active window gets the white focus outline.
+        canvas.fill_rect(rect, SURFACE);
+        canvas.fill_rect(
+            Rect::new(rect.x, rect.y, rect.w, TITLE_HEIGHT),
+            TITLE_BAR,
+        );
+        canvas.fill_rect(
+            Rect::new(rect.x, rect.y + TITLE_HEIGHT - 1, rect.w, 1),
+            HAIRLINE,
+        );
+        canvas.stroke_rect(rect, if active { WHITE } else { HAIRLINE });
         // Title bar.
-        canvas.draw_mark(rect.x + 19, rect.y + 16, 9.0, 255);
+        canvas.draw_mark(rect.x + 22, rect.y + 17, 9.0, 255);
         let close = Self::close_rect(win);
+        let min = Self::min_rect(win);
         let title_text = if kind == Kind::Terminal && !self.terminal.vt.title().trim().is_empty() {
             format!("Terminal - {}", self.terminal.vt.title().trim())
         } else {
             kind.title().to_string()
         };
         let title_clip = if kind == Kind::Terminal {
-            Rect::new(rect.x + 34, rect.y, (close.x - rect.x - 158).max(40), TITLE_HEIGHT)
+            Rect::new(rect.x + 40, rect.y, (close.x - rect.x - 186).max(40), TITLE_HEIGHT)
         } else {
-            Rect::new(rect.x + 34, rect.y, (close.x - rect.x - 60).max(40), TITLE_HEIGHT)
+            Rect::new(rect.x + 40, rect.y, (close.x - rect.x - 88).max(40), TITLE_HEIGHT)
         };
         canvas.draw_text_clip(
-            rect.x + 34,
-            rect.y + 6,
+            rect.x + 40,
+            rect.y + 5,
             &title_text,
-            if active { TEXT } else { DIM },
+            if active { WHITE } else { MUTED },
             Font::Title,
             title_clip,
         );
-        canvas.fill_rect(close, CLOSE);
-        canvas.draw_text_center(close.x + close.w / 2, close.y + 3, "x", TEXT, Font::Body, close);
+        canvas.fill_rect(min, TITLE_BAR);
+        canvas.stroke_rect(min, HAIRLINE);
+        canvas.draw_text_center(
+            min.x + min.w / 2,
+            min.y + 3,
+            "-",
+            if active { TEXT } else { MUTED },
+            Font::Body,
+            min,
+        );
+        canvas.fill_rect(close, TITLE_BAR);
+        canvas.stroke_rect(close, HAIRLINE);
+        canvas.draw_text_center(
+            close.x + close.w / 2,
+            close.y + 3,
+            "x",
+            if active { TEXT } else { MUTED },
+            Font::Body,
+            close,
+        );
         if kind == Kind::Terminal {
-            // Copy/Paste menu actions in the Terminal title bar.
+            // Copy/Paste are plain rectangles in the title bar, never accent
+            // pills. The resize grip is three quiet diagonal hairlines.
             for (button, label) in [
                 (Self::paste_button_rect(win), "Paste"),
                 (Self::copy_button_rect(win), "Copy"),
             ] {
-                canvas.fill_rect(button, PANEL);
-                canvas.stroke_rect(button, BORDER);
+                canvas.fill_rect(button, TITLE_BAR);
+                canvas.stroke_rect(button, HAIRLINE);
                 canvas.draw_text_center(
                     button.x + button.w / 2,
-                    button.y + 1,
+                    button.y + 3,
                     label,
-                    if active { ACCENT } else { DIM },
+                    if active { TEXT } else { MUTED },
                     Font::Body,
                     button,
                 );
             }
-            // Resize grip at the bottom-right corner of the window.
             let r = win.rect;
+            let grip_color = if active { MUTED } else { HAIRLINE_STRONG };
             for i in 0..3 {
-                let off = i * 5;
-                let color = if active { ACCENT_DIM } else { BORDER };
-                canvas.fill_rect(Rect::new(r.right() - 7 - off, r.bottom() - 4, 5, 2), color);
-                canvas.fill_rect(Rect::new(r.right() - 4, r.bottom() - 7 - off, 2, 5), color);
+                let off = i * 4;
+                canvas.fill_rect(Rect::new(r.right() - 6 - off, r.bottom() - 3, 4, 1), grip_color);
+                canvas.fill_rect(Rect::new(r.right() - 3, r.bottom() - 6 - off, 1, 4), grip_color);
             }
         } else {
-            // Header subtitle.
             let subtitle = match kind {
                 Kind::Terminal => "",
-                Kind::Files => "real files on the Linux disk",
-                Kind::Edit => "save real text files",
+                Kind::Files => "real files on disk",
+                Kind::Edit => "plain text",
                 Kind::Store => "curated apps, real pacman, no account",
+                Kind::Settings => "Wi-Fi and touchpad",
             };
             canvas.draw_text_right(
-                close.x - 10,
+                close.x - 12,
                 rect.y + 8,
                 subtitle,
                 FAINT,
                 Font::Body,
-                Rect::new(rect.x, rect.y, rect.w - 40, TITLE_HEIGHT),
+                Rect::new(rect.x + 160, rect.y, (close.x - rect.x - 176).max(20), TITLE_HEIGHT),
             );
         }
         match kind {
@@ -1391,12 +1859,13 @@ impl App {
             Kind::Files => self.draw_files(canvas, win, active),
             Kind::Edit => self.draw_edit(canvas, win, active),
             Kind::Store => self.store.draw(canvas, win.rect, active),
+            Kind::Settings => self.laptop.draw_settings(canvas, win.rect, active),
         }
     }
 
     fn draw_terminal(&self, canvas: &mut Canvas, win: &WindowState, active: bool) {
         let body = Self::body_of(win);
-        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), WINDOW);
+        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), SURFACE);
         let (inner, cw, lh) = Self::terminal_grid_layout(win);
         let vt = &self.terminal.vt;
         let cols = vt.cols();
@@ -1407,8 +1876,8 @@ impl App {
             (cols as i32 * cw).min(body.w - 2),
             (rows as i32 * lh).min(body.h - 2),
         );
-        canvas.fill_rect_clip(grid_clip, body, vt::DEFAULT_BG);
-        canvas.stroke_rect_clip(Rect::new(grid_clip.x - 1, grid_clip.y - 1, grid_clip.w + 2, grid_clip.h + 2), body, BORDER);
+        canvas.fill_rect_clip(grid_clip, body, FIELD);
+        canvas.stroke_rect_clip(Rect::new(grid_clip.x - 1, grid_clip.y - 1, grid_clip.w + 2, grid_clip.h + 2), body, HAIRLINE);
 
         let cursor = vt.cursor();
         let show_cursor = active && vt.cursor_visible() && vt.scroll_offset() == 0;
@@ -1441,13 +1910,15 @@ impl App {
                     && cursor.y < rows;
                 let selected = self.terminal.selection_contains(row, col);
                 if selected && !cursor_here {
-                    bg = SELECT;
+                    // Selection is a clean white fill with black text.
+                    bg = WHITE;
+                    fg = INK;
                 }
                 if cursor_here {
                     match vt.cursor_style() {
                         CursorStyle::Block => {
-                            bg = ACCENT;
-                            fg = vt::DEFAULT_BG;
+                            bg = WHITE;
+                            fg = INK;
                         }
                         CursorStyle::Underline | CursorStyle::Bar => {
                             cursor_here = true;
@@ -1484,10 +1955,10 @@ impl App {
                 if cursor_here && active {
                     match vt.cursor_style() {
                         CursorStyle::Underline => {
-                            canvas.fill_rect_clip(Rect::new(x, y + lh - 2, cell_w, 2), grid_clip, ACCENT);
+                            canvas.fill_rect_clip(Rect::new(x, y + lh - 2, cell_w, 2), grid_clip, WHITE);
                         }
                         CursorStyle::Bar => {
-                            canvas.fill_rect_clip(Rect::new(x, y, 2, lh), grid_clip, ACCENT);
+                            canvas.fill_rect_clip(Rect::new(x, y, 2, lh), grid_clip, WHITE);
                         }
                         CursorStyle::Block => {}
                     }
@@ -1495,77 +1966,89 @@ impl App {
             }
         }
         if let Some(err) = &self.terminal.spawn_error {
-            canvas.draw_text_clip(inner.x + 4, inner.y + 4, err, ERROR, Font::Body, grid_clip);
+            canvas.draw_text_clip(inner.x + 4, inner.y + 4, err, TEXT, Font::Body, grid_clip);
         }
         if vt.scroll_offset() > 0 {
-            let badge = Rect::new(grid_clip.right() - 92, grid_clip.y + 3, 88, 18);
-            canvas.fill_rect_clip(badge, grid_clip, GOLD_BG);
+            let badge = Rect::new(grid_clip.right() - 108, grid_clip.y + 3, 104, 20);
+            canvas.fill_rect_clip(badge, grid_clip, PANEL);
+            canvas.stroke_rect_clip(badge, grid_clip, HAIRLINE);
             let label = format!("SCROLL -{}", vt.scroll_offset());
-            canvas.draw_text_clip(badge.x + 4, badge.y + 1, &label, GOLD, Font::Body, badge);
+            canvas.draw_text_clip(badge.x + 6, badge.y + 1, &label, TEXT, Font::Body, badge);
         }
     }
 
     fn files_layout(win: &WindowState) -> (Rect, Rect, Rect, i32) {
         let body = Self::body_of(win);
-        let inner = body.inset(8, 8);
-        let path_bar = Rect::new(inner.x, inner.y, inner.w, 28);
-        let refresh = Rect::new(path_bar.right() - 76, path_bar.y + 3, 72, 22);
-        let msg_h = if true { 22 } else { 0 };
-        let list = Rect::new(inner.x, path_bar.bottom() + msg_h + 2, inner.w, inner.h - 28 - msg_h - 2);
-        (body, path_bar, refresh, list.y)
+        let inner = body.inset(12, 12);
+        let path_bar = Rect::new(inner.x, inner.y, inner.w, 34);
+        let refresh = Rect::new(path_bar.right() - 86, path_bar.y + 3, 82, 28);
+        let list_y = path_bar.bottom() + 26;
+        (body, path_bar, refresh, list_y)
+    }
+
+    fn files_list_clip(body: Rect, list_y: i32) -> Rect {
+        Rect::new(body.x + 12, list_y, body.w - 24, (body.bottom() - 30 - list_y).max(0))
     }
 
     fn draw_files(&self, canvas: &mut Canvas, win: &WindowState, active: bool) {
         let body = Self::body_of(win);
         let (body, path_bar, refresh, list_y) = Self::files_layout(win);
-        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), WINDOW);
-        let full = Rect::new(body.x, body.y, body.w, body.h);
-        // Path bar.
-        canvas.fill_rect(path_bar, PANEL);
-        canvas.stroke_rect_clip(path_bar, body, BORDER);
+        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), SURFACE);
+        // Path bar: a quiet field with one hairline and one plain button.
+        canvas.fill_rect(path_bar, FIELD);
+        canvas.stroke_rect_clip(path_bar, body, HAIRLINE);
         let path_text = format!("Path: {}", self.files.cwd.display());
         canvas.draw_text_clip(
-            path_bar.x + 8,
-            path_bar.y + 6,
+            path_bar.x + 12,
+            path_bar.y + 8,
             &path_text,
             TEXT,
             Font::Body,
-            Rect::new(path_bar.x + 1, path_bar.y, path_bar.w - 86, path_bar.h),
+            Rect::new(path_bar.x + 1, path_bar.y, path_bar.w - 104, path_bar.h),
         );
-        canvas.fill_rect(refresh, PANEL);
-        canvas.stroke_rect_clip(refresh, body, BORDER);
-        canvas.draw_text_center(refresh.x + refresh.w / 2, refresh.y + 3, "Refresh", ACCENT, Font::Body, refresh);
+        canvas.fill_rect(refresh, TITLE_BAR);
+        canvas.stroke_rect_clip(refresh, body, HAIRLINE);
+        canvas.draw_text_center(
+            refresh.x + refresh.w / 2,
+            refresh.y + 5,
+            "Refresh",
+            TEXT,
+            Font::Body,
+            refresh,
+        );
         // Message line.
-        let msg_rect = Rect::new(path_bar.x, path_bar.bottom() + 3, path_bar.w, 18);
-        let (msg, color) = if !self.files.message.is_empty() {
-            (self.files.message.clone(), if self.files.message_error { ERROR } else { DIM })
-        } else {
-            (String::new(), DIM)
-        };
-        if !msg.is_empty() {
-            canvas.draw_text_clip(msg_rect.x + 4, msg_rect.y, &msg, color, Font::Body, msg_rect);
+        let msg_rect = Rect::new(path_bar.x + 2, path_bar.bottom() + 5, path_bar.w - 4, 18);
+        if !self.files.message.is_empty() {
+            let color = if self.files.message_error { WHITE } else { MUTED };
+            canvas.draw_text_clip(msg_rect.x, msg_rect.y, &self.files.message, color, Font::Body, msg_rect);
         }
-        // File rows.
-        let row_h = 24;
-        let visible = ((body.bottom() - 8 - list_y).max(row_h) / row_h) as usize;
+        // File rows: 28 px rows, a white fill with black text for selection.
+        let visible = ((Self::files_list_clip(body, list_y).h - 8).max(FILES_ROW_H) / FILES_ROW_H) as usize;
         let scroll = self.files.scroll.min(self.files.entries.len().saturating_sub(1));
-        let list_clip = Rect::new(body.x + 6, list_y, body.w - 12, body.bottom() - list_y - 6);
-        canvas.fill_rect_clip(list_clip, body, EDITOR_BG);
-        canvas.stroke_rect_clip(list_clip, body, BORDER);
+        let list_clip = Self::files_list_clip(body, list_y);
+        canvas.fill_rect_clip(list_clip, body, FIELD);
+        canvas.stroke_rect_clip(list_clip, body, HAIRLINE);
         for (row, idx) in (scroll..self.files.entries.len()).take(visible).enumerate() {
             let entry = &self.files.entries[idx];
-            let ry = list_y + 4 + row as i32 * row_h;
-            let row_rect = Rect::new(list_clip.x + 2, ry - 2, list_clip.w - 4, row_h);
+            let ry = list_y + 4 + row as i32 * FILES_ROW_H;
+            let row_rect = Rect::new(list_clip.x + 2, ry, list_clip.w - 4, FILES_ROW_H - 2);
             let selected = idx == self.files.selected;
             if selected {
-                canvas.fill_rect_clip(row_rect, list_clip, SELECT);
+                canvas.fill_rect_clip(row_rect, list_clip, WHITE);
             }
             let marker = if entry.is_dir { "DIR" } else { "FILE" };
+            let (marker_color, name_color, size_color) = if selected {
+                (INK, INK, INK)
+            } else if entry.is_dir {
+                (MUTED, WHITE, MUTED)
+            } else {
+                (FAINT, TEXT, MUTED)
+            };
             canvas.draw_text_clip(
-                row_rect.x + 8,
-                ry + 2,
+                row_rect.x + 10,
+                ry + 5,
                 marker,
-                if entry.is_dir { ACCENT } else { FAINT },
+                marker_color,
                 Font::Body,
                 list_clip,
             );
@@ -1577,20 +2060,20 @@ impl App {
                 entry.name.clone()
             };
             canvas.draw_text_clip(
-                row_rect.x + 54,
-                ry + 2,
+                row_rect.x + 58,
+                ry + 5,
                 &name,
-                if entry.is_dir { ACCENT } else { TEXT },
+                name_color,
                 Font::Body,
                 list_clip,
             );
             if !entry.is_dir && !entry.is_parent {
                 let size = format!("{} B", entry.size);
                 canvas.draw_text_right(
-                    row_rect.right() - 8,
-                    ry + 2,
+                    row_rect.right() - 10,
+                    ry + 5,
                     &size,
-                    DIM,
+                    size_color,
                     Font::Body,
                     list_clip,
                 );
@@ -1598,19 +2081,19 @@ impl App {
         }
         if self.files.entries.is_empty() {
             canvas.draw_text_clip(
-                list_clip.x + 12,
-                list_y + 12,
+                list_clip.x + 14,
+                list_y + 14,
                 "(empty folder)",
-                DIM,
+                MUTED,
                 Font::Body,
                 list_clip,
             );
         }
-        let hint_rect = Rect::new(body.x + 10, body.bottom() - 24, body.w - 20, 18);
+        let hint_rect = Rect::new(body.x + 14, body.bottom() - 24, body.w - 28, 18);
         canvas.draw_text_clip(
             hint_rect.x,
             hint_rect.y,
-            if active { "Click/Enter opens. Text files open in Edit. Refresh rereads the folder." } else { "Up/Down select. Enter opens. Text files open in Edit." },
+            if active { "Click or Enter opens. Refresh rereads." } else { "Up/Down select. Enter opens." },
             FAINT,
             Font::Body,
             hint_rect,
@@ -1619,22 +2102,30 @@ impl App {
 
     fn edit_text_area(win: &WindowState) -> (Rect, Rect, Rect) {
         let body = Self::body_of(win);
-        let inner = body.inset(8, 8);
+        let inner = body.inset(12, 12);
         let status = Rect::new(inner.x, inner.bottom() - 24, inner.w, 24);
-        let text = Rect::new(inner.x, inner.y, inner.w, inner.h - 26);
+        let text = Rect::new(inner.x, inner.y, inner.w, inner.h - 32);
         (body, status, text)
+    }
+
+    fn edit_clip(text: Rect) -> Rect {
+        text.inset(10, 8)
+    }
+
+    fn edit_gutter(digits: i32) -> i32 {
+        digits * char_width(Font::Body) + 22
     }
 
     fn draw_edit(&self, canvas: &mut Canvas, win: &WindowState, active: bool) {
         let (body, status, text) = Self::edit_text_area(win);
-        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), WINDOW);
-        canvas.fill_rect_clip(text, body, EDITOR_BG);
-        canvas.stroke_rect_clip(text, body, BORDER);
-        let clip = text.inset(6, 4);
+        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), SURFACE);
+        canvas.fill_rect_clip(text, body, FIELD);
+        canvas.stroke_rect_clip(text, body, HAIRLINE);
+        let clip = Self::edit_clip(text);
         let cw = char_width(Font::Body);
         let lh = line_height(Font::Body);
         let digits = self.edit.lines.len().max(1).to_string().len() as i32;
-        let gutter = digits * cw + 16;
+        let gutter = Self::edit_gutter(digits);
         let rows = (clip.h / lh).max(1) as usize;
         let cursor_row = self.edit.row.min(self.edit.lines.len() - 1);
         let mut scroll = self.edit.scroll;
@@ -1646,7 +2137,7 @@ impl App {
         for (line_no, line) in self.edit.lines.iter().enumerate().skip(scroll).take(rows) {
             let y = clip.y + (line_no - scroll) as i32 * lh;
             let num = format!("{:>width$}", line_no + 1, width = digits as usize);
-            canvas.draw_text_clip(clip.x + 4, y, &num, FAINT, Font::Body, clip);
+            canvas.draw_text_clip(clip.x, y, &num, FAINT, Font::Body, clip);
             let s: String = line.iter().collect();
             let text_clip = Rect::new(clip.x + gutter, clip.y, clip.w - gutter, clip.h);
             canvas.draw_text_clip(clip.x + gutter, y, &s, TEXT, Font::Body, text_clip);
@@ -1654,33 +2145,39 @@ impl App {
                 let col = self.edit.col.min(line.len());
                 let cx = clip.x + gutter + col as i32 * cw;
                 if cx < clip.right() - 2 {
-                    canvas.fill_rect_clip(Rect::new(cx + 1, y + 1, 2, 15), text_clip, ACCENT);
+                    canvas.fill_rect_clip(Rect::new(cx, y + 1, 2, 16), text_clip, WHITE);
                 }
             }
         }
-        // Status bar.
-        canvas.fill_rect(status, TITLE_BG);
-        canvas.fill_rect(Rect::new(status.x, status.y, status.w, 1), BORDER);
+        // Open status row: one hairline, no filled accent bar.
+        canvas.fill_rect(Rect::new(status.x, status.y, status.w, 1), HAIRLINE);
         let modified = if self.edit.modified { " [modified]" } else { "" };
         let left = format!("{}{}", self.edit.path.display(), modified);
-        canvas.draw_text_clip(status.x + 8, status.y + 4, &left, if self.edit.modified { GOLD } else { TEXT }, Font::Body, status);
+        canvas.draw_text_clip(
+            status.x + 2,
+            status.y + 5,
+            &left,
+            if self.edit.modified { WHITE } else { TEXT },
+            Font::Body,
+            status,
+        );
         if !self.edit.message.is_empty() {
-            let msg_x = status.x + 8 + text_width(&left, Font::Body) + 16;
-            let msg_clip = Rect::new(msg_x, status.y, status.right() - msg_x - 110, status.h);
+            let msg_x = status.x + 2 + text_width(&left, Font::Body) + 20;
+            let msg_clip = Rect::new(msg_x, status.y, status.right() - msg_x - 120, status.h);
             if msg_clip.w > 20 {
                 canvas.draw_text_clip(
                     msg_x,
-                    status.y + 4,
+                    status.y + 5,
                     &self.edit.message,
-                    if self.edit.message_error { ERROR } else { ACCENT },
+                    if self.edit.message_error { WHITE } else { MUTED },
                     Font::Body,
                     msg_clip,
                 );
             }
         }
         canvas.draw_text_right(
-            status.right() - 8,
-            status.y + 4,
+            status.right() - 2,
+            status.y + 5,
             "Ctrl+S save",
             FAINT,
             Font::Body,
@@ -1693,7 +2190,7 @@ impl App {
     // -----------------------------------------------------------------------
 
     pub fn handle_pointer_event(&mut self, event: &Event) {
-        if self.input.is_none() {
+        if self.input.is_none() || self.laptop.locked {
             return;
         }
         // Mouse wheel: REL_WHEEL (evdev EV_REL code 8).
@@ -1819,6 +2316,11 @@ impl App {
         }
     }
 
+    /// Public wheel helper for the Wayland window host.
+    pub fn terminal_wheel_pub(&mut self, x: i32, y: i32, delta: i32) {
+        self.terminal_wheel(x, y, delta);
+    }
+
     fn terminal_wheel(&mut self, x: i32, y: i32, delta: i32) {
         let win = self.windows[Kind::Terminal.index()].clone();
         if !win.open || !Self::body_of(&win).contains(x, y) || self.focus != Kind::Terminal {
@@ -1857,7 +2359,7 @@ impl App {
             self.dirty = true;
             return;
         }
-        if y < TOP_HEIGHT {
+        if self.solo.is_none() && y < TOP_HEIGHT {
             for (kind, rect) in self.top_buttons() {
                 if rect.contains(x, y) {
                     self.open_kind(kind);
@@ -1877,7 +2379,16 @@ impl App {
             }
             self.focus_kind(kind);
             if Self::close_rect(&win).contains(x, y) {
+                if self.solo.is_some() {
+                    self.quit = true;
+                }
                 self.close_kind(kind);
+                return;
+            }
+            if Self::min_rect(&win).contains(x, y) {
+                if self.solo.is_some() {
+                    self.minimize_request = true;
+                }
                 return;
             }
             if Self::resize_grip_rect(&win).contains(x, y) {
@@ -1905,6 +2416,11 @@ impl App {
                 Kind::Files => self.files_click(kind, &win, x, y),
                 Kind::Edit => self.edit_click(&win, x, y),
                 Kind::Store => self.store.handle_click(x, y, win.rect),
+                Kind::Settings => {
+                    if self.laptop.settings_click(x, y, win.rect, true) {
+                        self.net_on = read_network_state();
+                    }
+                }
             }
             return;
         }
@@ -1934,11 +2450,11 @@ impl App {
             return;
         }
         let body = Self::body_of(win);
-        let list_clip = Rect::new(body.x + 6, list_y, body.w - 12, body.bottom() - list_y - 6);
+        let list_clip = Self::files_list_clip(body, list_y);
         if !list_clip.contains(x, y) {
             return;
         }
-        let row = ((y - list_y - 4) / 24).max(0) as usize;
+        let row = ((y - list_y - 4).max(0) / FILES_ROW_H) as usize;
         let idx = self.files.scroll + row;
         if idx >= self.files.entries.len() {
             return;
@@ -1964,6 +2480,25 @@ impl App {
             self.dirty = true;
             return;
         }
+        if self.solo.is_some() {
+            // Files and Edit are separate Wayland windows: ask the Edit app
+            // window to open the file (it is launched if it is not running).
+            let bin = std::env::var("RIGEL_SHELL_BIN").unwrap_or_else(|_| "/usr/bin/rigel-shell".into());
+            let ok = Command::new(&bin)
+                .args(["app", "--app", "edit", "--file"])
+                .arg(&entry.path)
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if ok {
+                log_line(&format!("Rigel Files: opened {} in Edit", entry.path.display()));
+            } else {
+                self.files.message = format!("Could not open {} in Edit", entry.path.display());
+                self.files.message_error = true;
+            }
+            self.dirty = true;
+            return;
+        }
         match EditBuffer::open(&entry.path) {
             Ok(edit) => {
                 self.edit = edit;
@@ -1980,14 +2515,14 @@ impl App {
 
     fn edit_click(&mut self, win: &WindowState, x: i32, y: i32) {
         let (_body, _status, text) = Self::edit_text_area(win);
-        let clip = text.inset(6, 4);
+        let clip = Self::edit_clip(text);
         if !clip.contains(x, y) {
             return;
         }
         let cw = char_width(Font::Body).max(1);
         let lh = line_height(Font::Body).max(1);
         let digits = self.edit.lines.len().max(1).to_string().len() as i32;
-        let gutter = digits * cw + 16;
+        let gutter = Self::edit_gutter(digits);
         let rows = (clip.h / lh).max(1) as usize;
         let cursor_row = self.edit.row.min(self.edit.lines.len() - 1);
         let mut scroll = self.edit.scroll;
@@ -2041,6 +2576,15 @@ impl App {
         if !pressed {
             return;
         }
+        if self.laptop.locked {
+            self.laptop.handle_lock_key(code, self.shift);
+            self.dirty = true;
+            return;
+        }
+        if matches!(code, 224 | 225 | 113 | 114 | 115) && self.laptop.handle_hotkey(code) {
+            self.dirty = true;
+            return;
+        }
         if self.installer.open {
             self.installer.handle_key(code, self.shift, value);
             self.dirty = true;
@@ -2052,8 +2596,9 @@ impl App {
             self.dirty = true;
             return;
         }
-        // Global shortcuts.
-        if self.alt {
+        // Global shortcuts (framebuffer desktop only; the Wayland session
+        // handles Alt+N, Alt+Tab and Alt+F4 in the compositor).
+        if self.alt && self.solo.is_none() {
             match code {
                 2 => {
                     self.open_kind(Kind::Terminal);
@@ -2071,6 +2616,11 @@ impl App {
                 // the shortcut shown in the docs; Alt+4 is the next free slot.
                 5 | 6 => {
                     self.open_kind(Kind::Store);
+                    return;
+                }
+                // Alt+6 opens Settings (Wi-Fi picker + touchpad toggles).
+                7 => {
+                    self.open_kind(Kind::Settings);
                     return;
                 }
                 _ => {}
@@ -2144,6 +2694,12 @@ impl App {
                 if self.store.handle_key(code, self.shift, self.ctrl, rect) {
                     self.dirty = true;
                 }
+            }
+            Kind::Settings => {
+                self.laptop.settings_key(code, self.shift);
+                self.net_on = read_network_state();
+                self.store.set_network(self.net_on);
+                self.dirty = true;
             }
         }
     }

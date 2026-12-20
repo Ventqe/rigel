@@ -1,8 +1,14 @@
 //! GTK3 + WebKitGTK 4.1 browser window for Rigel Browser.
 //!
-//! Graphite and teal, square corners. No telemetry, no accounts, no network
-//! request until the person opens a page. History and bookmarks live in local
-//! plain files (see storage.rs).
+//! Black and white minimalist (Rigel Mono), square corners. The palette and
+//! type scale live in one place: `linux/desktop/src/theme.rs`, shared with the
+//! desktop. No telemetry, no accounts, no network request until the person
+//! opens a page. History and bookmarks live in local plain files (see
+//! storage.rs).
+
+#[allow(dead_code)]
+#[path = "../../linux/desktop/src/theme.rs"]
+mod theme;
 
 use std::cell::RefCell;
 use std::fs;
@@ -35,40 +41,166 @@ const OFFLINE_HTML: &str = include_str!("offline.html");
 /// Honest, stable user agent: WebKitGTK with a Rigel token at the end.
 pub const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15 RigelBrowser/0.1";
 
-const CSS: &str = r#"
-* { border-radius: 0; text-shadow: none; -gtk-icon-shadow: none; }
-window, .rb-root { background-color: #15171a; color: #e6e9ec; }
-button {
+fn theme_hex(color: u32) -> String {
+    format!("#{color:06x}")
+}
+
+/// GTK chrome for Rigel Browser. Every colour comes from the shared theme;
+/// there are no literal colour values here. Flat, square, 1 px hairlines.
+fn browser_css() -> String {
+    let bg = theme_hex(theme::DESKTOP);
+    let surface = theme_hex(theme::SURFACE);
+    let title_bar = theme_hex(theme::TITLE_BAR);
+    let panel = theme_hex(theme::PANEL);
+    let field = theme_hex(theme::FIELD);
+    let hairline = theme_hex(theme::HAIRLINE);
+    let hairline_strong = theme_hex(theme::HAIRLINE_STRONG);
+    let white = theme_hex(theme::WHITE);
+    let text = theme_hex(theme::TEXT);
+    let muted = theme_hex(theme::MUTED);
+    let disabled = theme_hex(theme::DISABLED);
+    let ink = theme_hex(theme::INK);
+    let mono = "\"Liberation Mono\", \"DejaVu Sans Mono\", monospace";
+    format!(
+        r#"
+* {{ border-radius: 0; text-shadow: none; -gtk-icon-shadow: none; box-shadow: none; background-image: none; }}
+window, .rb-root {{ background-color: {bg}; color: {text}; font-family: {mono}; font-size: 14px; }}
+button {{
   background-image: none;
-  background-color: #23272d;
-  color: #e6e9ec;
-  border: 1px solid #2f343b;
-  padding: 5px 10px;
+  background-color: {panel};
+  color: {text};
+  border: 1px solid {hairline};
+  border-radius: 0;
+  padding: 6px 12px;
   min-height: 0;
   min-width: 0;
   box-shadow: none;
   text-shadow: none;
+  font-family: {mono};
+  font-size: 14px;
+  font-weight: normal;
+}}
+button:hover {{ background-color: {white}; color: {ink}; border-color: {white}; }}
+button:active, button:checked {{ background-color: {white}; color: {ink}; border-color: {white}; }}
+button:disabled {{ color: {disabled}; border-color: {hairline}; background-color: {surface}; }}
+button:focus {{ border-color: {white}; }}
+entry {{
+  background-image: none;
+  background-color: {field};
+  color: {text};
+  border: 1px solid {hairline};
+  border-radius: 0;
+  padding: 6px 10px;
+  min-height: 0;
+  box-shadow: none;
+  text-shadow: none;
+  font-family: {mono};
+  font-size: 14px;
+}}
+entry:focus {{ border-color: {white}; }}
+selection {{ background-color: {white}; color: {ink}; }}
+
+.rb-tabs {{ background-color: {field}; border-bottom: 1px solid {hairline}; padding: 0 8px; }}
+.rb-tab {{
+  background-color: {bg};
+  border: 1px solid {hairline};
+  border-bottom: none;
+  border-top: 2px solid {bg};
+  margin: 6px 0 0 0;
+}}
+.rb-tab-active {{ background-color: {surface}; border-top: 2px solid {white}; }}
+.rb-tab-title {{
+  background-color: transparent;
+  border: none;
+  color: {muted};
+  padding: 7px 12px;
+  font-weight: normal;
+}}
+.rb-tab-title:hover {{ background-color: {white}; color: {ink}; border: none; }}
+.rb-tab-active .rb-tab-title {{ color: {text}; font-weight: bold; }}
+.rb-tab-active .rb-tab-title:hover {{ background-color: {white}; color: {ink}; }}
+.rb-tab-close {{
+  background-color: transparent;
+  border: none;
+  color: {muted};
+  padding: 7px 10px;
+  font-weight: normal;
+}}
+.rb-tab-close:hover {{ color: {ink}; background-color: {white}; border-color: {white}; }}
+.rb-tab-new {{
+  background-color: {panel};
+  border: 1px solid {hairline};
+  color: {text};
+  padding: 5px 12px;
+  margin: 6px 0 6px 6px;
+  font-weight: bold;
+}}
+.rb-tab-new:hover {{ background-color: {white}; color: {ink}; border-color: {white}; }}
+
+.rb-toolbar {{ background-color: {surface}; padding: 8px 12px; border-bottom: 1px solid {hairline}; }}
+.rb-address {{ background-color: {field}; color: {text}; border: 1px solid {hairline}; padding: 6px 10px; box-shadow: none; }}
+.rb-address:focus {{ border-color: {white}; }}
+.rb-find {{ background-color: {title_bar}; padding: 8px 12px; border-bottom: 1px solid {hairline}; }}
+.rb-status {{ background-color: {field}; color: {muted}; border-top: 1px solid {hairline}; padding: 6px 12px; font-size: 12px; }}
+
+popover, .popover, popover.background {{ background-color: {panel}; border: 1px solid {hairline_strong}; box-shadow: none; }}
+popover > arrow {{ background-color: {panel}; border: 1px solid {hairline_strong}; }}
+.rb-menu-item {{
+  background-color: transparent;
+  border: none;
+  border-bottom: 1px solid {hairline};
+  padding: 8px 12px;
+  color: {text};
+  font-weight: normal;
+}}
+.rb-menu-item:hover {{ background-color: {white}; color: {ink}; border-color: {white}; }}
+.rb-menu-title {{ color: {muted}; padding: 10px 12px; font-size: 12px; }}
+
+scrollbar {{ background-color: {field}; border: none; }}
+scrollbar trough {{ background-color: {field}; border: none; }}
+scrollbar slider {{
+  background-color: {hairline_strong};
+  border: none;
+  border-radius: 0;
+  min-width: 8px;
+  min-height: 8px;
+}}
+scrollbar slider:hover {{ background-color: {white}; }}
+tooltip {{ background-color: {panel}; color: {text}; border: 1px solid {hairline_strong}; border-radius: 0; }}
+"#,
+        bg = bg,
+        surface = surface,
+        title_bar = title_bar,
+        panel = panel,
+        field = field,
+        hairline = hairline,
+        hairline_strong = hairline_strong,
+        white = white,
+        text = text,
+        muted = muted,
+        disabled = disabled,
+        ink = ink,
+        mono = mono,
+    )
 }
-button:hover { background-color: #2c3138; border-color: #2fd3c4; }
-button:disabled { color: #5d6670; border-color: #22262b; background-color: #1a1d21; }
-.rb-tabs { background-color: #101215; border-bottom: 1px solid #2a2e34; }
-.rb-tab { background-color: #171a1e; border: 1px solid #2a2e34; border-bottom: none; border-top: 2px solid #171a1e; margin: 4px 2px 0 2px; }
-.rb-tab-active { background-color: #23272d; border-top: 2px solid #2fd3c4; }
-.rb-tab-title { background-color: transparent; border: none; color: #9aa3ad; padding: 5px 10px; }
-.rb-tab-active .rb-tab-title { color: #e6e9ec; }
-.rb-tab-close { background-color: transparent; border: none; color: #7f8a95; padding: 2px 8px; }
-.rb-tab-close:hover { color: #f2f4f6; background-color: #4a2226; border-color: #4a2226; }
-.rb-tab-new { background-color: #171a1e; border: 1px solid #2a2e34; color: #2fd3c4; padding: 4px 12px; margin: 4px 6px 0 4px; font-weight: 700; }
-.rb-toolbar { background-color: #1b1e22; padding: 6px 8px; }
-.rb-address { background-color: #101215; color: #e6e9ec; border: 1px solid #2f343b; padding: 5px 8px; box-shadow: none; }
-.rb-address:focus { border-color: #2fd3c4; }
-.rb-find { background-color: #1b1e22; padding: 5px 8px; border-top: 1px solid #2a2e34; }
-.rb-status { background-color: #101215; color: #2fd3c4; border-top: 1px solid #2a2e34; padding: 4px 10px; }
-popover, .popover { background-color: #1b1e22; border: 1px solid #2fd3c4; }
-.rb-menu-item { background-color: transparent; border: none; border-bottom: 1px solid #262b31; padding: 6px 10px; color: #e6e9ec; }
-.rb-menu-item:hover { background-color: #23272d; }
-.rb-menu-title { color: #8f9aa5; padding: 8px 10px; }
-"#;
+
+/// Replace palette tokens in the local pages from the one shared theme file.
+fn themed_page(template: &str) -> String {
+    template
+        .replace("__BG__", &theme_hex(theme::DESKTOP))
+        .replace("__SURFACE__", &theme_hex(theme::SURFACE))
+        .replace("__TITLE_BAR__", &theme_hex(theme::TITLE_BAR))
+        .replace("__PANEL__", &theme_hex(theme::PANEL))
+        .replace("__FIELD__", &theme_hex(theme::FIELD))
+        .replace("__HAIRLINE_STRONG__", &theme_hex(theme::HAIRLINE_STRONG))
+        .replace("__HAIRLINE__", &theme_hex(theme::HAIRLINE))
+        .replace("__WHITE__", &theme_hex(theme::WHITE))
+        .replace("__TEXT__", &theme_hex(theme::TEXT))
+        .replace("__MUTED__", &theme_hex(theme::MUTED))
+        .replace("__FAINT__", &theme_hex(theme::FAINT))
+        .replace("__DISABLED__", &theme_hex(theme::DISABLED))
+        .replace("__INK__", &theme_hex(theme::INK))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LocalKind {
@@ -138,6 +270,28 @@ struct AppState {
 pub struct Options {
     pub start_url: Option<String>,
     pub data_dir: PathBuf,
+    pub software_render: bool,
+}
+
+/// WebKitGTK on Wayland uses DMA-BUF and the GPU renderer when a DRM render
+/// node exists and the driver supports it. On a machine without /dev/dri, or
+/// when the user passes `--software-render` (or sets
+/// RIGEL_BROWSER_SOFTWARE_RENDER=1), fall back to the software path so the
+/// browser still opens on virtio-gpu without virgl and in Xvfb tests.
+/// Acceleration stays enabled otherwise.
+fn configure_rendering(mut software_render: bool) {
+    if std::env::var_os("RIGEL_BROWSER_SOFTWARE_RENDER").map(|v| !v.is_empty()).unwrap_or(false) {
+        software_render = true;
+    }
+    let has_dri = std::path::Path::new("/dev/dri").exists();
+    if software_render || !has_dri {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+        }
+        log("RIGEL_BROWSER_RENDER software=1 (no DMA-BUF GPU path)");
+    } else {
+        log("RIGEL_BROWSER_RENDER software=0 (GPU DMA-BUF when available)");
+    }
 }
 
 fn log(msg: &str) {
@@ -204,27 +358,47 @@ fn error_page(message: &str) -> String {
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\">\
-         <title>Rigel Browser - Could not load page</title>\
-         <style>html,body{{margin:0;background:#15171a;color:#e6e9ec;font-family:\"Liberation Sans\",sans-serif;}}\
-         .wrap{{max-width:760px;margin:0 auto;padding:64px 28px;}}\
-         .mark{{color:#2fd3c4;letter-spacing:4px;font-size:13px;font-weight:700;margin-bottom:18px;}}\
-         h1{{font-size:32px;margin:0 0 14px 0;}}\
-         .rule{{height:2px;background:#2fd3c4;width:64px;margin:0 0 24px 0;}}\
-         p{{color:#c3cad1;font-size:16px;line-height:1.55;}}\
-         code{{background:#1f2227;color:#2fd3c4;padding:1px 5px;}}</style></head>\
-         <body><div class=\"wrap\"><div class=\"mark\">RIGEL BROWSER</div>\
-         <h1>Could not load the page</h1><div class=\"rule\"></div>\
-         <p>The page did not load: <code>{escaped}</code></p>\
-         <p>Check the address, the network state (<code>rigel-net status</code>) and try Reload.</p>\
-         </div></body></html>"
-    )
+    let template = r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rigel Browser - Could not load page</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: __BG__; color: __TEXT__; }
+  * { box-sizing: border-box; }
+  body { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; font-size: 14px; line-height: 1.6; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 72px 40px 48px 40px; }
+  .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid __WHITE__; padding-bottom: 16px; margin-bottom: 40px; }
+  .mark { color: __WHITE__; font-size: 14px; letter-spacing: 0.24em; font-weight: 700; }
+  .meta { color: __FAINT__; font-size: 12px; letter-spacing: 0.12em; }
+  h1 { font-size: 32px; line-height: 1.2; font-weight: 700; margin: 0 0 24px 0; color: __TEXT__; }
+  p { color: __MUTED__; font-size: 14px; line-height: 1.65; margin: 0 0 16px 0; max-width: 66ch; }
+  code { background: __PANEL__; color: __TEXT__; padding: 2px 6px; font-family: inherit; font-size: 0.92em; }
+  .foot { color: __FAINT__; font-size: 12px; border-top: 1px solid __HAIRLINE__; padding-top: 16px; margin-top: 32px; }
+  @media (max-width: 640px) {
+    .wrap { padding: 40px 24px 32px 24px; }
+    h1 { font-size: 32px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="masthead"><div class="mark">RIGEL BROWSER</div><div class="meta">LOCAL PAGE</div></div>
+  <h1>Could not load the page</h1>
+  <p>The page did not load: <code>__MESSAGE__</code></p>
+  <p>Check the address, the network state (<code>rigel-net status</code>) and try Reload.</p>
+  <p class="foot">No telemetry. No accounts. Nothing is sent while Rigel networking is off.</p>
+</div>
+</body>
+</html>"#;
+    themed_page(template).replace("__MESSAGE__", &escaped)
 }
 
 fn load_css() {
     let provider = gtk::CssProvider::new();
-    if let Err(err) = provider.load_from_data(CSS.as_bytes()) {
+    let css = browser_css();
+    if let Err(err) = provider.load_from_data(css.as_bytes()) {
         eprintln!("rigel-browser: CSS warning: {err}");
     }
     if let Some(screen) = gdk::Screen::default() {
@@ -237,6 +411,16 @@ fn load_css() {
 }
 
 pub fn run(opts: Options) -> i32 {
+    configure_rendering(opts.software_render);
+    // Give the Wayland compositor a stable application id (labwc window rules
+    // match app_id="rigel-browser"). GDK 3 Wayland takes it from prgname.
+    unsafe {
+        extern "C" {
+            fn g_set_prgname(prgname: *const std::os::raw::c_char);
+        }
+        let name = b"rigel-browser\0";
+        g_set_prgname(name.as_ptr() as *const std::os::raw::c_char);
+    }
     if gtk::init().is_err() {
         eprintln!(
             "rigel-browser: could not start GTK. Check DISPLAY or WAYLAND_DISPLAY."
@@ -268,7 +452,7 @@ pub fn run(opts: Options) -> i32 {
     root.pack_start(&tabs_row, false, false, 0);
 
     // Navigation row.
-    let nav = GtkBox::new(Orientation::Horizontal, 6);
+    let nav = GtkBox::new(Orientation::Horizontal, 8);
     add_class(&nav, "rb-toolbar");
     let back = Button::with_label("Back");
     back.set_tooltip_text(Some("Go back"));
@@ -295,7 +479,7 @@ pub fn run(opts: Options) -> i32 {
     root.pack_start(&nav, false, false, 0);
 
     // Library row: bookmarks, history, clear history, find.
-    let library = GtkBox::new(Orientation::Horizontal, 6);
+    let library = GtkBox::new(Orientation::Horizontal, 8);
     add_class(&library, "rb-toolbar");
     let bookmarks_btn = Button::with_label("Bookmarks");
     let history_btn = Button::with_label("History");
@@ -315,7 +499,7 @@ pub fn run(opts: Options) -> i32 {
     root.pack_start(&library, false, false, 0);
 
     // Find bar (hidden until Ctrl+F or Find).
-    let find_bar = GtkBox::new(Orientation::Horizontal, 6);
+    let find_bar = GtkBox::new(Orientation::Horizontal, 8);
     add_class(&find_bar, "rb-find");
     let find_caption = Label::new(Some("Find in page:"));
     let find_entry = Entry::new();
@@ -1205,7 +1389,8 @@ fn show_html_for_tab(
 }
 
 fn show_home_in_tab(st: &Rc<RefCell<AppState>>, index: usize) {
-    show_html_for_tab(st, index, LocalKind::Home, HOME_HTML, None);
+    let page = themed_page(HOME_HTML);
+    show_html_for_tab(st, index, LocalKind::Home, &page, None);
     let s = st.borrow();
     if index == s.active {
         if net::network_is_off() {
@@ -1217,7 +1402,8 @@ fn show_home_in_tab(st: &Rc<RefCell<AppState>>, index: usize) {
 }
 
 fn show_offline_in_tab(st: &Rc<RefCell<AppState>>, index: usize, attempted: &str) {
-    show_html_for_tab(st, index, LocalKind::Offline, OFFLINE_HTML, Some(attempted));
+    let page = themed_page(OFFLINE_HTML);
+    show_html_for_tab(st, index, LocalKind::Offline, &page, Some(attempted));
     let s = st.borrow();
     if index == s.active {
         s.status.set_text(

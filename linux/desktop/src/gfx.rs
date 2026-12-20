@@ -8,32 +8,9 @@ use std::os::raw::{c_int, c_ulong, c_void};
 
 use noto_sans_mono_bitmap::{FontWeight, RasterHeight, get_raster};
 
-pub type Rgb = u32;
-
-pub const BG: Rgb = 0x25282d;
-pub const BG_DARK: Rgb = 0x1c1f24;
-pub const TOP: Rgb = 0x171a1f;
-pub const TOP_LINE: Rgb = 0x19e0d0;
-pub const PANEL: Rgb = 0x2d3138;
-pub const WINDOW: Rgb = 0x20242a;
-pub const EDITOR_BG: Rgb = 0x181b20;
-pub const TITLE_BG: Rgb = 0x2a2f36;
-pub const BORDER: Rgb = 0x3a4048;
-pub const ACCENT: Rgb = 0x19e0d0;
-pub const ACCENT_DIM: Rgb = 0x0f5c58;
-pub const TEXT: Rgb = 0xf2f5f7;
-pub const DIM: Rgb = 0x9aa7b2;
-pub const FAINT: Rgb = 0x626c77;
-pub const GOLD: Rgb = 0xf2c14e;
-pub const GOLD_BG: Rgb = 0x3a3417;
-pub const CLOSE: Rgb = 0xc05656;
-pub const SELECT: Rgb = 0x124a48;
-pub const ERROR: Rgb = 0xf3b0a8;
-pub const SHADOW: Rgb = 0x101216;
-
-pub fn rgb(r: u8, g: u8, b: u8) -> Rgb {
-    ((r as u32) << 16) | ((g as u32) << 8) | b as u32
-}
+// One palette for the whole desktop: see `theme.rs`. Re-exported here so
+// existing drawing code can import colours next to Canvas, Rect and Font.
+pub use crate::theme::*;
 
 impl Canvas {
     #[inline]
@@ -101,6 +78,7 @@ impl Rect {
 pub enum Font {
     Body,
     Title,
+    Heading,
     Brand,
 }
 
@@ -109,14 +87,27 @@ impl Font {
         match self {
             Font::Body => RasterHeight::Size16,
             Font::Title => RasterHeight::Size20,
+            Font::Heading => RasterHeight::Size24,
             Font::Brand => RasterHeight::Size32,
+        }
+    }
+
+    fn weight(self) -> FontWeight {
+        match self {
+            Font::Body => FontWeight::Regular,
+            Font::Title | Font::Heading | Font::Brand => FontWeight::Bold,
         }
     }
 }
 
 pub fn char_width(font: Font) -> i32 {
     let h = font.raster_height();
-    get_raster('M', FontWeight::Regular, h).map(|c| c.width() as i32 + 1).unwrap_or(9)
+    get_raster('M', font.weight(), h).map(|c| c.width() as i32 + 1).unwrap_or(match font {
+        Font::Body => 9,
+        Font::Title => 11,
+        Font::Heading => 13,
+        Font::Brand => 18,
+    })
 }
 
 pub fn text_width(text: &str, font: Font) -> i32 {
@@ -125,9 +116,10 @@ pub fn text_width(text: &str, font: Font) -> i32 {
 
 pub fn line_height(font: Font) -> i32 {
     match font {
-        Font::Body => 18,
-        Font::Title => 24,
-        Font::Brand => 38,
+        Font::Body => LINE_BODY,
+        Font::Title => LINE_TITLE,
+        Font::Heading => LINE_HEADING,
+        Font::Brand => LINE_DISPLAY,
     }
 }
 
@@ -274,8 +266,8 @@ impl Canvas {
         }
     }
 
-    /// Draws the Rigel beacon mark: a four-point star in teal and white with a
-    /// dark keyhole in the centre. `radius` is the distance from centre to tip.
+    /// Draws the Rigel beacon mark: a four-point white star with a black
+    /// keyhole in the centre. `radius` is the distance from centre to tip.
     pub fn draw_mark(&mut self, cx: i32, cy: i32, radius: f32, alpha: u8) {
         let r = radius;
         let r_in = r * 0.21;
@@ -291,20 +283,20 @@ impl Canvas {
         let nw = (fx - r_in, fy - r_in);
         let c = (fx, fy);
         let apex = [
-            (c, nw, top, ACCENT),
-            (c, top, ne, TEXT),
-            (c, ne, right, ACCENT),
-            (c, right, se, TEXT),
-            (c, se, bottom, ACCENT),
-            (c, bottom, sw, TEXT),
-            (c, sw, left, ACCENT),
-            (c, left, nw, TEXT),
+            (c, nw, top, WHITE),
+            (c, top, ne, WHITE),
+            (c, ne, right, WHITE),
+            (c, right, se, WHITE),
+            (c, se, bottom, WHITE),
+            (c, bottom, sw, WHITE),
+            (c, sw, left, WHITE),
+            (c, left, nw, WHITE),
         ];
         for (a, b, cc, color) in apex {
             self.fill_triangle(a, b, cc, color, alpha);
         }
         // Keyhole: round head plus a short widening stem.
-        let hole = BG_DARK;
+        let hole = BLACK;
         let head_y = fy - r * 0.015;
         self.fill_circle(cx, head_y.round() as i32, r * 0.185, hole, alpha);
         let stem_top = fy + r * 0.09;
@@ -325,10 +317,6 @@ impl Canvas {
             hole,
             alpha,
         );
-        // Teal collar around the keyhole makes the dark hole read clearly.
-        if alpha == 255 {
-            // (the circle above already covers the centre; no extra ring needed)
-        }
     }
 
     pub fn draw_text(&mut self, x: i32, y: i32, text: &str, color: Rgb) {
@@ -346,7 +334,7 @@ impl Canvas {
         let mut pen_x = x;
         for ch in text.chars() {
             let ch = if ch == '\t' { ' ' } else { ch };
-            if let Some(glyph) = get_raster(ch, FontWeight::Regular, size) {
+            if let Some(glyph) = get_raster(ch, font.weight(), size) {
                 let raster = glyph.raster();
                 for (row, line) in raster.iter().enumerate() {
                     let py = y + row as i32;

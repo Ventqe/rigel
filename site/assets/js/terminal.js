@@ -49,8 +49,8 @@
     ],
     'cat /etc/os-release': [
       ['out', 'NAME="Rigel"'],
-      ['out', 'PRETTY_NAME="Rigel 0.22"'],
-      ['out', 'VERSION="0.22 (Laptop Hardware Pass)"'],
+      ['out', 'PRETTY_NAME="Rigel 0.24"'],
+      ['out', 'VERSION="0.24 (Monochrome)"'],
       ['out', 'ID=rigel'],
       ['out', 'ID_LIKE=arch'],
       ['dim', 'preview: example output']
@@ -75,11 +75,11 @@
     ],
     'rigel-setup': [
       ['out', 'Rigel Setup is not part of this web preview.'],
-      ['dim', 'It runs on the live image. See the 0.18 setup capture above.']
+      ['dim', 'It runs on the live image. See the setup and install captures on the Desktop page.']
     ],
     'rigel-install': [
       ['out', 'Rigel Install is not part of this web preview.'],
-      ['dim', 'It runs on the live image. See the setup and install section above.']
+      ['dim', 'It runs on the live image. See the setup and install captures on the Desktop page.']
     ],
     'rigel-store': [
       ['out', 'Rigel Store is a window in the Rigel desktop on the live image.'],
@@ -112,7 +112,7 @@
     ],
     'rigel-browser': [
       ['out', 'Rigel Browser is a separate app on the live image.'],
-      ['dim', 'It opens a local start page with the network off. Try rigel-browser --version.']
+      ['dim', 'It opens a local start page in the Wayland session with the network off. Try rigel-browser --version.']
     ],
     'rigel-browser --version': [
       ['out', 'Rigel Browser 0.1.0 (WebKitGTK 4.1 engine; Servo backend planned)']
@@ -124,7 +124,7 @@
     'rigel-browser --url https://example.com': [
       ['out', 'Network is off. Rigel Browser shows its local Network is off page.'],
       ['out', 'Nothing is sent until you run rigel-net on.'],
-      ['dim', 'preview: example output. The real window needs X11 or Wayland.']
+      ['dim', 'preview: example output. The real window opens in the Wayland session.']
     ],
     'claude --version': [
       ['out', '2.1.353 (Claude Code)']
@@ -156,7 +156,7 @@
     'pacman -Q': [
       ['out', 'linux 7.3.9.arch1-1'],
       ['out', 'pacman 7.0.0-1'],
-      ['out', 'rigel-desktop 0.22-1'],
+      ['out', 'rigel-desktop 0.24-1'],
       ['out', 'git 2.56.1-1'],
       ['out', 'nodejs 26.15.1-1'],
       ['out', 'python 3.14.10-1'],
@@ -202,7 +202,7 @@
   var COMMANDS = Object.keys(OUTPUTS).concat(['clear']).sort();
 
   var BANNER = [
-    ['boot', 'Rigel 0.22 "Laptop Hardware Pass" / tty1'],
+    ['boot', 'Rigel 0.24 "Monochrome" / tty1'],
     ['boot', 'Linux 7.3.9-arch1-1 x86_64'],
     ['dim', 'Network is off at boot. Nothing leaves the preview.']
   ];

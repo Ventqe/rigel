@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless QEMU acceptance test for Rigel Browser in the Rigel 0.21 Arch ISO.
+"""Headless QEMU acceptance test for Rigel Browser in the Rigel 0.24 Arch ISO.
 
 Boots the real ISO (build/rigel-arch.iso) under SeaBIOS only, with QEMU user
 networking attached but Rigel networking OFF at boot, then drives the root
@@ -43,20 +43,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import arch_qemu_test as aqt  # noqa: E402  (reuse the proven QEMU/serial helpers)
 
 SCREENSHOT_OUT = BUILD / "rigel-browser.png"
+OFFLINE_SCREENSHOT_OUT = BUILD / "rigel-browser-offline.png"
+HOME_SCREENSHOT_OUT = BUILD / "rigel-browser-start.png"
 LOG_OUT = BUILD / "rigel-browser-test.log"
 
 OFFLINE_SCRIPT = r"""#!/bin/bash
-# Run the browser as user rigel under a private Xvfb display, network OFF.
+# Run the browser as user rigel inside the real Wayland session (labwc),
+# network OFF.
 export HOME=/home/rigel
-unset WAYLAND_DISPLAY
+unset DISPLAY
+RUNTIME=""
+for d in /run/user/[0-9]*; do
+    [ -S "$d/wayland-0" ] && RUNTIME="$d" && break
+done
+if [ -z "$RUNTIME" ]; then
+    echo "RB_OFFLINE_SECONDS=999" > /tmp/rb-offline.meta
+    echo "RB_OFFLINE_USER=none" >> /tmp/rb-offline.meta
+    echo "RB_HISTORY_LINES=none" >> /tmp/rb-offline.meta
+    echo "RB_WAYLAND=missing" >> /tmp/rb-offline.meta
+    echo RB_OFFLINE_DONE
+    exit 1
+fi
+export XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY=wayland-0
 export XDG_DATA_HOME=/home/rigel/.local/share
 rm -rf "$XDG_DATA_HOME/rigel-browser"
-Xvfb :91 -screen 0 1280x800x24 -nolisten tcp -ac >/tmp/rb-xvfb-offline.log 2>&1 &
-XPID=$!
-sleep 2
 START=$(date +%s)
-DISPLAY=:91 WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    rigel-browser --url https://example.com > /tmp/rb-offline.log 2>&1 &
+rigel-browser --url https://example.com > /tmp/rb-offline.log 2>&1 &
 BPID=$!
 for i in $(seq 1 60); do
     grep -q "RIGEL_BROWSER_LOADED" /tmp/rb-offline.log && break
@@ -64,28 +76,60 @@ for i in $(seq 1 60); do
 done
 END=$(date +%s)
 BUSER=$(ps -eo user=,comm= | awk '$2=="rigel-browser"{print $1; exit}')
-DISPLAY=:91 import -window root /tmp/rb-offline.png 2>/dev/null
 kill $BPID 2>/dev/null
 sleep 1
 kill -9 $BPID 2>/dev/null
-kill $XPID 2>/dev/null
 echo "RB_OFFLINE_SECONDS=$((END-START))" > /tmp/rb-offline.meta
 echo "RB_OFFLINE_USER=$BUSER" >> /tmp/rb-offline.meta
+echo "RB_WAYLAND=$WAYLAND_DISPLAY" >> /tmp/rb-offline.meta
 HIST=/home/rigel/.local/share/rigel-browser/history.tsv
 if [ -f "$HIST" ]; then echo "RB_HISTORY_LINES=$(wc -l < "$HIST")" >> /tmp/rb-offline.meta; else echo "RB_HISTORY_LINES=none" >> /tmp/rb-offline.meta; fi
 echo RB_OFFLINE_DONE
 """
 
-ONLINE_SCRIPT = r"""#!/bin/bash
-# Run the browser as user rigel under a private Xvfb display, network ON.
+HOME_SCRIPT = r"""#!/bin/bash
+# Run the browser as user rigel on its local new-tab page under Xvfb.
 export HOME=/home/rigel
 unset WAYLAND_DISPLAY
 export XDG_DATA_HOME=/home/rigel/.local/share
-Xvfb :92 -screen 0 1280x800x24 -nolisten tcp -ac >/tmp/rb-xvfb-online.log 2>&1 &
+Xvfb :93 -screen 0 1280x800x24 -nolisten tcp -ac >/tmp/rb-xvfb-home.log 2>&1 &
 XPID=$!
 sleep 2
-DISPLAY=:92 WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    rigel-browser --url https://example.com > /tmp/rb-online.log 2>&1 &
+DISPLAY=:93 WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
+    rigel-browser > /tmp/rb-home.log 2>&1 &
+BPID=$!
+for i in $(seq 1 40); do
+    grep -q "RIGEL_BROWSER_LOADED url=rigel://home" /tmp/rb-home.log && break
+    sleep 0.5
+done
+sleep 1
+DISPLAY=:93 import -window root /tmp/rb-home.png 2>/dev/null
+kill $BPID 2>/dev/null
+sleep 1
+kill -9 $BPID 2>/dev/null
+kill $XPID 2>/dev/null
+echo RB_HOME_DONE
+"""
+
+ONLINE_SCRIPT = r"""#!/bin/bash
+# Run the browser as user rigel inside the real Wayland session (labwc),
+# network ON. The browser window stays open for the QEMU screendump.
+export HOME=/home/rigel
+unset DISPLAY
+RUNTIME=""
+for d in /run/user/[0-9]*; do
+    [ -S "$d/wayland-0" ] && RUNTIME="$d" && break
+done
+if [ -z "$RUNTIME" ]; then
+    echo "RB_ONLINE_USER=none" > /tmp/rb-online.meta
+    echo "RB_HISTORY_MODE=missing" >> /tmp/rb-online.meta
+    echo "RB_WAYLAND=missing" >> /tmp/rb-online.meta
+    echo RB_ONLINE_DONE
+    exit 1
+fi
+export XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY=wayland-0
+export XDG_DATA_HOME=/home/rigel/.local/share
+nohup rigel-browser --url https://example.com > /tmp/rb-online.log 2>&1 &
 BPID=$!
 for i in $(seq 1 90); do
     grep -q "RIGEL_BROWSER_LOADED" /tmp/rb-online.log && break
@@ -93,12 +137,8 @@ for i in $(seq 1 90); do
 done
 sleep 2
 BUSER=$(ps -eo user=,comm= | awk '$2=="rigel-browser"{print $1; exit}')
-DISPLAY=:92 import -window root /tmp/rb-online.png 2>/dev/null
-kill $BPID 2>/dev/null
-sleep 1
-kill -9 $BPID 2>/dev/null
-kill $XPID 2>/dev/null
 echo "RB_ONLINE_USER=$BUSER" > /tmp/rb-online.meta
+echo "RB_WAYLAND=$WAYLAND_DISPLAY" >> /tmp/rb-online.meta
 HIST=/home/rigel/.local/share/rigel-browser/history.tsv
 if [ -f "$HIST" ]; then stat -c "RB_HISTORY_MODE=%a" "$HIST" >> /tmp/rb-online.meta; else echo "RB_HISTORY_MODE=missing" >> /tmp/rb-online.meta; fi
 echo RB_ONLINE_DONE
@@ -144,8 +184,10 @@ def read_guest_file_b64(serial: aqt.UnixSerial, state: dict, path: str) -> bytes
         raise aqt.TestFailure(f"guest file base64 decode failed: {exc}") from None
 
 
-def parse_and_check_png(data: bytes) -> tuple[int, int, int, int, int]:
-    """Return width, height, bytes, distinct colours, light page pixels."""
+def parse_and_check_png(data: bytes) -> tuple[int, int, int, int, int, int, int, int]:
+    """Return width, height, bytes, distinct colours, light page pixels,
+    plus light, dark and chromatic pixel counts in the top chrome band
+    (the first 136 rows, above the web page, must be monochrome chrome)."""
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise aqt.TestFailure("screenshot is not a PNG")
     pos = 8
@@ -157,9 +199,10 @@ def parse_and_check_png(data: bytes) -> tuple[int, int, int, int, int]:
         pos += 12 + length
         if tag == b"IHDR":
             width, height, bit_depth, color_type = struct.unpack(">IIBB", body[:10])
-            if bit_depth != 8 or color_type not in (2, 6):
+            if bit_depth != 8 or color_type not in (0, 2, 4, 6):
                 raise aqt.TestFailure(f"unexpected PNG format: depth {bit_depth}, type {color_type}")
-            bpp = 3 if color_type == 2 else 4
+            # Grayscale (0/4) is a valid PNG for an all-monochrome frame.
+            bpp = {0: 1, 2: 3, 4: 2, 6: 4}[color_type]
         elif tag == b"IDAT":
             idat.extend(body)
         elif tag == b"IEND":
@@ -192,18 +235,43 @@ def parse_and_check_png(data: bytes) -> tuple[int, int, int, int, int]:
         rows.append(row)
         prev = row
     # Count distinct RGB colours (sampled) and light page pixels in the content
-    # area below the browser chrome (y 220..760).
+    # area below the browser chrome (y 220..760). The top 136 rows are Rigel
+    # Browser chrome (tabs, address bar, bookmarks bar) and must use only
+    # neutral blacks, greys and whites.
     colours = set()
     light_page = 0
+    chrome_light = 0
+    chrome_dark = 0
+    chrome_chromatic = 0
     for y in range(0, height, 2):
         row = rows[y]
         for x in range(0, width, 4):
             off = x * bpp
-            r, g, b = row[off], row[off + 1], row[off + 2]
+            if bpp <= 2:
+                r = g = b = row[off]
+            else:
+                r, g, b = row[off], row[off + 1], row[off + 2]
             colours.add((r >> 3, g >> 3, b >> 3))
             if 220 <= y <= 760 and r > 200 and g > 200 and b > 200:
                 light_page += 1
-    return width, height, len(data), len(colours), light_page
+            if y < 136:
+                if r == g == b:
+                    if r >= 235:
+                        chrome_light += 1
+                    if r <= 80:
+                        chrome_dark += 1
+                if max(r, g, b) - min(r, g, b) >= 24:
+                    chrome_chromatic += 1
+    return (
+        width,
+        height,
+        len(data),
+        len(colours),
+        light_page,
+        chrome_light,
+        chrome_dark,
+        chrome_chromatic,
+    )
 
 
 def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
@@ -222,9 +290,12 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
     try:
         proc = aqt.start_qemu(args, qemu_log)
         serial = aqt.UnixSerial(serial_sock, timeout=30.0)
-        aqt.QemuMonitor(monitor_sock, timeout=30.0).close()
+        monitor = aqt.QemuMonitor(monitor_sock, timeout=30.0)
         serial.wait_for_root_shell(timeout=aqt.SHELL_TIMEOUT)
         print(f"  root shell reached on ttyS0 after {time.time() - started:.1f}s", flush=True)
+        aqt.wait_for_desktop(serial, state, timeout=120.0)
+        aqt.wait_desktop_log(serial, state, "Rigel desktop ready", 90.0)
+        print(f"  Wayland session ready after {time.time() - started:.1f}s", flush=True)
 
         # 1. Binary, packages, engine libraries, desktop entry, version.
         chunk = serial.run_command(
@@ -251,7 +322,7 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
         checks.require(
             f"rigel-browser binary is installed and prints: {rb_ver}",
             rb_file == "yes"
-            and rb_ver.startswith("Rigel Browser 0.1.0")
+            and rb_ver.startswith("Rigel Browser 0.24.0")
             and "WebKitGTK 4.1" in rb_ver,
             pkg_text,
         )
@@ -318,6 +389,17 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
         )
 
         run_script(serial, state, "offline", OFFLINE_SCRIPT, timeout=90.0)
+        # Save the real QEMU/Xvfb offline page screenshot for docs (artifact only).
+        OFFLINE_SCREENSHOT_OUT.write_bytes(
+            read_guest_file_b64(serial, state, "/tmp/rb-offline.png")
+        )
+        state["next"] += 1
+        # Save the real QEMU/Xvfb new-tab page screenshot for docs (artifact only).
+        run_script(serial, state, "home", HOME_SCRIPT, timeout=60.0)
+        HOME_SCREENSHOT_OUT.write_bytes(
+            read_guest_file_b64(serial, state, "/tmp/rb-home.png")
+        )
+        state["next"] += 1
         meta = read_guest_file(serial, state, "/tmp/rb-offline.meta")
         state["next"] += 1
         log = read_guest_file(serial, state, "/tmp/rb-offline.log")
@@ -401,8 +483,16 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
             "network ON: Rigel Browser loads https://example.com with a real page title (Example Domain)",
             "RIGEL_BROWSER_READY engine=webkitgtk-4.1" in log_text
             and "RIGEL_BROWSER_LOADED url=https://example.com/ title=Example Domain" in log_text
-            and aqt.parse_value(meta, "RB_ONLINE_USER") == "rigel",
+            and aqt.parse_value(meta, "RB_ONLINE_USER") == "rigel"
+            and aqt.parse_value(meta, "RB_WAYLAND") == "wayland-0",
             f"elapsed {online_elapsed:.1f}s\n--- meta ---\n{aqt.clean_text(meta)}\n--- browser log ---\n{log_text}",
+        )
+        checks.require(
+            "Rigel Browser runs as a real Wayland toplevel in the labwc session (not Xvfb)",
+            "engine=webkitgtk-4.1" in log_text
+            and "RIGEL_BROWSER_RENDER" in log_text
+            and "Xvfb" not in log_text,
+            log_text,
         )
         checks.require(
             "real visit is stored in the local plain history file (mode 600, url + title)",
@@ -413,20 +503,42 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
             f"meta: {aqt.clean_text(meta)}\nhistory: {hist_text}\nlog: {log_text}",
         )
 
-        png = read_guest_file_b64(serial, state, "/tmp/rb-online.png")
-        state["next"] += 1
-        width, height, size, colours, light_page = parse_and_check_png(png)
-        SCREENSHOT_OUT.write_bytes(png)
+        # Screenshot from the QEMU display (real DRM/KMS output of the session).
+        ppm_path = workdir / "browser-online.ppm"
+        aqt.screendump(monitor, ppm_path)
+        shot_w, shot_h, rgb = aqt.parse_ppm(ppm_path.read_bytes())
+        aqt.write_png(SCREENSHOT_OUT, shot_w, shot_h, rgb)
+        png = SCREENSHOT_OUT.read_bytes()
+        (
+            width,
+            height,
+            size,
+            colours,
+            light_page,
+            chrome_light,
+            chrome_dark,
+            chrome_chromatic,
+        ) = parse_and_check_png(png)
         checks.require(
             f"screenshot saved to build/rigel-browser.png ({width}x{height}, {size} bytes, "
-            f"{colours} sampled colours, {light_page} light page pixels)",
+            f"{colours} sampled colours, {light_page} light page pixels, "
+            f"chrome {chrome_light} white / {chrome_dark} dark / {chrome_chromatic} chromatic pixels)",
             width == 1280
             and height == 800
             and size > 20000
-            and colours > 40
-            and light_page > 2000,
-            f"width={width} height={height} size={size} colours={colours} light_page={light_page}",
+            and colours >= 24
+            and light_page > 2000
+            and chrome_light >= 40
+            and chrome_dark >= 4000
+            and chrome_chromatic == 0,
+            f"width={width} height={height} size={size} colours={colours} light_page={light_page} "
+            f"chrome_light={chrome_light} chrome_dark={chrome_dark} "
+            f"chrome_chromatic={chrome_chromatic}",
         )
+
+        # Close the browser window/process before turning networking off.
+        serial.run_command("pkill -u rigel -x rigel-browser 2>/dev/null; sleep 1; true", state["next"])
+        state["next"] += 1
 
         # 6. Turn networking off again and re-check.
         chunk = serial.run_command(

@@ -1,3 +1,3 @@
-Put your coding projects in this folder while you try Rigel 0.21, or install Rigel to a disk with rigel-install.
+Put your coding projects in this folder while you try Rigel 0.24, or install Rigel to a disk with rigel-install.
 
 Everything in the live session is in RAM and is lost at shutdown.

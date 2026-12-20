@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use crate::app::{log_line, version};
 use crate::gfx::{
-    ACCENT, ACCENT_DIM, BORDER, Canvas, DIM, EDITOR_BG, ERROR, FAINT, GOLD, Font, PANEL, Rect,
-    SELECT, SHADOW, TEXT, TITLE_BG, WINDOW, char_width, text_width,
+    BACKDROP, Canvas, DISABLED, FAINT, FIELD, Font, HAIRLINE, HAIRLINE_STRONG, INK, MUTED,
+    PANEL, ROW_SELECTED, Rect, SURFACE, TEXT, TITLE_BAR, WHITE, char_width, text_width,
 };
 
 const HELPER: &str = "/usr/bin/rigel-setup-apply";
@@ -129,11 +129,11 @@ impl Status {
 
     fn color(self) -> u32 {
         match self {
-            Status::Ok => ACCENT,
-            Status::Failed => ERROR,
-            Status::Running => GOLD,
+            Status::Ok => WHITE,
+            Status::Failed => WHITE,
+            Status::Running => TEXT,
             Status::Skipped => FAINT,
-            Status::Pending => DIM,
+            Status::Pending => MUTED,
         }
     }
 }
@@ -190,6 +190,7 @@ pub struct SetupWizard {
     results: Vec<ResultRow>,
     hit_rects: Vec<(Rect, usize)>,
     pub install_requested: bool,
+    pub just_reopened: bool,
 }
 
 impl SetupWizard {
@@ -229,12 +230,13 @@ impl SetupWizard {
             results,
             hit_rects: Vec::new(),
             install_requested: false,
+            just_reopened: false,
         }
     }
 
     fn supported() -> bool {
         let ver = version();
-        if ver != "0.18" && ver != "0.19" && ver != "0.20" && ver != "0.21" {
+        if ver != "0.18" && ver != "0.19" && ver != "0.20" && ver != "0.21" && ver != "0.22" && ver != "0.23" && ver != "0.24" {
             return false;
         }
         fs::metadata(HELPER)
@@ -395,6 +397,7 @@ impl SetupWizard {
 
     fn open_reopened(&mut self) {
         self.open = true;
+        self.just_reopened = true;
         self.reset_for_open();
         log_line("Rigel Setup: reopened");
     }
@@ -517,6 +520,14 @@ impl SetupWizard {
     // Tick: helper log polling, reopen request
     // -----------------------------------------------------------------------
 
+    /// Close the wizard window but keep the process ready for `rigel-setup`.
+    pub fn dismiss(&mut self) {
+        if self.open {
+            self.open = false;
+            log_line("Rigel Setup: closed");
+        }
+    }
+
     pub fn tick(&mut self) -> bool {
         let mut changed = false;
         if Self::supported() && self.reopen_path.exists() {
@@ -527,6 +538,7 @@ impl SetupWizard {
                 log_line("Rigel Setup: reopened");
                 self.reset_for_open();
                 self.open = true;
+                self.just_reopened = true;
             }
             changed = true;
         }
@@ -1210,33 +1222,25 @@ impl SetupWizard {
         enabled: bool,
         clip: Rect,
     ) {
-        let bg = if !enabled {
-            WINDOW
+        // Plain rectangle: hairline when idle, white fill + black text when
+        // focused/primary, grey words on surface when disabled.
+        let (bg, border, fg) = if !enabled {
+            (SURFACE, HAIRLINE, DISABLED)
         } else if focused {
-            SELECT
+            (WHITE, WHITE, INK)
         } else {
-            PANEL
-        };
-        let border = if !enabled {
-            BORDER
-        } else if focused {
-            ACCENT
-        } else {
-            BORDER
-        };
-        let fg = if !enabled {
-            FAINT
-        } else if focused {
-            ACCENT
-        } else {
-            TEXT
+            (PANEL, HAIRLINE_STRONG, TEXT)
         };
         canvas.fill_rect(rect, bg);
         canvas.stroke_rect(rect, border);
-        if focused && enabled {
-            canvas.stroke_rect(rect.inset(2, 2), ACCENT_DIM);
-        }
-        canvas.draw_text_center(rect.x + rect.w / 2, rect.y + (rect.h - 18) / 2, label, fg, Font::Body, clip);
+        canvas.draw_text_center(
+            rect.x + rect.w / 2,
+            rect.y + (rect.h - 18) / 2,
+            label,
+            fg,
+            Font::Body,
+            clip,
+        );
     }
 
     fn wrap(text: &str, max_width: i32, font: Font) -> Vec<String> {
@@ -1265,11 +1269,13 @@ impl SetupWizard {
         let mut cy = y;
         for line in Self::wrap(text, width, Font::Body) {
             canvas.draw_text_clip(x, cy, &line, color, Font::Body, clip);
-            cy += 23;
+            cy += 22;
         }
         cy
     }
 
+    /// A selectable row: flat panel, 1 px hairline, square radio, white
+    /// outline for selected/focused, and a short white focus rule at the left.
     fn section_card(
         canvas: &mut Canvas,
         clip: Rect,
@@ -1281,35 +1287,40 @@ impl SetupWizard {
         focused: bool,
         hit: &mut Vec<(Rect, usize)>,
     ) {
-        canvas.fill_rect(rect, if selected { SELECT } else { PANEL });
+        canvas.fill_rect(rect, if selected { ROW_SELECTED } else { PANEL });
         canvas.stroke_rect(
             rect,
-            if focused {
-                ACCENT
-            } else if selected {
-                ACCENT_DIM
-            } else {
-                BORDER
-            },
+            if focused || selected { WHITE } else { HAIRLINE },
         );
         if focused {
-            canvas.stroke_rect(rect.inset(2, 2), ACCENT_DIM);
+            canvas.fill_rect(Rect::new(rect.x, rect.y, 4, rect.h), WHITE);
         }
-        let radio = Rect::new(rect.x + 16, rect.y + 15, 16, 16);
-        canvas.stroke_rect(radio, if selected { ACCENT } else { DIM });
+        // Square radio: 18 px with an 8 px white core. No circles.
+        let radio = Rect::new(rect.x + 20, rect.y + (rect.h - 18) / 2, 18, 18);
+        canvas.fill_rect(radio, FIELD);
+        canvas.stroke_rect(radio, if selected { WHITE } else { HAIRLINE_STRONG });
         if selected {
-            canvas.fill_rect(radio.inset(4, 4), ACCENT);
+            canvas.fill_rect(radio.inset(5, 5), WHITE);
         }
-        canvas.draw_text_clip(rect.x + 44, rect.y + 12, title, if selected { ACCENT } else { TEXT }, Font::Title, clip);
-        let desc_y = rect.y + 40;
-        let mut dy = desc_y;
-        for line in Self::wrap(desc, rect.w - 64, Font::Body).into_iter().take(2) {
-            canvas.draw_text_clip(rect.x + 44, dy, &line, DIM, Font::Body, clip);
-            dy += 20;
+        canvas.draw_text_clip(
+            rect.x + 52,
+            rect.y + 10,
+            title,
+            if selected { WHITE } else { TEXT },
+            Font::Title,
+            clip,
+        );
+        let mut dy = rect.y + 38;
+        for line in Self::wrap(desc, rect.w - 76, Font::Body).into_iter().take(2) {
+            canvas.draw_text_clip(rect.x + 52, dy, &line, MUTED, Font::Body, clip);
+            dy += 21;
         }
         hit.push((rect, index));
     }
 
+    /// A checkbox row: square box, white inner square when checked. The row
+    /// itself gets a white outline and left focus rule instead of a double
+    /// border.
     fn checkbox(
         canvas: &mut Canvas,
         clip: Rect,
@@ -1321,31 +1332,43 @@ impl SetupWizard {
         label: &str,
         hit: &mut Vec<(Rect, usize)>,
     ) {
-        let border = if !enabled {
-            BORDER
-        } else if focused {
-            ACCENT
-        } else {
-            DIM
-        };
-        if focused {
-            canvas.fill_rect(rect, if enabled { SELECT } else { WINDOW });
-            canvas.stroke_rect(rect, if enabled { ACCENT } else { BORDER });
+        canvas.fill_rect(rect, if focused && enabled { ROW_SELECTED } else { PANEL });
+        canvas.stroke_rect(
+            rect,
+            if !enabled {
+                HAIRLINE
+            } else if focused {
+                WHITE
+            } else {
+                HAIRLINE
+            },
+        );
+        if focused && enabled {
+            canvas.fill_rect(Rect::new(rect.x, rect.y, 4, rect.h), WHITE);
         }
-        let box_rect = Rect::new(rect.x + 16, rect.y + (rect.h - 22) / 2, 22, 22);
-        canvas.fill_rect(box_rect, EDITOR_BG);
-        canvas.stroke_rect(box_rect, border);
+        let box_rect = Rect::new(rect.x + 20, rect.y + (rect.h - 24) / 2, 24, 24);
+        canvas.fill_rect(box_rect, FIELD);
+        canvas.stroke_rect(
+            box_rect,
+            if !enabled {
+                HAIRLINE
+            } else if checked || focused {
+                WHITE
+            } else {
+                HAIRLINE_STRONG
+            },
+        );
         if checked && enabled {
-            canvas.fill_rect(box_rect.inset(5, 5), ACCENT);
+            canvas.fill_rect(box_rect.inset(6, 6), WHITE);
         }
         let fg = if !enabled {
-            FAINT
-        } else if focused {
-            ACCENT
+            DISABLED
+        } else if focused || checked {
+            WHITE
         } else {
             TEXT
         };
-        canvas.draw_text_clip(rect.x + 52, rect.y + (rect.h - 18) / 2, label, fg, Font::Body, clip);
+        canvas.draw_text_clip(rect.x + 60, rect.y + 10, label, fg, Font::Title, clip);
         hit.push((rect, index));
     }
 
@@ -1356,17 +1379,27 @@ impl SetupWizard {
         }
         let width = canvas.width as i32;
         let height = canvas.height as i32;
-        canvas.fill_rect_alpha(Rect::new(0, 0, width, height), SHADOW, 190);
+        // Flat, solid black backdrop: no translucency, blur or shadow. The
+        // wizard is the only surface in focus while it is open.
+        canvas.fill_rect(Rect::new(0, 0, width, height), BACKDROP);
         let panel = self.panel_rect(width, height);
-        let clip = Rect::new(panel.x + 4, panel.y + 4, panel.w - 8, panel.h - 8);
-        canvas.fill_rect(Rect::new(panel.x + 8, panel.y + 10, panel.w, panel.h), SHADOW);
-        canvas.fill_rect(panel, WINDOW);
-        canvas.stroke_rect(panel, ACCENT_DIM);
-        canvas.fill_rect(Rect::new(panel.x, panel.y, panel.w, 46), TITLE_BG);
-        canvas.fill_rect(Rect::new(panel.x, panel.y + 46, panel.w, 2), ACCENT);
-        canvas.draw_mark(panel.x + 30, panel.y + 23, 14.0, 255);
-        canvas.draw_text_clip(panel.x + 54, panel.y + 11, "Rigel Setup", TEXT, Font::Title, clip);
-        canvas.draw_text_right(panel.right() - 24, panel.y + 15, self.step.number(), ACCENT, Font::Body, clip);
+        let clip = Rect::new(panel.x + 2, panel.y + 2, panel.w - 4, panel.h - 4);
+        canvas.fill_rect(panel, SURFACE);
+        canvas.stroke_rect(panel, HAIRLINE_STRONG);
+
+        // Header: mark, wordmark, step words, one hairline underneath.
+        let header_h = 56;
+        canvas.fill_rect(
+            Rect::new(panel.x + 1, panel.y + 1, panel.w - 2, header_h - 1),
+            TITLE_BAR,
+        );
+        canvas.fill_rect(
+            Rect::new(panel.x + 1, panel.y + header_h, panel.w - 2, 1),
+            HAIRLINE,
+        );
+        canvas.draw_mark(panel.x + 32, panel.y + 28, 14.0, 255);
+        canvas.draw_text_clip(panel.x + 58, panel.y + 16, "Rigel Setup", TEXT, Font::Title, clip);
+        canvas.draw_text_right(panel.right() - 40, panel.y + 18, self.step.number(), MUTED, Font::Body, clip);
 
         let title = match self.step {
             Step::Welcome => "Welcome to Rigel",
@@ -1377,11 +1410,11 @@ impl SetupWizard {
             Step::Install => "Install",
             Step::Finish => "Setup finished",
         };
-        canvas.draw_text_clip(panel.x + 36, panel.y + 68, title, TEXT, Font::Title, clip);
-        // Small step dots on the right side of the title row.
-        let dot_y = panel.y + 79;
-        let total_dots = 6;
-        let active_dot = match self.step {
+        canvas.draw_text_clip(panel.x + 40, panel.y + 74, title, WHITE, Font::Heading, clip);
+
+        // Quiet linear progress rule (six square segments) instead of dots.
+        let total_steps = 6;
+        let active_step = match self.step {
             Step::Welcome => 0,
             Step::Network => 1,
             Step::Coding => 2,
@@ -1390,16 +1423,22 @@ impl SetupWizard {
             Step::Install => 5,
             Step::Finish => 5,
         };
-        for i in 0..total_dots {
-            let cx = panel.right() - 26 - (total_dots - 1 - i) * 18;
-            let color = if i <= active_dot { ACCENT } else { BORDER };
-            canvas.fill_circle(cx, dot_y, 4.0, color, 255);
+        let seg_w = 28;
+        let seg_gap = 4;
+        let progress_w = total_steps * seg_w + (total_steps - 1) * seg_gap;
+        let progress_x = panel.right() - 40 - progress_w;
+        let progress_y = panel.y + 88;
+        for i in 0..total_steps {
+            canvas.fill_rect(
+                Rect::new(progress_x + i * (seg_w + seg_gap), progress_y, seg_w, 2),
+                if i <= active_step { WHITE } else { HAIRLINE },
+            );
         }
 
-        let content_x = panel.x + 36;
-        let content_w = panel.w - 72;
-        let content_y = panel.y + 114;
-        let content_bottom = panel.bottom() - 84;
+        let content_x = panel.x + 40;
+        let content_w = panel.w - 80;
+        let content_y = panel.y + 122;
+        let content_bottom = panel.bottom() - 100;
         let controls = self.controls();
         let focused_control = if controls.is_empty() {
             None
@@ -1417,9 +1456,13 @@ impl SetupWizard {
             Step::Finish => self.draw_finish(canvas, clip, content_x, content_y, content_w, content_bottom),
         }
 
-        // Footer buttons: Back/primary etc. placed bottom-right, or single Close.
-        let footer_y = panel.bottom() - 62;
-        let mut x = panel.right() - 26;
+        // Footer: one hairline, buttons bottom-right, quiet hint underneath.
+        canvas.fill_rect(
+            Rect::new(panel.x + 40, panel.bottom() - 86, panel.w - 80, 1),
+            HAIRLINE,
+        );
+        let footer_y = panel.bottom() - 68;
+        let mut x = panel.right() - 40;
         let mut draw_right_button = |canvas: &mut Canvas, label: &str, control: Control, width: i32, enabled: bool| {
             x -= width;
             let rect = Rect::new(x, footer_y, width, 36);
@@ -1427,44 +1470,44 @@ impl SetupWizard {
             let idx = controls.iter().position(|c| *c == control).unwrap_or(0);
             Self::button(canvas, rect, label, focused, enabled, clip);
             self.hit_rects.push((rect, idx));
-            x -= 12;
+            x -= 16;
         };
         match self.step {
-            Step::Welcome => draw_right_button(canvas, "Next  >", Control::Next, 150, true),
+            Step::Welcome => draw_right_button(canvas, "Next  >", Control::Next, 156, true),
             Step::Network => {
                 if self.network_busy {
                     // No buttons while the network helper is working.
                 } else if self.network_error.is_some() {
                     // Right-to-left: Continue offline (right), Retry, Back (left).
-                    draw_right_button(canvas, "Continue offline", Control::UseOffline, 200, true);
-                    draw_right_button(canvas, "Retry", Control::RetryNet, 130, true);
+                    draw_right_button(canvas, "Continue offline", Control::UseOffline, 208, true);
+                    draw_right_button(canvas, "Retry", Control::RetryNet, 128, true);
                     draw_right_button(canvas, "Back", Control::Back, 120, true);
                 } else {
-                    draw_right_button(canvas, "Continue  >", Control::Continue, 170, true);
+                    draw_right_button(canvas, "Continue  >", Control::Continue, 176, true);
                     draw_right_button(canvas, "Back", Control::Back, 120, true);
                 }
             }
             Step::Coding => {
-                draw_right_button(canvas, "Continue  >", Control::Continue, 170, true);
+                draw_right_button(canvas, "Continue  >", Control::Continue, 176, true);
                 draw_right_button(canvas, "Back", Control::Back, 120, true);
             }
             Step::Agents => {
-                draw_right_button(canvas, "Continue  >", Control::Continue, 170, true);
+                draw_right_button(canvas, "Continue  >", Control::Continue, 176, true);
                 draw_right_button(canvas, "Back", Control::Back, 120, true);
             }
             Step::Privacy => {
-                draw_right_button(canvas, "Install  >", Control::Install, 170, true);
+                draw_right_button(canvas, "Install  >", Control::Install, 176, true);
                 draw_right_button(canvas, "Back", Control::Back, 120, true);
             }
             Step::Install => {
                 if self.install_error.is_some() && !self.install_busy {
                     draw_right_button(canvas, "Retry failed", Control::RetryFailed, 160, true);
-                    draw_right_button(canvas, "Skip failed & finish", Control::SkipFailed, 230, true);
+                    draw_right_button(canvas, "Skip failed & finish", Control::SkipFailed, 236, true);
                 }
             }
             Step::Finish => {
                 draw_right_button(canvas, "Close", Control::Close, 150, true);
-                draw_right_button(canvas, "Install Rigel", Control::InstallRigel, 180, true);
+                draw_right_button(canvas, "Install Rigel", Control::InstallRigel, 184, true);
             }
         }
 
@@ -1475,14 +1518,14 @@ impl SetupWizard {
             Step::Finish => "Enter: Close    Right: Install Rigel",
             _ => "Up/Down/Tab: move    Enter: choose    Space: tick box",
         };
-        canvas.draw_text_clip(panel.x + 36, panel.bottom() - 28, hint, FAINT, Font::Body, clip);
+        canvas.draw_text_clip(panel.x + 40, panel.bottom() - 26, hint, FAINT, Font::Body, clip);
     }
 
     fn draw_welcome(&mut self, canvas: &mut Canvas, clip: Rect, x: i32, y: i32, w: i32, bottom: i32) {
         let _ = bottom;
-        canvas.draw_text_clip(x, y + 10, &format!("Rigel {}", version()), ACCENT, Font::Brand, clip);
-        canvas.draw_text_clip(x, y + 58, "Ready to Code", TEXT, Font::Title, clip);
-        let mut ty = y + 100;
+        canvas.draw_text_clip(x, y, &format!("Rigel {}", version()), WHITE, Font::Brand, clip);
+        canvas.draw_text_clip(x, y + 46, "Ready to Code", TEXT, Font::Title, clip);
+        let mut ty = y + 86;
         ty = Self::paragraph(
             canvas,
             x,
@@ -1492,31 +1535,38 @@ impl SetupWizard {
             TEXT,
             clip,
         );
-        ty += 10;
+        ty += 8;
         ty = Self::paragraph(
             canvas,
             x,
             ty,
             w,
             "This short setup helps you choose a coding profile and, if you want, install Claude Code and Codex. Network starts OFF. Nothing is sent anywhere without your choice.",
-            DIM,
+            MUTED,
             clip,
         );
-        ty += 16;
-        let card = Rect::new(x, ty, w.min(700), 124);
+        ty += 14;
+        let card = Rect::new(x, ty, w.min(720), 136);
         canvas.fill_rect(card, PANEL);
-        canvas.stroke_rect(card, BORDER);
-        canvas.draw_text_clip(card.x + 20, card.y + 16, "What setup will do", ACCENT, Font::Body, clip);
-        let mut ly = card.y + 46;
+        canvas.stroke_rect(card, HAIRLINE);
+        canvas.draw_text_clip(card.x + 20, card.y + 14, "What setup will do", WHITE, Font::Title, clip);
+        let mut ly = card.y + 50;
         for line in [
             "1. Keep the network off, or turn it on just for setup.",
             "2. Pick a coding profile. The default is Just the basics.",
             "3. Review privacy. Then install and finish.",
         ] {
             canvas.draw_text_clip(card.x + 20, ly, line, TEXT, Font::Body, clip);
-            ly += 24;
+            ly += 26;
         }
-        canvas.draw_text_clip(x, ty + 144, "Keyboard: Enter to start, or click Next with the mouse.", FAINT, Font::Body, clip);
+        canvas.draw_text_clip(
+            x,
+            card.bottom() + 18,
+            "Keyboard: Enter to start, or click Next with the mouse.",
+            FAINT,
+            Font::Body,
+            clip,
+        );
     }
 
     fn draw_network(
@@ -1540,53 +1590,53 @@ impl SetupWizard {
         );
         canvas.draw_text_clip(
             x,
-            y + 26,
+            y + 24,
             "Rigel keeps network interfaces DOWN at boot. The top bar badge starts as NET OFF.",
-            DIM,
+            MUTED,
             Font::Body,
             clip,
         );
-        let card_h = 78;
-        let card_w = w.min(760);
+        let card_h = 96;
+        let card_w = w.min(780);
         let rects = [
-            Rect::new(x, y + 68, card_w, card_h),
-            Rect::new(x, y + 68 + card_h + 14, card_w, card_h),
+            Rect::new(x, y + 62, card_w, card_h),
+            Rect::new(x, y + 62 + card_h + 12, card_w, card_h),
         ];
         let controls = self.controls();
         if self.network_error.is_some() {
             let err = self.network_error.clone().unwrap_or_default();
-            let box_rect = Rect::new(x, y + 68, card_w, 132);
+            let box_rect = Rect::new(x, y + 62, card_w, 132);
             canvas.fill_rect(box_rect, PANEL);
-            canvas.stroke_rect(box_rect, ERROR);
-            canvas.draw_text_clip(box_rect.x + 20, box_rect.y + 16, "Network could not be turned on", ERROR, Font::Title, clip);
-            Self::paragraph(canvas, box_rect.x + 20, box_rect.y + 50, box_rect.w - 40, &err, TEXT, clip);
+            canvas.stroke_rect(box_rect, WHITE);
+            canvas.draw_text_clip(box_rect.x + 20, box_rect.y + 16, "Network could not be turned on", WHITE, Font::Title, clip);
+            Self::paragraph(canvas, box_rect.x + 20, box_rect.y + 48, box_rect.w - 40, &err, TEXT, clip);
             Self::paragraph(
                 canvas,
                 x,
                 box_rect.bottom() + 18,
                 w,
                 "You can retry, continue offline, or go back. No network changes were kept if setup failed.",
-                DIM,
+                MUTED,
                 clip,
             );
             return;
         }
         if self.network_busy {
-            let box_rect = Rect::new(x, y + 68, card_w, 150);
+            let box_rect = Rect::new(x, y + 62, card_w, 150);
             canvas.fill_rect(box_rect, PANEL);
-            canvas.stroke_rect(box_rect, ACCENT_DIM);
-            canvas.draw_text_clip(box_rect.x + 20, box_rect.y + 20, "Turning network on...", GOLD, Font::Title, clip);
+            canvas.stroke_rect(box_rect, HAIRLINE_STRONG);
+            canvas.draw_text_clip(box_rect.x + 20, box_rect.y + 18, "Turning network on...", WHITE, Font::Title, clip);
             Self::paragraph(
                 canvas,
                 box_rect.x + 20,
-                box_rect.y + 56,
+                box_rect.y + 52,
                 box_rect.w - 40,
                 "Rigel is asking for a DHCP lease with rigel-net on. This can take a few seconds.",
                 TEXT,
                 clip,
             );
             if !self.network_detail.is_empty() {
-                Self::paragraph(canvas, box_rect.x + 20, box_rect.y + 110, box_rect.w - 40, &self.network_detail, DIM, clip);
+                Self::paragraph(canvas, box_rect.x + 20, box_rect.y + 106, box_rect.w - 40, &self.network_detail, MUTED, clip);
             }
             return;
         }
@@ -1603,42 +1653,33 @@ impl SetupWizard {
             ),
         ];
         for (i, (control, title, desc)) in options.iter().enumerate() {
-            let rect = rects[i];
             let selected = if i == 0 {
                 !self.online_choice
             } else {
                 self.online_choice
             };
-            let focused = focused == Some(*control);
-            canvas.fill_rect(rect, if selected { SELECT } else { PANEL });
-            canvas.stroke_rect(
-                rect,
-                if focused {
-                    ACCENT
-                } else if selected {
-                    ACCENT_DIM
-                } else {
-                    BORDER
-                },
-            );
-            if focused {
-                canvas.stroke_rect(rect.inset(2, 2), ACCENT_DIM);
-            }
-            let radio = Rect::new(rect.x + 20, rect.y + 22, 18, 18);
-            canvas.stroke_rect(radio, if selected { ACCENT } else { DIM });
-            if selected {
-                canvas.fill_rect(radio.inset(5, 5), ACCENT);
-            }
-            canvas.draw_text_clip(rect.x + 52, rect.y + 14, title, if selected { ACCENT } else { TEXT }, Font::Title, clip);
-            let mut dy = rect.y + 42;
-            for line in Self::wrap(desc, rect.w - 76, Font::Body).into_iter().take(2) {
-                canvas.draw_text_clip(rect.x + 52, dy, &line, DIM, Font::Body, clip);
-                dy += 20;
-            }
             let idx = controls.iter().position(|c| *c == *control).unwrap_or(i);
-            self.hit_rects.push((rect, idx));
+            Self::section_card(
+                canvas,
+                clip,
+                rects[i],
+                idx,
+                title,
+                desc,
+                selected,
+                focused == Some(*control),
+                &mut self.hit_rects,
+            );
         }
-        Self::paragraph(canvas, x, rects[1].bottom() + 16, w, "Changing your mind is fine: you can go Back, or turn networking off from a shell with rigel-net off.", FAINT, clip);
+        Self::paragraph(
+            canvas,
+            x,
+            rects[1].bottom() + 20,
+            w,
+            "Changing your mind is fine: you can go Back, or turn networking off from a shell with rigel-net off.",
+            MUTED,
+            clip,
+        );
     }
 
     fn draw_coding(
@@ -1662,9 +1703,10 @@ impl SetupWizard {
         );
         let profiles = [Profile::Basics, Profile::Web, Profile::Agent];
         let card_w = w.min(780);
-        let card_h = 94;
+        let card_h = 90;
+        let gap = 10;
         for (i, profile) in profiles.iter().enumerate() {
-            let rect = Rect::new(x, y + 46 + i as i32 * (card_h + 12), card_w, card_h);
+            let rect = Rect::new(x, y + 40 + i as i32 * (card_h + gap), card_w, card_h);
             let control = Control::Profile(i);
             let idx = self.controls().iter().position(|c| *c == control).unwrap_or(i);
             Self::section_card(
@@ -1679,7 +1721,7 @@ impl SetupWizard {
                 &mut self.hit_rects,
             );
         }
-        let note_y = y + 46 + 3 * (card_h + 12) + 6;
+        let note_y = y + 40 + 3 * (card_h + gap) + 2;
         Self::paragraph(
             canvas,
             x,
@@ -1718,29 +1760,31 @@ impl SetupWizard {
         } else {
             "Network is on. Setup will install the selected agents with npm into your home folder."
         };
-        let note_color = if enabled { ACCENT } else { GOLD };
-        let box_rect = Rect::new(x, y + 34, w.min(780), 66);
+        let note_color = if enabled { TEXT } else { MUTED };
+        let box_rect = Rect::new(x, y + 32, w.min(780), 68);
         canvas.fill_rect(box_rect, PANEL);
-        canvas.stroke_rect(box_rect, if enabled { ACCENT_DIM } else { BORDER });
-        Self::paragraph(canvas, box_rect.x + 16, box_rect.y + 12, box_rect.w - 32, note, note_color, clip);
+        canvas.stroke_rect(box_rect, if enabled { HAIRLINE_STRONG } else { HAIRLINE });
+        Self::paragraph(canvas, box_rect.x + 16, box_rect.y + 14, box_rect.w - 32, note, note_color, clip);
 
         let controls = self.controls();
         let rows = [
             (
                 Control::AgentClaude,
                 "Claude Code",
-                if self.agent_claude { true } else { false },
+                self.agent_claude,
                 "Official npm package @anthropic-ai/claude-code",
             ),
             (
                 Control::AgentCodex,
                 "Codex",
-                if self.agent_codex { true } else { false },
+                self.agent_codex,
                 "Official npm package @openai/codex",
             ),
         ];
+        let row_h = 68;
+        let row_gap = 8;
         for (i, (control, title, checked, pkg)) in rows.iter().enumerate() {
-            let rect = Rect::new(x, y + 122 + i as i32 * 74, w.min(780), 62);
+            let rect = Rect::new(x, y + 114 + i as i32 * (row_h + row_gap), w.min(780), row_h);
             let idx = controls.iter().position(|c| *c == *control).unwrap_or(i);
             Self::checkbox(
                 canvas,
@@ -1754,15 +1798,15 @@ impl SetupWizard {
                 &mut self.hit_rects,
             );
             canvas.draw_text_clip(
-                rect.x + 52,
-                rect.y + 38,
+                rect.x + 60,
+                rect.y + 40,
                 pkg,
-                if enabled { DIM } else { FAINT },
+                if enabled { MUTED } else { DISABLED },
                 Font::Body,
                 clip,
             );
         }
-        let explain_y = y + 122 + 2 * 74 + 10;
+        let explain_y = y + 114 + 2 * (row_h + row_gap) + 8;
         let mut ey = explain_y;
         ey = Self::paragraph(
             canvas,
@@ -1780,7 +1824,7 @@ impl SetupWizard {
             ey,
             w,
             "Rigel never asks for API keys or tokens, and setup does not read or save any sign-in data. Choose Skip or leave an agent unticked to install without it.",
-            DIM,
+            MUTED,
             clip,
         );
     }
@@ -1797,7 +1841,7 @@ impl SetupWizard {
             TEXT,
             clip,
         );
-        ty += 14;
+        ty += 10;
         let items = [
             ("Network stays off at boot", "No DHCP client runs at boot. The top bar shows NET OFF. Only rigel-net on (or this wizard, with your choice above) turns it on."),
             ("No telemetry", "Rigel has no analytics, crash reporter, updater or background upload. Setup writes only local files."),
@@ -1805,19 +1849,28 @@ impl SetupWizard {
             ("Live session", "This is a live ISO. Files saved in /home/rigel last until you power off; persistence arrives with the disk installer in a later milestone."),
             ("Your setup file", "Choices and results are saved to ~/.config/rigel/setup.toml, readable only by user rigel (mode 600)."),
         ];
+        let card_h = 62;
+        let card_gap = 4;
         for (title, body) in items {
-            let card = Rect::new(x, ty, w.min(800), 66);
+            let card = Rect::new(x, ty, w.min(820), card_h);
             canvas.fill_rect(card, PANEL);
-            canvas.stroke_rect(card, BORDER);
-            canvas.draw_text_clip(card.x + 16, card.y + 8, title, ACCENT, Font::Body, clip);
-            let mut ly = card.y + 30;
+            canvas.stroke_rect(card, HAIRLINE);
+            canvas.draw_text_clip(card.x + 16, card.y + 5, title, WHITE, Font::Body, clip);
+            let mut ly = card.y + 24;
             for line in Self::wrap(body, card.w - 32, Font::Body).into_iter().take(2) {
-                canvas.draw_text_clip(card.x + 16, ly, &line, TEXT, Font::Body, clip);
+                canvas.draw_text_clip(card.x + 16, ly, &line, MUTED, Font::Body, clip);
                 ly += 18;
             }
-            ty += 72;
+            ty += card_h + card_gap;
         }
-        canvas.draw_text_clip(x, ty + 2, "Press Install to begin. You can go Back to change any choice.", FAINT, Font::Body, clip);
+        canvas.draw_text_clip(
+            x,
+            ty + 4,
+            "Press Install to begin. You can go Back to change any choice.",
+            FAINT,
+            Font::Body,
+            clip,
+        );
     }
 
     fn draw_row(
@@ -1829,17 +1882,20 @@ impl SetupWizard {
         row: &ResultRow,
         show_detail: bool,
     ) {
+        // Table row, not a boxed card: flat panel with one hairline underneath.
         let line_rect = Rect::new(x, y, w, 27);
         canvas.fill_rect(line_rect, PANEL);
-        canvas.stroke_rect(line_rect, BORDER);
+        canvas.fill_rect(
+            Rect::new(line_rect.x, line_rect.bottom() - 1, line_rect.w, 1),
+            HAIRLINE,
+        );
         let status = row.status.label();
-        let color = row.status.color();
         canvas.draw_text_clip(x + 12, y + 4, row.key, TEXT, Font::Body, clip);
-        canvas.draw_text_clip(x + 122, y + 4, status, color, Font::Body, clip);
+        canvas.draw_text_clip(x + 122, y + 4, status, row.status.color(), Font::Body, clip);
         if show_detail && !row.detail.is_empty() {
             let max_chars = ((w - 230) / char_width(Font::Body).max(1)).max(4) as usize;
             let detail: String = row.detail.chars().take(max_chars).collect();
-            canvas.draw_text_clip(x + 214, y + 4, &detail, DIM, Font::Body, clip);
+            canvas.draw_text_clip(x + 214, y + 4, &detail, MUTED, Font::Body, clip);
         }
     }
 
@@ -1871,27 +1927,33 @@ impl SetupWizard {
         } else {
             "Install complete".to_string()
         };
-        canvas.draw_text_clip(x, y, &header, if self.install_error.is_some() { ERROR } else { TEXT }, Font::Title, clip);
-        let bar = Rect::new(x, y + 34, w.min(800), 10);
-        canvas.fill_rect(bar, PANEL);
-        let fill_w = (bar.w as f32 * (done_count as f32 / total as f32)).round() as i32;
+        canvas.draw_text_clip(x, y, &header, WHITE, Font::Title, clip);
+        // Hairline progress bar: black well, white fill, no accent colour.
+        let bar = Rect::new(x, y + 34, w.min(800), 8);
+        canvas.fill_rect(bar, FIELD);
+        canvas.stroke_rect(bar, HAIRLINE);
+        let inner_w = (bar.w - 2).max(0);
+        let fill_w = (inner_w as f32 * (done_count as f32 / total as f32)).round() as i32;
         if fill_w > 0 {
-            canvas.fill_rect(Rect::new(bar.x, bar.y, fill_w, bar.h), ACCENT);
+            canvas.fill_rect(
+                Rect::new(bar.x + 1, bar.y + 1, fill_w.min(inner_w), bar.h - 2),
+                WHITE,
+            );
         }
-        let mut ly = y + 58;
+        let mut ly = y + 56;
         for key in &keys {
             if let Some(row) = self.row(key) {
                 Self::draw_row(canvas, clip, x, ly, w.min(800), row, true);
-                ly += 31;
+                ly += 30;
             }
         }
         if let Some(err) = self.install_error.clone() {
-            let err_y = (ly + 8).min(y + 370);
-            let box_rect = Rect::new(x, err_y, w.min(800), 70);
+            let err_y = (ly + 8).min(y + 330);
+            let box_rect = Rect::new(x, err_y, w.min(800), 74);
             canvas.fill_rect(box_rect, PANEL);
-            canvas.stroke_rect(box_rect, ERROR);
-            canvas.draw_text_clip(box_rect.x + 14, box_rect.y + 8, "Some items failed", ERROR, Font::Body, clip);
-            let mut ey = box_rect.y + 32;
+            canvas.stroke_rect(box_rect, WHITE);
+            canvas.draw_text_clip(box_rect.x + 14, box_rect.y + 8, "Some items failed", WHITE, Font::Title, clip);
+            let mut ey = box_rect.y + 36;
             for line in Self::wrap(&err, box_rect.w - 28, Font::Body).into_iter().take(2) {
                 canvas.draw_text_clip(box_rect.x + 14, ey, &line, TEXT, Font::Body, clip);
                 ey += 18;
@@ -1901,10 +1963,10 @@ impl SetupWizard {
             Self::paragraph(
                 canvas,
                 x,
-                (ly + 8).min(y + 380),
+                (ly + 8).min(y + 360),
                 w,
                 "Setup is running real install commands. Each row updates as the helper reports progress. Errors are shown here with a Retry option.",
-                DIM,
+                MUTED,
                 clip,
             );
         }
@@ -1939,42 +2001,41 @@ impl SetupWizard {
         ty += 6;
         let mut ly = ty;
         if !ok_keys.is_empty() {
-            canvas.draw_text_clip(x, ly, &format!("Ready and verified ({})", ok_keys.len()), ACCENT, Font::Body, clip);
-            ly += 24;
+            canvas.draw_text_clip(x, ly, &format!("Ready and verified ({})", ok_keys.len()), WHITE, Font::Body, clip);
+            ly += 22;
             for row in &ok_keys {
                 Self::draw_row(canvas, clip, x, ly, w.min(800), row, true);
-                ly += 29;
+                ly += 30;
             }
-            ly += 4;
+            ly += 6;
         }
         if !bad_keys.is_empty() {
-            canvas.draw_text_clip(x, ly, &format!("Failed ({})", bad_keys.len()), ERROR, Font::Body, clip);
-            ly += 24;
+            canvas.draw_text_clip(x, ly, &format!("Failed ({})", bad_keys.len()), WHITE, Font::Body, clip);
+            ly += 22;
             for row in &bad_keys {
                 Self::draw_row(canvas, clip, x, ly, w.min(800), row, true);
-                ly += 29;
+                ly += 30;
             }
-            ly += 4;
+            ly += 6;
         }
         if !skip_keys.is_empty() {
-            canvas.draw_text_clip(x, ly, &format!("Skipped ({})", skip_keys.len()), DIM, Font::Body, clip);
-            ly += 24;
+            canvas.draw_text_clip(x, ly, &format!("Skipped ({})", skip_keys.len()), MUTED, Font::Body, clip);
+            ly += 22;
             for row in &skip_keys {
                 Self::draw_row(canvas, clip, x, ly, w.min(800), row, true);
-                ly += 29;
+                ly += 30;
             }
-            ly += 4;
+            ly += 6;
         }
         let note = if bad_keys.is_empty() {
             "Network stays as you chose it. Open Terminal to run claude or codex (sign in yourself), or start coding with the basic tools. The desktop stays usable offline."
         } else {
             "Some items did not install. You can reopen this wizard from the Terminal with: rigel-setup"
         };
-        let note_y = (ly + 10).max(y + 420).min(y + 470);
-        Self::paragraph(canvas, x, note_y, w, note, DIM, clip);
+        let note_end = Self::paragraph(canvas, x, ly + 10, w, note, MUTED, clip);
         canvas.draw_text_clip(
             x,
-            (note_y + 46).min(y + 510),
+            note_end + 6,
             "Saved to ~/.config/rigel/setup.toml (your user only).",
             FAINT,
             Font::Body,

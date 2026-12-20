@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Rigel hardware helper for brightness, volume and suspend.
+
+Used by the desktop through `sudo -n /usr/bin/rigel-hw ...`.  Falls back to
+small state files in /run when QEMU has no backlight or sound card so the
+on-screen indicators still work in tests.
+
+  rigel-hw brightness up|down     -> BRIGHTNESS=<0..100>
+  rigel-hw volume up|down         -> VOLUME=<0..100>
+  rigel-hw volume mute            -> VOLUME=<0..100> and MUTED=0|1
+  rigel-hw suspend                -> SUSPENDED (returns after wake)
+  rigel-hw auth USER              -> verify USER's password from stdin (exit 0/1)
+"""
+
+import ctypes
+import glob
+import hmac
+import os
+import re
+import subprocess
+import sys
+
+STATE_BRIGHTNESS = "/run/rigel-brightness"
+STATE_VOLUME = "/run/rigel-volume"
+STATE_MUTED = "/run/rigel-volume-muted"
+STEP = 5
+
+
+def log(message):
+    sys.stderr.write("rigel-hw: %s\n" % message)
+    sys.stderr.flush()
+
+
+def run(cmd, timeout=8):
+    try:
+        return subprocess.run(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return subprocess.CompletedProcess(cmd, 127, "", str(exc))
+
+
+def read_state(path, default=50):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            value = int(handle.read().strip())
+        return max(0, min(100, value))
+    except (OSError, ValueError):
+        return default
+
+
+def write_state(path, value):
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("%d\n" % value)
+        os.chmod(path, 0o644)
+    except OSError as exc:
+        log("could not write %s: %s" % (path, exc))
+
+
+def clamp(value):
+    return max(0, min(100, value))
+
+
+def brightnessctl_percent():
+    res = run(["brightnessctl", "-m", "info"], timeout=5)
+    if res.returncode != 0:
+        return None
+    for line in res.stdout.splitlines():
+        parts = line.strip().split(",")
+        if len(parts) >= 4:
+            match = re.search(r"(\d+)", parts[3])
+            if match:
+                return clamp(int(match.group(1)))
+    return None
+
+
+def change_brightness(direction):
+    delta = STEP if direction == "up" else -STEP
+    # Real laptop backlight through brightnessctl (package installed).
+    res = run(["brightnessctl", "-q", "set", "%d%%%s" % (STEP, "+" if delta > 0 else "-")], timeout=5)
+    if res.returncode == 0:
+        pct = brightnessctl_percent()
+        if pct is not None:
+            return pct
+    # Fallback: write sysfs backlight directly if brightnessctl is absent.
+    for sysdir in sorted(glob.glob("/sys/class/backlight/*")):
+        try:
+            with open(os.path.join(sysdir, "max_brightness"), "r", encoding="utf-8") as handle:
+                maximum = max(1, int(handle.read().strip()))
+            with open(os.path.join(sysdir, "brightness"), "r", encoding="utf-8") as handle:
+                current = int(handle.read().strip())
+            new_value = max(0, min(maximum, current + (maximum * delta + 50) // 100))
+            with open(os.path.join(sysdir, "brightness"), "w", encoding="utf-8") as handle:
+                handle.write("%d\n" % new_value)
+            return clamp(round(100.0 * new_value / maximum))
+        except (OSError, ValueError):
+            continue
+    # No hardware backlight (QEMU): keep a state percentage for the OSD.
+    value = clamp(read_state(STATE_BRIGHTNESS) + delta)
+    write_state(STATE_BRIGHTNESS, value)
+    return value
+
+
+def amixer_percent():
+    res = run(["amixer", "-q", "sget", "Master"], timeout=5)
+    if res.returncode != 0:
+        return None, False
+    match = re.search(r"\[(\d+)%\]", res.stdout)
+    if not match:
+        return None, False
+    muted = "[off]" in res.stdout
+    return clamp(int(match.group(1))), muted
+
+
+def change_volume(direction):
+    delta = STEP if direction == "up" else -STEP
+    res = run(["amixer", "-q", "sset", "Master", "%d%%%s" % (STEP, "+" if delta > 0 else "-")], timeout=5)
+    if res.returncode == 0:
+        if delta > 0:
+            run(["amixer", "-q", "sset", "Master", "unmute"], timeout=5)
+        pct, _ = amixer_percent()
+        if pct is not None:
+            try:
+                os.remove(STATE_MUTED)
+            except OSError:
+                pass
+            return pct
+    value = clamp(read_state(STATE_VOLUME) + delta)
+    write_state(STATE_VOLUME, value)
+    if delta > 0:
+        try:
+            os.remove(STATE_MUTED)
+        except OSError:
+            pass
+    return value
+
+
+def toggle_mute():
+    res = run(["amixer", "-q", "sset", "Master", "toggle"], timeout=5)
+    if res.returncode == 0:
+        pct, muted = amixer_percent()
+        if pct is not None:
+            return pct, muted
+    value = read_state(STATE_VOLUME)
+    muted = not os.path.exists(STATE_MUTED)
+    try:
+        if muted:
+            open(STATE_MUTED, "w", encoding="utf-8").close()
+        else:
+            os.remove(STATE_MUTED)
+    except OSError:
+        pass
+    return value, muted
+
+
+def do_suspend():
+    try:
+        os.sync()
+    except OSError:
+        pass
+    try:
+        with open("/sys/power/state", "w", encoding="utf-8") as handle:
+            handle.write("mem")
+            handle.flush()
+        print("SUSPENDED")
+        return 0
+    except OSError as exc:
+        log("direct /sys/power/state suspend failed: %s" % exc)
+    res = run(["systemctl", "suspend"], timeout=120)
+    if res.returncode == 0:
+        print("SUSPENDED")
+        return 0
+    log("systemctl suspend failed: %s" % (res.stderr.strip() or "unknown error"))
+    return 1
+
+
+def shadow_hash(user):
+    try:
+        with open("/etc/shadow", "r", encoding="utf-8") as handle:
+            for line in handle:
+                parts = line.rstrip("\n").split(":")
+                if len(parts) >= 2 and parts[0] == user:
+                    return parts[1]
+    except OSError as exc:
+        log("cannot read /etc/shadow: %s" % exc)
+    return ""
+
+
+def do_auth(user):
+    """Verify a password against /etc/shadow without printing anything.
+
+    The desktop runs as the unprivileged user, so this helper is invoked via
+    its targeted NOPASSWD sudo rule and reads the password from stdin (never
+    from argv, never logged). libxcrypt handles the Arch yescrypt hashes.
+    """
+    if not user:
+        return 1
+    try:
+        raw = sys.stdin.buffer.readline(1024)
+    except (OSError, ValueError):
+        return 1
+    password = raw.rstrip(b"\r\n").decode("utf-8", "replace")
+    stored = shadow_hash(user)
+    if not stored or stored.startswith("!") or stored.startswith("*"):
+        return 1
+    lib = None
+    for name in ("libcrypt.so.2", "libcrypt.so.1", "libcrypt.so"):
+        try:
+            lib = ctypes.CDLL(name)
+            break
+        except OSError:
+            continue
+    if lib is None:
+        log("libcrypt is not available")
+        return 1
+    lib.crypt.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+    lib.crypt.restype = ctypes.c_char_p
+    result = lib.crypt(password.encode("utf-8"), stored.encode("utf-8"))
+    if not result:
+        return 1
+    return 0 if hmac.compare_digest(result, stored.encode("utf-8")) else 1
+
+
+def usage():
+    sys.stderr.write(
+        "Usage: rigel-hw brightness up|down | volume up|down|mute | suspend | auth USER\n")
+    return 2
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help", "help"):
+        usage()
+        return 0 if len(argv) >= 2 else 2
+    if os.geteuid() != 0:
+        os.execvp("sudo", ["sudo", "-n", os.path.abspath(__file__)] + argv[1:])
+    action = argv[1]
+    arg = argv[2] if len(argv) > 2 else ""
+    if action == "auth":
+        user = arg or os.environ.get("SUDO_USER") or os.environ.get("USER") or "rigel"
+        return do_auth(user)
+    if action == "brightness" and arg in ("up", "down"):
+        print("BRIGHTNESS=%d" % change_brightness(arg))
+        return 0
+    if action == "volume" and arg in ("up", "down"):
+        print("VOLUME=%d" % change_volume(arg))
+        return 0
+    if action == "volume" and arg == "mute":
+        pct, muted = toggle_mute()
+        print("VOLUME=%d" % pct)
+        print("MUTED=%d" % (1 if muted else 0))
+        return 0
+    if action == "suspend":
+        return do_suspend()
+    return usage()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

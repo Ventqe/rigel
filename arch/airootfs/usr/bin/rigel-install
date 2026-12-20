@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rigel 0.21: open the Rigel Installer in the desktop (or start the desktop
+# Rigel 0.22: open the Rigel Installer in the desktop (or start the desktop
 # in installer mode if it is not running). Run as the live user rigel from a
 # Terminal; it does not run destructive commands itself.
 set -u
@@ -33,9 +33,24 @@ if [ -z "${HOME:-}" ]; then
     export HOME
 fi
 
+mkdir -p "$HOME/.config/rigel" 2>/dev/null || true
+chmod 700 "$HOME/.config" "$HOME/.config/rigel" 2>/dev/null || true
+
+if pgrep -f 'rigel-shell app --app install' >/dev/null 2>&1; then
+    : > "$HOME/.config/rigel/install-open" 2>/dev/null || {
+        echo "rigel-install: cannot write $HOME/.config/rigel/install-open" >&2
+        exit 1
+    }
+    echo "Rigel Install: opening installer in the desktop"
+    /usr/bin/rigel-shell activate rigel-install >/dev/null 2>&1 || true
+    exit 0
+fi
+
+if [ -x /usr/bin/rigel-shell ] && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+    exec /usr/bin/rigel-shell app --app install
+fi
+
 if pgrep -x rigel-desktop >/dev/null 2>&1; then
-    mkdir -p "$HOME/.config/rigel" 2>/dev/null || true
-    chmod 700 "$HOME/.config" "$HOME/.config/rigel" 2>/dev/null || true
     : > "$HOME/.config/rigel/install-open" 2>/dev/null || {
         echo "rigel-install: cannot write $HOME/.config/rigel/install-open" >&2
         exit 1
@@ -48,5 +63,5 @@ if [ -x /usr/bin/rigel-desktop ]; then
     exec /usr/bin/rigel-desktop --install
 fi
 
-echo "rigel-install: rigel-desktop is not installed and the desktop is not running" >&2
+echo "rigel-install: rigel-shell/rigel-desktop is not installed and the desktop is not running" >&2
 exit 1

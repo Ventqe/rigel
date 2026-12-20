@@ -8,35 +8,53 @@
 
 Rigel is an **Arch-based Linux distribution** for coding and privacy. It boots a
 real Arch Linux user space with systemd, pacman and current Linux tools, then
-starts the **Rigel desktop**: a Rust program that draws a graphite-and-teal
-desktop on the Linux framebuffer and gives you a real VT/xterm-compatible
-Terminal, a real file browser and a real text editor.
+starts the **Rigel desktop** in a real Wayland graphics session: the **labwc**
+(wlroots) compositor on DRM/KMS with GPU or software rendering, a persistent
+black-and-white top bar, launcher, toasts and lock screen, and the Rigel
+apps (a real VT/xterm-compatible Terminal, a real file browser, a real text
+editor, Store, Setup, Installer and Rigel Browser) as real windows. The old
+single-program framebuffer desktop remains as a safe fallback. The whole
+interface is strictly monochrome: see
+[docs/ROUND24.md](docs/ROUND24.md), [docs/ROUND23.md](docs/ROUND23.md) and
+[docs/ROUND-DISPLAY.md](docs/ROUND-DISPLAY.md) for the release, stack and limits.
 
 Rigel is an early hobby OS. It installs to a disk and boots in QEMU under BIOS
 and UEFI today; it is not a daily-driver or hardened system yet.
 
-**Current release: Rigel 0.21 "Store and Browser"** - the parallel
-`rigel-store` and `rigel-browser` branches are merged into `main` on top of
-0.20 **Real Terminal**. Rigel 0.21 adds **Rigel Store**, a private app store
-window in the desktop (and `rigel-store` CLI) with a curated 54-app catalogue
-and real `pacman` install/remove, and **Rigel Browser**, a separate Rust
-browser binary (`browser/`) on WebKitGTK 4.1 with tabs, bookmarks, history,
-find, downloads, tracker blocking and a network-off page. The 0.20 real
-VT/xterm-compatible Terminal (vim, htop, less, fzf, tmux, Claude Code and Codex
-interfaces, copy/paste, mouse reporting, scrollback and resize), the 0.19 disk
-installer, encrypted home and normal login all remain in place. The Alpine
-Linux 0.16 "Linux Light" image and the earlier own-kernel **Aegis** prototype
-(milestones 1 to 15) remain in this repository as history and research,
-alongside the Arch path.
+**Current release: Rigel 0.24 "Monochrome"** - built on 0.23 "Real Display
+Session" (`7174a13`). Rigel 0.24 carries one strict monochrome look over the
+whole 0.23 tree: the real Wayland **labwc** session on DRM/KMS, the persistent
+top bar, launcher, toasts and lock screen, and every Rigel app and window
+(Terminal, Files, Edit, Store, Settings, Setup, Installer and Rigel Browser).
+Only neutral greys, white and black are used; corners are square, borders are
+1 px hairlines, shadows and glass are gone, and one monospace type scale is
+used everywhere. All 0.23 behaviour is kept: the Wayland display session, the
+ext-session-lock lock screen, the Settings window (`Alt+6`) with Wi-Fi picker
+and touchpad toggles, the battery badge, brightness/volume on-screen
+indicators, lid-close suspend and resume lock, and the framebuffer fallback.
+The palette, type scale and rules live in one file,
+`linux/desktop/src/theme.rs`. QEMU tests cover the session and apps under
+BIOS and UEFI; physical GPU, input, multi-monitor, suspend and audio
+verification is still listed plainly below.
+
+
+The 0.21 **Rigel Store** (a private 54-app store window and `rigel-store` CLI
+with real `pacman` install/remove), **Rigel Browser** (a separate Rust browser
+on WebKitGTK 4.1 with tabs, bookmarks, history, find, downloads, tracker
+blocking and a network-off page), the 0.20 real VT/xterm-compatible Terminal,
+the 0.19 disk installer, encrypted home and normal login all remain in place.
+The Alpine Linux 0.16 "Linux Light" image and the earlier own-kernel **Aegis**
+prototype (milestones 1 to 15) remain in this repository as history and
+research, alongside the Arch path.
 
 ![Rigel Setup wizard on first boot in QEMU](docs/assets/rigel-setup.png)
 
-*Rigel first-boot setup: graphite/teal wizard in front of the live desktop,
+*Rigel first-boot setup: monochrome wizard in front of the live desktop,
 with the top bar still showing NET OFF.*
 
 ![Rigel installer in QEMU](docs/assets/rigel-installer.png)
 
-*Rigel installer (kept in 0.21): a guided graphite/teal path from disk
+*Rigel installer (kept in 0.21): a guided monochrome path from disk
 choice to encrypted home, account and bootloader.*
 
 ![vim running in the Rigel Terminal in QEMU](docs/assets/rigel-terminal-vim.png)
@@ -54,8 +72,75 @@ redrawn without flicker.*
 *Fresh Rigel desktop: Terminal on a real bash pty, Files, Edit and the NET OFF
 badge.*
 
-## What Rigel 0.21 "Store and Browser" is
+## What Rigel 0.24 "Monochrome" is
 
+- **One monochrome theme:** `linux/desktop/src/theme.rs` is the single source
+  of the palette, type scale and spacing. The desktop, the Wayland session
+  shell and Rigel Browser (included by path) build every surface from it.
+- **Palette:** page `#050505`, panels and desktop `#0a0a0a`, surface
+  `#0f0f0f`, title bar `#131313`, hairline `#2b2b2b`, text `#f2f2f2`, muted
+  `#a3a3a3`, highlights `#ffffff`. Full table in
+  [docs/ROUND24.md](docs/ROUND24.md).
+- **Real Wayland session, in black and white:** labwc on DRM/KMS with writable
+  runtime config and Mesa software fallback; persistent top bar (wordmark,
+  version, Menu, Terminal, Files, Edit, Store, Settings, Browser, clock, NET
+  and battery badges), launcher, toasts, brightness/volume OSD and
+  ext-session-lock lock screen. labwc decorations, menus and window switcher
+  use the neutral mono theme; the wallpaper is a flat monochrome backdrop.
+- **Apps as real windows, in black and white:** Terminal (ANSI 0-15 neutral
+  grey ramp, xterm 256-colour and truecolor parsing unchanged), Files, Edit,
+  Store, Setup wizard, Installer, Settings (Wi-Fi picker + touchpad toggles)
+  and Rigel Browser (mono GTK chrome plus mono start, offline and error
+  pages). White fill with black text marks active, selected and focused
+  controls; hairlines and white outlines mark the rest.
+- **0.23 behaviour kept:** the real Wayland display session, lock and unlock,
+  Wi-Fi scan/connect, battery and AC state, brightness/volume keys, touchpad
+  toggles applied to labwc/libinput, lid-close suspend with lock on resume,
+  and the single-program framebuffer fallback without `/dev/dri`.
+- **Honest limits:** QEMU uses software rendering only; real GPU GLES2/DMA-BUF,
+  physical keyboards/touchpads, multiple monitors, real suspend/resume,
+  battery hardware, backlight, audio output and real Wi-Fi hardware are
+  untested; no XWayland is installed.
+
+Detailed release notes, test counts and ISO values:
+[docs/ROUND24.md](docs/ROUND24.md). The 0.23 display session release notes are
+kept in [docs/ROUND23.md](docs/ROUND23.md).
+
+## What Rigel 0.23 "Real Display Session" added
+
+## What Rigel 0.22 "Laptop Hardware Pass" is
+
+- **Laptop firmware:** `linux-firmware` plus `linux-firmware-intel`,
+  `linux-firmware-amdgpu`, `linux-firmware-radeon`, `linux-firmware-nvidia`,
+  `linux-firmware-atheros`, `linux-firmware-broadcom`,
+  `linux-firmware-realtek` and `linux-firmware-mediatek` are installed, so
+  common Intel, AMD and Broadcom/Realtek/Atheros/MediaTek Wi-Fi, Bluetooth and
+  graphics cards get their drivers and firmware locally. Firmware is loaded
+  from the local filesystem only; nothing is sent anywhere.
+- **Wi-Fi picker with iwd:** the Settings window lists nearby networks, asks
+  for the password, saves it through **iwd** (`/var/lib/iwd/<ssid>.psk`, root,
+  mode 600), connects and shows the connected SSID and IPv4 address. **iwd**
+  was chosen over NetworkManager for its small footprint, simple per-network
+  `.psk` files and direct fit with the existing off-by-default `rigel-net`
+  model: iwd handles WPA/L2 only, `dhcpcd` handles IPv4/DNS, and neither runs
+  at boot. `rigel-net on|off|status` also understands Wi-Fi.
+- **Touchpad:** evdev capability detection plus hotplug rescan finds touchpads
+  and keeps them separate from mice and keyboards. Tap-to-click, two-finger
+  scroll and Natural scroll are **ON by default when a touchpad is found**;
+  all three have toggles in Settings and persist in
+  `~/.config/rigel/input.conf`.
+- **On-screen indicators:** brightness Up/Down and volume Up/Down/Mute keys
+  show a small OSD. `rigel-hw` drives `brightnessctl`, sysfs backlight and
+  `alsa-utils` (`amixer`) on real hardware, with a state fallback when QEMU
+  has no backlight or sound card.
+- **Suspend, resume and lock:** closing the lid suspends through
+  `/sys/power/state`; a udev rule enables input and lid wakeup. After resume
+  the desktop locks and asks for the password, verified against `/etc/shadow`
+  by the targeted `rigel-hw auth` helper (not `sudo -v`, which the live image's
+  passwordless sudo would bypass).
+- **Battery and power:** the top bar shows the battery percent and charging
+  state from `/sys/class/power_supply`; only a `mains` adapter counts as AC
+  online.
 - **Real Arch Linux base:** x86_64 Arch Linux packages from the standard
   `core` and `extra` repositories, the current Arch `linux` kernel, `systemd`,
   `mkinitcpio`, `pacman`, `GRUB` and the Rigel desktop.
@@ -84,8 +169,9 @@ badge.*
   - save/restore cursor, carriage return, line feed, backspace, tab, autowrap
     with pending-wrap, wide CJK/emoji cells and one combining mark per cell;
   - primary and alternate screen buffers (47, 1047, 1048, 1049);
-  - ANSI colours 0-15 from the graphite/teal theme, xterm 256-colour palette
-    and 24-bit truecolor, with bold, dim, italic, underline and reverse;
+  - ANSI colours 0-15 from the monochrome ramp, while the xterm 256-colour
+    palette and 24-bit truecolor still render as requested, with bold, dim,
+    italic, underline and reverse;
   - OSC 0/2 window title, OSC 8 hyperlinks (shown with underline, not
     clickable), cursor show/hide and block/underline/bar cursor shapes;
   - 2000 lines of scrollback with `PgUp`/`PgDn` and `Shift+PgUp`/`Shift+PgDn`;
@@ -99,7 +185,7 @@ badge.*
     Terminal title bar has **Copy** and **Paste** buttons;
   - a resize grip in the Terminal window bottom-right corner resizes the
     window, redraws the grid and updates the pty window size (`TIOCSWINSZ`).
-- **Guided disk installer:** same graphite/teal style, keyboard and mouse
+- **Guided disk installer:** same monochrome style, keyboard and mouse
   friendly:
   1. **Disk** - lists whole candidate disks with model and size, warns that
      the whole disk will be erased, requires typing the disk name (for example
@@ -142,13 +228,16 @@ badge.*
   `rigel-install` reopens the installer in the running desktop (or starts
   `rigel-desktop --install`).
 - **Live identity:** hostname `rigel`; `/etc/os-release` has `NAME="Rigel"`,
-  `PRETTY_NAME="Rigel 0.21"`, `VERSION="0.21 (Store and Browser)"`,
+  `PRETTY_NAME="Rigel 0.22"`, `VERSION="0.22 (Laptop Hardware Pass)"`,
   `ID=rigel` and `ID_LIKE=arch`.
 - **Live session remains:** the live user `rigel` has passwordless sudo for
-  the live demo; a root shell exists only on the serial console `ttyS0`.
+  the live demo; a root shell exists only on the serial console `ttyS0`. On
+  the installed system, only the targeted helpers (`rigel-wifi`, `rigel-hw`,
+  `rigel-net`) have a NOPASSWD rule in `/etc/sudoers.d/10-rigel-helpers`;
+  normal `sudo` still asks for a password.
   **Changes in the live session live in RAM and disappear on power-off.**
 
-## How to install Rigel 0.21
+## How to install Rigel 0.22
 
 ### Requirements
 
@@ -248,14 +337,15 @@ disk guard or any installer code path.
 
 | Part | What it does |
 | --- | --- |
-| **Top bar** | Rigel wordmark, version from `/etc/os-release` (`0.21` on the live ISO and installed system), buttons for **Terminal**, **Files**, **Edit** and **Store**, the **NET OFF / NET ON** badge (click to toggle the network), and the clock. |
+| **Top bar** | Rigel wordmark, version from `/etc/os-release` (`0.22` on the live ISO and installed system), buttons for **Terminal**, **Files**, **Edit**, **Store** and **Settings**, the **NET OFF / NET ON** badge (click to toggle the network), the battery/power indicator (percent + charging state) and the clock. |
 | **Store** | Curated app catalogue with categories, keyboard search, detail pane with honest "Written in Rust" / "Standard app" badges, and real `pacman` install/remove. `rigel-store` opens it or runs the same code as a CLI. No account or telemetry. See [Rigel Store](#rigel-store). |
 | **Setup wizard** | Modal first-boot window drawn by the same renderer: Welcome, Network, Coding, Agents, Privacy, Install and Finish. Reopen with `rigel-setup`. |
-| **Installer** | Guided graphite/teal disk installer: Disk, Account, Encryption, Summary, Progress and Done. Open from the setup Finish screen or with `rigel-install`. |
+| **Installer** | Guided monochrome disk installer: Disk, Account, Encryption, Summary, Progress and Done. Open from the setup Finish screen or with `rigel-install`. |
 | **Terminal** | Real VT/xterm-compatible terminal emulator on a pty: `bash` on Arch, `/bin/sh` fallback on Alpine. Draws a live cell grid with colours and cursor; runs full-screen programs such as vim, htop, less, fzf, tmux, `claude` and `codex`. Has scrollback, mouse selection, copy/paste, mouse reporting and a resize grip. |
 | **Files** | Lists real folders and files from the live filesystem (`/`, `/home`, `/etc`, ...), opens folders, refreshes, and opens text files in Edit. |
 | **Edit** | Opens and saves real text files. `Ctrl+S` saves; the status line shows the path, size and saved/modified state. A starter note opens from `/home/rigel/notes.txt`. |
-| **Network badge** | Starts as **NET OFF**. Clicking it runs `rigel-net on` or `off` (with `sudo -n` as the live user); the badge reads the real interface state. |
+| **Settings** | Wi-Fi picker (list networks, ask password, save, connect, show connected SSID/IP) and touchpad toggles (tap-to-click, two-finger scroll, Natural scroll). Opens with `Alt+6` or the Settings top-bar button. |
+| **Network badge** | Starts as **NET OFF**. Clicking it runs `rigel-net on` or `off` (with `sudo -n` as the live user); the badge reads the real interface state. Wi-Fi stays off until the Settings picker scans/connects. |
 
 ### Terminal keys and mouse
 
@@ -269,11 +359,19 @@ disk guard or any installer code path.
 | Program mouse | When a program enables mouse reporting (`?1000`, `?1002`, `?1003`), clicks, drags (in drag/any mode) and the wheel are sent to the program in X10 or SGR format. Otherwise the mouse selects text or scrolls locally. |
 | Resize | Drag the bottom-right corner grip of the Terminal window. The grid resizes and the pty window size is updated so programs redraw to the new size. |
 
-The clipboard is **inside the Rigel desktop only**. There is no X11 or
-Wayland server and no external system clipboard in 0.21. Useful keys:
-`Alt+1`, `Alt+2`, `Alt+3` focus Terminal, Files and Edit; `Alt+5` (or `Alt+4`)
-opens Store; `Ctrl+S` saves in Edit; `Ctrl+Alt+Q` leaves the desktop loop
-cleanly. In Store, just type to search, use `Tab` to switch panes, arrows to
+The clipboard is **inside the Rigel desktop only** (Rigel Terminal's own
+copy/paste buffer); the session exports no external system clipboard to
+other apps in 0.24. The Rigel session runs in Wayland (labwc); the old
+single-program framebuffer desktop remains as a fallback. Useful keys:
+`Alt+1`, `Alt+2`, `Alt+3` focus Terminal, Files and Edit; `Alt+4`/`Alt+5`
+open Store; `Alt+6` opens Settings; `Alt+Tab` switches windows; `Alt+F4`
+closes the focused window; `Ctrl+Alt+L` or `Win+L` locks the screen;
+`Win+D` opens the launcher; `Ctrl+S` saves in Edit. In the fallback
+framebuffer desktop `Ctrl+Alt+Q` leaves the desktop loop cleanly. In
+Settings, `Tab` switches Wi-Fi/Touchpad,
+arrows select, `R` rescans Wi-Fi, `Enter` connects or opens the password
+prompt, and `Space`/`Enter` toggles touchpad options. In the password prompt
+type the passphrase and press `Enter`, or `Esc` to cancel. In Store, just type to search, use `Tab` to switch panes, arrows to
 move, `Enter` to select or act, `Esc` to go back and `Ctrl+R` to reread
 installed state. In the setup wizard and installer use
 `Up/Down/Tab/Shift+Tab/Left/Right` to move, `Enter` to activate, `Space` to
@@ -282,7 +380,10 @@ tick a checkbox and normal typing in text fields; clicking works too.
 You can also start the desktop by hand in the guest:
 
 ```sh
-rigel-desktop                 # framebuffer desktop (started on tty1 at login)
+rigel-session                 # Wayland session (labwc); falls back to rigel-desktop without DRM
+rigel-shell activate rigel-terminal   # focus a running Rigel window (app_id, e.g. rigel-files)
+rigel-lock                    # lock the session now
+rigel-desktop                 # framebuffer desktop (fallback / manual start)
 rigel-desktop --setup         # start with the setup wizard open
 rigel-desktop --install       # start with the installer open
 rigel-desktop --selftest      # non-interactive Terminal/Files/Edit self-test
@@ -305,7 +406,7 @@ rigel-store remove ripgrep    # real pacman -Rns removal
 window's own Install action (real PS/2 key events) in the live ISO, with the
 network on and the installed state read back from pacman.*
 
-Rigel Store is a window in the same graphite-and-teal desktop and a command in
+Rigel Store is a window in the same black-and-white desktop and a command in
 the Terminal. The catalogue is plain TSV data (`linux/desktop/data/store.tsv`)
 compiled into `rigel-desktop`: 54 curated apps across Coding, Browsers, Privacy,
 Media, Office and Utilities. It includes the Coding sections (editors,
@@ -344,7 +445,7 @@ turns the network on, opens the Store window with `rigel-store`, installs
   runs `rg --version` as `rigel`, captures the Store window and sends a real
   `Alt+5`, removes `ripgrep` through the window with confirmation, confirms it
   is gone, then installs and removes `bat` through the CLI, and confirms the
-  offline install is refused. Result: **23/23 checks passed in 76.0 s** under SeaBIOS/KVM on the 0.21 ISO
+  offline install is refused. Result: **23/23 checks passed in 95.7 s** under SeaBIOS/KVM on the 0.22 ISO
 
 Details, exact commands and limits: [docs/ROUND-STORE.md](docs/ROUND-STORE.md).
 
@@ -369,7 +470,8 @@ touch the desktop build.
   library, Arch only packages the `servo` demo shell (`servoshell`), and a cold
   Servo build takes hours and several GB on 4 cores. WebKitGTK builds here in
   about two minutes and ships a 634 KB binary.
-- **Look:** graphite and teal, square corners, no glass: tab bar, address and
+- **Look:** black and white minimalist, square corners, monospace chrome and
+  pages, no glass: tab bar, address and
   search bar (DuckDuckGo fallback), Back/Forward/Reload/Home, bookmarks,
   history, Clear History, Find in page, downloads to `~/Downloads`.
 - **Privacy by default:** the browser makes no network request until you open a
@@ -408,18 +510,21 @@ Details, evidence, research links, tests and honest limits:
 ## Privacy defaults
 
 - **Networking is off after every boot.** Both the live ISO and the installed
-  system leave the network interface DOWN at boot; no DHCP client runs and no
-  NetworkManager is installed. `systemd-networkd` and `dhcpcd` services are
-  masked. The top bar shows **NET OFF**.
+  system leave network interfaces DOWN at boot; no DHCP client runs, iwd is
+  not enabled at boot, and no NetworkManager is installed. `systemd-networkd`
+  and `dhcpcd` services are masked. The top bar shows **NET OFF** until the
+  Wi-Fi picker or `rigel-net` turns networking on explicitly.
 - **The wizard asks first.** "Keep it offline" is the default and finishes
   without any network. Only your explicit "Turn network on for setup" choice
   (or `rigel-net on` / clicking the badge) brings the link up and starts DHCP.
-- **`rigel-net on` is the only switch.** Run `rigel-net on` in a shell or click
-  the top-bar **NET OFF** badge. It finds the first non-loopback interface
-  (for example `enp0s3`, `ens3` or `eth0`), brings the link up, starts
-  `dhcpcd` on demand and waits for an IPv4 lease. **`rigel-net off`** stops
-  it, flushes IPv4 and brings the link down; **`rigel-net status`** prints the
-  state.
+- **Explicit switches only.** Run `rigel-net on` in a shell, click the
+  top-bar **NET OFF** badge (wired), or use the desktop **Settings Wi-Fi
+  picker** (wireless). `rigel-net on` brings the first non-loopback interface
+  up and gets an IPv4 lease with `dhcpcd`. The Wi-Fi picker starts `iwd` on
+  demand, saves the passphrase with iwd and runs `dhcpcd` on the station after
+  association. **`rigel-net off`** stops `iwd`, `dhcpcd` and Wi-Fi links or
+  flushes wired IPv4 and brings the link down; **`rigel-net status`** prints
+  the state including a connected Wi-Fi SSID/IP.
 - **No telemetry, no accounts, no background upload.** Rigel does not include
   an updater, crash reporter, analytics or automatic sign-in to any service.
   Setup installs packages only from npm when you enable the network and choose
@@ -475,7 +580,7 @@ qemu-system-x86_64 -m 4096M -smp 2 \
   -vga none -device bochs-display
 ```
 
-To pre-stage npm packages into an ISO (optional, not used by the shipped 0.21
+To pre-stage npm packages into an ISO (optional, not used by the shipped 0.22
 ISO), put a populated npm cache in `build/rigel-npm-cache` before building;
 `scripts/arch_iso_inner.sh` copies it to `/usr/share/rigel/npm-cache` and
 `rigel-setup-apply` installs with `npm --offline` from a local user copy.
@@ -500,11 +605,13 @@ you can also run `sudo mkarchiso -v -w work -o out arch`; that direct
 root-host path was not tested here.
 
 Exact version, build details, package changes and ISO details: see
-[docs/ROUND21.md](docs/ROUND21.md). The 0.21 ISO is built to
+[docs/ROUND24.md](docs/ROUND24.md) (0.23: [docs/ROUND23.md](docs/ROUND23.md),
+0.22: [docs/ROUND22.md](docs/ROUND22.md)).
+The 0.24 ISO is built to
 `build/rigel-arch.iso`; ISO files are never committed (`.gitignore` excludes
 `*.iso`). The local ISO size and SHA-256 are printed by the build script and
 can be checked with `sha256sum build/rigel-arch.iso`; the verified values are
-recorded in `docs/ROUND21.md`.
+recorded in `docs/ROUND24.md`.
 
 ## Older Rigel paths kept for history
 
@@ -523,7 +630,7 @@ work:
 
 See [docs/ROUND16.md](docs/ROUND16.md). The shared Rust desktop reads the
 version from `/etc/os-release`; the setup wizard and installer are disabled
-when the version is not 0.18, 0.19, 0.20 or 0.21, so a rebuilt 0.16 image
+when the version is not 0.18, 0.19, 0.20, 0.21, 0.22, 0.23 or 0.24, so a rebuilt 0.16 image
 still identifies as Rigel 0.16 and does not show them.
 
 ### Research prototype: own-kernel Aegis (milestones 1 to 15)
@@ -532,7 +639,7 @@ The `kernel/` crate, `src/`, `user/`, `tests/qemu_serial_test.py`, old
 `./run.sh` modes (no argument, `bios`, `uefi`), `Makefile`, and
 `docs/ROUND2.md` to `docs/ROUND15.md` are the earlier own-kernel project
 (formerly named Aegis). It is a complete-for-scope learning kernel kept as a
-**research prototype**. Rigel 0.21 does not boot it and does not build on it.
+**research prototype**. Rigel 0.22 does not boot it and does not build on it.
 Internal names such as `AegisFS`, `AEGISFS2`, the `aegis` package and
 `AEGIS_*` hooks remain in the prototype for compatibility. It still builds
 with its pinned Rust offline dependencies and has its own tests:
@@ -546,7 +653,7 @@ cargo test -p aegis --test heap_alloc --offline
 
 ## Tests
 
-### Desktop, Terminal parser and Store unit tests (0.21)
+### Desktop, Terminal, Store and Laptop unit tests (0.24)
 
 The VT parser and screen model in `linux/desktop/src/vt.rs` has **28** host
 unit tests that run without QEMU. They cover cursor movement and addressing,
@@ -556,14 +663,18 @@ paste, mouse encoding, OSC title/hyperlinks and DSR/DA replies. The Store has
 **10** host unit tests in `linux/desktop/src/store.rs` covering catalogue
 parsing, validation, required apps, search and categories, honest Rust/Standard
 badges, honest source labels, install/remove command construction and layout
-helpers.
+helpers. The 0.22 laptop module (`linux/desktop/src/laptop.rs`) has **6** host
+unit tests covering Wi-Fi list parsing, touchpad defaults and two-finger scroll
+(including a second hotplugged touchpad), battery/mains parsing, the AC test
+power-supply rule and helper key/value parsing.
 
 ```sh
 cargo test --manifest-path linux/desktop/Cargo.toml
 ```
 
-Result on the merged tree: **38 passed; 0 failed** (28 Terminal/VT + 10 Store),
-exit 0. Full details are in [docs/ROUND21.md](docs/ROUND21.md).
+Result on the 0.24 tree: 44 passed, 0 failed.
+Browser unit tests: 32 passed, 0 failed. See
+[docs/ROUND24.md](docs/ROUND24.md).
 
 ### Live ISO test
 
@@ -590,7 +701,46 @@ desktop screenshots `build/rigel-arch-{bios,uefi}.png` and logs in `build/`
 (build outputs stay in `build/` and are not committed). The committed
 `docs/assets/rigel-setup.png` and `docs/assets/rigel-desktop.png` were copied
 from verified QEMU screendumps (SeaBIOS run) and viewed during this milestone.
-Result for 0.21: **164/164 checks passed** (82/82 SeaBIOS in 295.0 s and 82/82 UEFI/OVMF in 330.7 s), exit 0.
+Result for 0.22: **164/164 checks passed** (82/82 BIOS in 307.5 s, 82/82 UEFI in
+368.2 s) under SeaBIOS and UEFI/OVMF on the 0.22 ISO. Log: `build/arch_final.log`.
+0.24 result: **164/164 checks passed** (82/82 BIOS in 324.5 s, 82/82 UEFI in 396.5 s; see `docs/ROUND24.md`).
+
+### Laptop hardware QEMU test (0.22)
+
+`tests/laptop_qemu_test.py` + `scripts/laptop_test.sh` boot `build/rigel-arch.iso`
+under SeaBIOS and check the laptop hardware pass through real guest interfaces:
+
+- network OFF at boot, then a simulated WPA2 AP (`mac80211_hwsim` + `hostapd`
+  on `wlan1` with a small DHCP server) and the desktop **Settings Wi-Fi
+  picker** (real key events) scanning, asking for the password, saving
+  `/var/lib/iwd/RigelTestAP.psk` (root, 600), connecting to the simulated AP,
+  showing the connected SSID/IP and getting an IPv4 lease/default route on
+  `wlan0`;
+- a kernel `test_power` battery at 72% Discharging with AC offline, then 85%
+  Charging with AC online, reflected in the top-bar state hook and saved
+  screenshots (`battery-discharging.png`, `battery-charging.png`);
+- a uinput virtual touchpad: hotplug detection, tap-to-click opening Settings,
+  defaults ON, Natural scroll toggle off/on with persisted state, and
+  two-finger scroll deltas with `natural=0` and `natural=1`;
+- brightness-up/down and volume-up/down keys from a uinput keyboard showing
+  the on-screen indicators (`OSD_VISIBLE=1`, `OSD_KIND=brightness|volume`) and
+  changing levels, with screenshots;
+- a uinput lid switch (`SW_LID`) suspending the guest into QEMU ACPI S3,
+  QEMU `system_wakeup` (with a no-text modifier key event if QEMU 11 leaves the
+  VM suspended) resuming it, the desktop locking, wrong password rejected and
+  correct password unlocking, with lock-screen/after-unlock screenshots.
+
+```sh
+RIGEL_SKIP_ARCH_BUILD=1 ./scripts/laptop_test.sh
+./scripts/laptop_test.sh        # builds the ISO first if missing
+```
+
+Result for 0.22: **49/49 checks passed in 152.3 s** under SeaBIOS/KVM on the
+0.22 ISO (SHA-256 `9379e2ca7e9de79744ca9a85d2aa31da77fb380bffabacf7c77f7451c899141d`),
+including all screenshots listed above and the check that neither test password
+appears in the serial console/log. Log: `build/laptop_test_final.log`.
+0.24 result: **52/52 checks passed in 156.7 s** in fallback-display mode (see `docs/ROUND24.md`).
+The display session QEMU suite (Wayland labwc): **42/42** (35/35 BIOS, 7/7 UEFI).
 
 Rigel Store acceptance test (uses the same `build/rigel-arch.iso`; boot once
 under SeaBIOS, network on, real `pacman` install/run/remove of ripgrep, Store
@@ -600,12 +750,12 @@ window screenshot and `Alt+5` check, offline install refusal):
 ./scripts/store_qemu_test.sh
 ```
 
-It writes `build/rigel-store-qemu.png` and `build/store-qemu-*.log`. Merged
-0.21 result: **PASS, 23/23 checks in 76.0 s** (SeaBIOS, KVM) on the 0.21 ISO. `cargo test` Store unit tests **10/10**;
-`python3 scripts/verify_store_catalogue.py` **54/54** (verified on the Store
-branch; schema and online checker unchanged). See
-[docs/ROUND21.md](docs/ROUND21.md) and
-[docs/ROUND-STORE.md](docs/ROUND-STORE.md).
+It writes `build/rigel-store-qemu.png` and `build/store-qemu-*.log`. 0.22
+result: **23/23 checks passed in 95.7 s** under SeaBIOS/KVM on the 0.22 ISO.
+`cargo test` Store unit tests **10/10**;
+`python3 scripts/verify_store_catalogue.py` **54/54**. See
+[docs/ROUND22.md](docs/ROUND22.md) and [docs/ROUND-STORE.md](docs/ROUND-STORE.md).
+0.24 result: **23/23 checks passed in 102.8 s** (see `docs/ROUND24.md`).
 
 Rigel Browser acceptance test (uses the same `build/rigel-arch.iso`; SeaBIOS,
 network off then on, real `https://example.com` under Xvfb, screenshot):
@@ -614,13 +764,14 @@ network off then on, real `https://example.com` under Xvfb, screenshot):
 ./scripts/browser_test.sh
 ```
 
-It writes `build/rigel-browser.png` and `build/rigel-browser-test.log`. Merged
-0.21 result: **PASS, 16/16 checks in 81.3 s** (SeaBIOS, KVM, network off then on, real `https://example.com` under Xvfb, screenshot saved). `cargo test --release` in `browser/` passes
+It writes `build/rigel-browser.png` and `build/rigel-browser-test.log`. 0.22
+result: **16/16 checks passed in 99.8 s** under SeaBIOS/KVM with Xvfb on the
+0.22 ISO (`build/browser_final.log`). `cargo test --release` in `browser/` passes
 **32/32** unit tests (run by `scripts/build_browser.sh`). See
-[docs/ROUND21.md](docs/ROUND21.md) and
-[docs/ROUND-BROWSER.md](docs/ROUND-BROWSER.md).
+[docs/ROUND22.md](docs/ROUND22.md) and [docs/ROUND-BROWSER.md](docs/ROUND-BROWSER.md).
+0.24 result: **17/17 checks passed in 90.7 s** (see `docs/ROUND24.md`).
 
-### Installer test (0.19 to 0.21)
+### Installer test (0.19 to 0.22)
 
 The installer test creates sparse disk images under `build/` (git-ignored)
 and runs QEMU only; it never touches host disks. Under **both BIOS and UEFI**
@@ -646,10 +797,13 @@ it:
 ./scripts/install_test.sh
 ```
 
-Exact installer test counts on the merged 0.21 tree: **84/84 checks passed** (42/42 on BIOS in 365.0 s and 42/42 on UEFI in 434.1 s), exit 0. Each
-mode installs once and boots from the disk only twice; the test takes about 11
-to 12 minutes in total. The committed `docs/assets/rigel-installer.png` is
-copied from a verified QEMU installer screendump.
+Exact installer test counts on the 0.22 tree: **84/84** (42/42 BIOS in 422.4 s,
+42/42 UEFI in 485.9 s; `build/install_final2.log` and
+`build/install_uefi_final.log`). 0.24 result: **84/84** (42/42 BIOS in 415.2 s,
+42/42 UEFI in 503.3 s; see `docs/ROUND24.md`). Each mode
+installs once and boots from the disk only twice; the test takes about 11 to 12
+minutes in total. The committed `docs/assets/rigel-installer.png` is copied
+from a verified QEMU installer screendump.
 
 ### Preserved tests
 
@@ -669,7 +823,8 @@ unit tests passed** plus **229 QEMU check lines passed**, exit 0.
   boot menu.
 - Live session: `rigel-desktop` starts on `tty1` as user `rigel`; the Terminal
   opens a real bash pty and runs as a real VT/xterm-compatible terminal
-  emulator; Files and Edit work; the top bar shows `RIGEL 0.21`.
+  emulator; Files and Edit work; the top bar shows `RIGEL 0.22`, Settings and
+  the battery indicator when a battery is present.
 - Terminal emulator: parser unit tests pass for cursor, erase, scroll region,
   SGR (16/256/truecolor), alternate screen, wide and combining characters,
   resize, scrollback, bracketed paste, mouse and OSC; the QEMU live ISO test
@@ -696,27 +851,40 @@ unit tests passed** plus **229 QEMU check lines passed**, exit 0.
 - `python3 scripts/verify_store_catalogue.py` checks all 54 catalogue entries
   against the real Arch repos, AUR and Flathub: 54/54 pass.
 - `rigel-net status` reports networking off at boot; `on` gets a DHCP lease
-  and `off` stops it again.
+  and `off` stops it again; `rigel-net off/status` also handle Wi-Fi.
+- Laptop pass in QEMU: Wi-Fi picker with iwd against a simulated WPA2 AP
+  (saved `.psk`, connected SSID/IP, DHCP lease/default route), test_power
+  battery discharging/charging in the top bar, virtual touchpad tap /
+  two-finger scroll / Natural toggle, brightness and volume OSD, lid-switch
+  S3 suspend + `system_wakeup` resume + password lock screen. Exact checks:
+  **49/49** in 152.3 s (`build/laptop_test_final.log`).
 - Rigel Browser is installed as `/usr/bin/rigel-browser` with WebKitGTK 4.1
   and GTK 3, Firefox as fallback and a standard `.desktop` entry. It prints a
   plain "no display server" message on the framebuffer desktop, shows the local
   "Network is off" page with no request while `rigel-net` is off, and opens
   real `https://example.com` over TLS under Xvfb with the title "Example
   Domain", a mode-600 plain history file and a saved screenshot.
-- `os-release` reports `NAME="Rigel"`, `PRETTY_NAME="Rigel 0.21"`,
-  `VERSION="0.21 (Store and Browser)"`, `ID=rigel`, `ID_LIKE=arch`; hostname on
-  the live ISO is `rigel` and on the installed system is the hostname you
+- `os-release` reports `NAME="Rigel"`, `PRETTY_NAME="Rigel 0.22"`,
+  `VERSION="0.22 (Laptop Hardware Pass)"`, `ID=rigel`, `ID_LIKE=arch`; hostname
+  on the live ISO is `rigel` and on the installed system is the hostname you
   chose.
 
-Exact test counts and versions are in [docs/ROUND21.md](docs/ROUND21.md).
+Exact test counts and versions are in [docs/ROUND22.md](docs/ROUND22.md).
 
 ## What is still unverified and limited
 
-- **QEMU only.** Installer and installed boot are tested in QEMU (SeaBIOS and
-  UEFI/OVMF, virtio disk, e1000 user networking). No physical laptop, Wi-Fi,
-  touchpad, USB install, audio or suspend/resume is tested yet.
-  `linux-firmware` is not in the image yet; a real laptop hardware pass is the
-  next milestone.
+- **QEMU only; real laptop hardware still needs a physical pass.** Installer,
+  installed boot and the 0.22 laptop checks are verified in QEMU (SeaBIOS and
+  UEFI/OVMF, virtio disk, e1000 user networking, mac80211_hwsim + hostapd,
+  kernel `test_power`, uinput, QEMU monitor wake). Still unverified on a real
+  laptop: physical Wi-Fi/Bluetooth/GPU firmware loading and radio kill
+  switches, real touchpad hardware/timings and libinput-style quirks, a real
+  ACPI battery/AC adapter and lid switch, a key or lid-open wake source,
+  backlight and audio controls, native panel/DRM modes and scaling, USB
+  install, and firmware/GRUB boot on real UEFI/BIOS. The automated test uses a
+  kernel test battery (QEMU has no ACPI battery), a uinput touchpad/lid, and
+  QEMU `system_wakeup` (plus a modifier key event when QEMU 11 HMP wakeup
+  leaves the VM suspended) because QEMU has no ACPI wake key source.
 - **Terminal is software-rendered with no GPU acceleration.** Every frame is
   drawn into an in-memory canvas with the Noto Sans Mono Bitmap pixel font and
   copied to the framebuffer once, so there is no flicker, but redraw speed
@@ -748,10 +916,11 @@ Exact test counts and versions are in [docs/ROUND21.md](docs/ROUND21.md).
   does not resize Windows or other partitions and does not add Windows to the
   boot menu. Manual partitioning is needed for dual boot and is not provided
   by the installer.
-- **No GUI login or lock screen.** Login is the normal text prompt from
-  `agetty`/`login` on tty1 and the serial console. The desktop starts after
-  tty1 login. There is no screen lock, display manager or recovery shell in
-  the installed system.
+- **Lock screen only after resume.** Login is still the normal text prompt
+  from `agetty`/`login` on tty1 and the serial console; the desktop starts
+  after tty1 login. The 0.22 lock screen asks for the password after lid-close
+  suspend/resume only; there is no manual lock hotkey, display manager, GUI
+  login or recovery shell yet.
 - **Installed system needs a clean whole disk of at least 12 GiB.** The
   installer refuses smaller disks, partitions, the live medium and mounted
   disks. There is no partition editor.
@@ -765,7 +934,8 @@ Exact test counts and versions are in [docs/ROUND21.md](docs/ROUND21.md).
   live image.
 - **Desktop limits.** Software framebuffer rendering only; no GPU
   acceleration, DRM dumb-buffer, Unicode input method or window manager. Edit
-  has a 512 KiB limit. No full network panel.
+  has a 512 KiB limit. There is a Wi-Fi picker in Settings, not yet a full
+  network panel (wired interface choice, DHCP lease details, VPN/proxy).
 - **Store limits.** No cancel during a running `pacman` install or remove.
   AUR and Flatpak paths are untested (the ISO ships neither a helper nor
   Flatpak). Only a small set of packages was really installed and removed in
@@ -800,17 +970,20 @@ Exact test counts and versions are in [docs/ROUND21.md](docs/ROUND21.md).
   Terminal** (VT/xterm-compatible Terminal emulator, full-screen programs,
   copy/paste, mouse, scrollback and resize); milestone 21 **Store and
   Browser** (Rigel Store merged with real `pacman` install/remove, and Rigel
-  Browser merged on WebKitGTK 4.1 with the Servo backend still blocked).
-- **Next:** **milestone 22 real laptop hardware pass** with `linux-firmware`,
-  Wi-Fi picker, touchpad, brightness and suspend; then **milestone 23 agent
-  hub and signed packs**; then **1.0**. After that: clearer network panel,
-  richer desktop, broader hardware testing and an external security review.
+  Browser merged on WebKitGTK 4.1 with the Servo backend still blocked);
+  milestone 22 **Laptop Hardware Pass** (firmware packages, Wi-Fi picker on
+  iwd, touchpad gestures/toggles, brightness/volume OSD, lid suspend + lock
+  screen, battery indicator - QEMU-verified, physical laptop pass still open).
+- **Next:** physical-laptop verification of milestone 22; then **milestone 23
+  agent hub and signed packs**; then **1.0**. After that: clearer network
+  panel, richer desktop, broader hardware testing and an external security
+  review.
 
 The full list and working rules are in [docs/ROADMAP.md](docs/ROADMAP.md). See
-[docs/ROUND21.md](docs/ROUND21.md) for the current milestone notes, exact
-versions, tests and limits. Earlier notes: [docs/ROUND20.md](docs/ROUND20.md),
-[docs/ROUND-STORE.md](docs/ROUND-STORE.md) and
-[docs/ROUND-BROWSER.md](docs/ROUND-BROWSER.md).
+[docs/ROUND22.md](docs/ROUND22.md) for the current milestone notes, exact
+versions, tests and limits. Earlier notes: [docs/ROUND21.md](docs/ROUND21.md),
+[docs/ROUND20.md](docs/ROUND20.md), [docs/ROUND-STORE.md](docs/ROUND-STORE.md)
+and [docs/ROUND-BROWSER.md](docs/ROUND-BROWSER.md).
 
 ## Repository layout
 
@@ -832,11 +1005,15 @@ scripts/build_desktop.sh      Build build/rigel-desktop
 scripts/build_browser.sh      Build build/rigel-browser in the Arch bootstrap chroot + unit tests
 scripts/browser_test.sh       Headless QEMU test for Rigel Browser on the Arch ISO
 tests/browser_qemu_test.py    Browser test driver (offline message, real example.com, screenshot)
+scripts/laptop_test.sh        Headless laptop hardware QEMU test (battery, Wi-Fi picker, touchpad, OSD, suspend/lock)
+tests/laptop_qemu_test.py     Python driver for the 0.22 laptop hardware QEMU test
+linux/desktop/src/laptop.rs   Wi-Fi picker, touchpad gestures/toggles, OSD, battery, suspend and lock screen
+linux/desktop/src/input.rs    Evdev capability classification and hotplug rescan (keyboard/mouse/touchpad/switch)
 linux/rootfs/                 Overlay for the 0.16 Alpine rootfs (preserved)
 scripts/build_linux.sh        Build the 0.16 Alpine Linux image (preserved)
 scripts/linux_test.sh         Headless 0.16 Alpine QEMU test (preserved)
 tests/linux_qemu_test.py      Python test driver for the 0.16 image
-docs/                         Roadmap, round notes (ROUND21.md current; ROUND-STORE.md and ROUND-BROWSER.md for the merged branches), assets
+docs/                         Roadmap, round notes (ROUND22.md current; ROUND21.md, ROUND-STORE.md and ROUND-BROWSER.md earlier), assets
 kernel/, src/, user/, tests/, run.sh   Own-kernel research prototype (milestones 1-15) plus run modes
 build/                        Local build outputs, ISO, disk images and caches (git ignored)
 ```

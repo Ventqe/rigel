@@ -1,0 +1,159 @@
+<?xml version="1.0"?>
+<!-- Rigel display session: labwc (wlroots Wayland stacking compositor).
+     Black and white minimalist, square corners. Rigel app windows draw their
+     own title bar; the labwc Rigel theme covers the browser, setup and
+     installer. -->
+<labwc_config>
+  <core>
+    <decoration>server</decoration>
+  </core>
+  <theme>
+    <name>Rigel</name>
+    <fallbackAppIcon>labwc</fallbackAppIcon>
+    <!-- No titlebar icon: the mono title bar shows only the title and the
+         plain minimise, maximise and close buttons. -->
+    <titlebar>
+      <layout>:iconify,max,close</layout>
+      <showTitle>yes</showTitle>
+    </titlebar>
+    <cornerRadius>0</cornerRadius>
+    <keepBorder>yes</keepBorder>
+    <dropShadows>no</dropShadows>
+    <dropShadowsOnTiled>no</dropShadowsOnTiled>
+    <font place="ActiveWindow"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
+    <font place="InactiveWindow"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
+    <font place="MenuHeader"><name>monospace</name><size>10</size><weight>bold</weight><style>normal</style></font>
+    <font place="MenuItem"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
+    <font place="OnScreenDisplay"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
+  </theme>
+  <focus>
+    <raiseOnFocus>yes</raiseOnFocus>
+  </focus>
+  <placement>
+    <policy>center</policy>
+  </placement>
+  <keyboard>
+    <default />
+    <keybind key="A-Tab">
+      <action name="NextWindow" />
+    </keybind>
+    <keybind key="A-S-Tab">
+      <action name="PreviousWindow" />
+    </keybind>
+    <keybind key="A-F4">
+      <action name="Close" />
+    </keybind>
+    <keybind key="A-1">
+      <action name="Execute" command="/usr/bin/rigel-shell app --app terminal" />
+    </keybind>
+    <keybind key="A-2">
+      <action name="Execute" command="/usr/bin/rigel-shell app --app files" />
+    </keybind>
+    <keybind key="A-3">
+      <action name="Execute" command="/usr/bin/rigel-shell app --app edit" />
+    </keybind>
+    <keybind key="A-4">
+      <action name="Execute" command="/usr/bin/rigel-shell app --app store" />
+    </keybind>
+    <keybind key="A-5">
+      <action name="Execute" command="/usr/bin/rigel-shell app --app store" />
+    </keybind>
+    <keybind key="A-6">
+      <action name="Execute" command="/usr/bin/rigel-shell app --app settings" />
+    </keybind>
+    <keybind key="W-Return">
+      <action name="Execute" command="/usr/bin/rigel-shell app --app terminal" />
+    </keybind>
+    <keybind key="W-e">
+      <action name="Execute" command="/usr/bin/rigel-shell app --app files" />
+    </keybind>
+    <keybind key="W-d">
+      <action name="Execute" command="/usr/bin/rigel-shell menu" />
+    </keybind>
+    <keybind key="W-l">
+      <action name="Execute" command="/usr/bin/rigel-lock" />
+    </keybind>
+    <keybind key="C-A-l">
+      <action name="Execute" command="/usr/bin/rigel-lock" />
+    </keybind>
+    <keybind key="XF86AudioRaiseVolume">
+      <action name="Execute" command="/usr/bin/rigel-volume up" />
+    </keybind>
+    <keybind key="XF86AudioLowerVolume">
+      <action name="Execute" command="/usr/bin/rigel-volume down" />
+    </keybind>
+    <keybind key="XF86AudioMute">
+      <action name="Execute" command="/usr/bin/rigel-volume mute" />
+    </keybind>
+    <keybind key="XF86MonBrightnessUp">
+      <action name="Execute" command="/usr/bin/rigel-brightness up" />
+    </keybind>
+    <keybind key="XF86MonBrightnessDown">
+      <action name="Execute" command="/usr/bin/rigel-brightness down" />
+    </keybind>
+  </keyboard>
+  <mouse>
+    <default />
+  </mouse>
+  <libinput>
+    <!-- Flat pointer profile with zero speed: 1:1 pointer motion for PS/2
+         and USB mice (no acceleration curve), which also keeps QEMU
+         monitor-driven pointer tests exact. Touchpads keep tap-to-click. -->
+    <device category="default">
+      <accelProfile>flat</accelProfile>
+      <pointerSpeed>0.0</pointerSpeed>
+    </device>
+    <!-- Touchpad defaults match the 0.22 Settings defaults. rigel-input-apply
+         rewrites these values from ~/.config/rigel/input.conf and reloads
+         labwc with SIGHUP when a toggle is changed in Settings. -->
+    <device category="touchpad">
+      <tap>yes</tap>
+      <naturalScroll>yes</naturalScroll>
+      <scrollMethod>twofinger</scrollMethod>
+    </device>
+  </libinput>
+  <windowRules>
+    <!-- Rigel apps draw their own monochrome title bar (close, minimise,
+         drag, resize grip). Browser, Setup and Installer keep the labwc
+         server-side title bar from the Rigel theme so the window manager
+         can move and close them like any other Wayland toplevel. -->
+    <windowRule identifier="rigel-terminal" serverDecoration="no" />
+    <windowRule identifier="rigel-files" serverDecoration="no" />
+    <windowRule identifier="rigel-edit" serverDecoration="no" />
+    <windowRule identifier="rigel-store" serverDecoration="no" />
+    <windowRule identifier="rigel-settings" serverDecoration="no" />
+    <!-- Initial geometry keeps the classic Rigel desktop layout at 1280x800. -->
+    <windowRule identifier="rigel-terminal" matchOnce="true">
+      <action name="ResizeTo" width="590" height="370" />
+      <action name="MoveTo" x="32" y="72" />
+    </windowRule>
+    <windowRule identifier="rigel-files" matchOnce="true">
+      <action name="ResizeTo" width="600" height="370" />
+      <action name="MoveTo" x="640" y="72" />
+    </windowRule>
+    <windowRule identifier="rigel-edit" matchOnce="true">
+      <action name="ResizeTo" width="1000" height="240" />
+      <action name="MoveTo" x="120" y="466" />
+    </windowRule>
+    <windowRule identifier="rigel-store" matchOnce="true">
+      <action name="ResizeTo" width="1216" height="696" />
+      <action name="MoveTo" x="32" y="58" />
+    </windowRule>
+    <windowRule identifier="rigel-settings" matchOnce="true">
+      <action name="ResizeTo" width="1000" height="640" />
+      <action name="MoveTo" x="140" y="100" />
+    </windowRule>
+    <windowRule identifier="rigel-setup" matchOnce="true">
+      <action name="ResizeTo" width="1120" height="720" />
+      <action name="MoveTo" x="80" y="60" />
+    </windowRule>
+    <windowRule identifier="rigel-install" matchOnce="true">
+      <action name="ResizeTo" width="1120" height="750" />
+      <action name="MoveTo" x="80" y="48" />
+    </windowRule>
+    <windowRule identifier="rigel-browser" matchOnce="true">
+      <action name="ResizeTo" width="1180" height="720" />
+      <action name="MoveTo" x="50" y="56" />
+    </windowRule>
+  </windowRules>
+</labwc_config>

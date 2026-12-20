@@ -1,0 +1,4 @@
+#%PAM-1.0
+# Rigel lock screen password check (same password as the login account).
+auth     required   pam_unix.so nullok
+account  required   pam_unix.so

@@ -5,8 +5,11 @@
 # from starting a second desktop. Other ttys and ptys get a normal bash shell.
 if [ -z "${RIGEL_DESKTOP_STARTED:-}" ] && [ "$(tty 2>/dev/null)" = "/dev/tty1" ]; then
     export RIGEL_DESKTOP_STARTED=1
-    if [ -x /usr/bin/rigel-desktop ]; then
+    if [ -x /usr/bin/rigel-session ]; then
         # Keep a plain, secret-free session log for support and tests.
+        exec >>/tmp/rigel-desktop.log 2>&1
+        exec /usr/bin/rigel-session
+    elif [ -x /usr/bin/rigel-desktop ]; then
         exec >>/tmp/rigel-desktop.log 2>&1
         exec /usr/bin/rigel-desktop
     fi

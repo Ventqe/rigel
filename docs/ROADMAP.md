@@ -18,7 +18,10 @@ view with a real VT/xterm-compatible terminal emulator so full-screen coding
 tools and agent interfaces work in the Rigel desktop. Milestone 21 merges the
 parallel Store and Browser work into main on top of that base: a private app
 store window with real `pacman` install/remove and a separate Rust browser on
-WebKitGTK 4.1.
+WebKitGTK 4.1. Milestone 22 adds the laptop hardware pass: firmware packages,
+a Wi-Fi picker on iwd, touchpad gestures and Settings toggles, brightness and
+volume OSD, lid-close suspend with a post-resume lock screen, and a top-bar
+battery/power indicator.
 
 ## How to read this roadmap
 
@@ -313,10 +316,49 @@ of the 0.20 Terminal; all 0.20 features remain.
 
 **Size:** Large
 
-**Status:** next (after M21).
+**Status: software pass complete in 0.22 and verified in QEMU; physical laptop
+verification is still needed. See `docs/ROUND22.md` for the exact test counts,
+ISO values, decisions and real-hardware gaps.**
 
 **Goal:** Make Rigel usable on common x86_64 laptops, not only QEMU, and tune
 the installed system for real portable machines.
+
+- Done in 0.22: `linux-firmware` plus Intel, AMD, NVIDIA, Atheros, Broadcom,
+  Realtek and MediaTek firmware packages in `arch/packages.x86_64`; `iwd`,
+  `iw`, `hostapd` (test AP), `brightnessctl` and `alsa-utils`.
+- Done in 0.22: desktop **Wi-Fi picker** in the new Settings window (`Alt+6`).
+  It lists networks, asks for the password, saves it through iwd at
+  `/var/lib/iwd/<ssid>.psk` (mode 600, root), connects and shows the connected
+  SSID and IPv4 address. **iwd** was chosen for WPA/L2 only; `dhcpcd` keeps
+  IPv4/DNS. Networking stays OFF at boot and iwd is not enabled at boot; the
+  picker (or `rigel-net`) is how it turns on. `rigel-net status/off` also
+  understands Wi-Fi.
+- Done in 0.22: touchpad detection through evdev capabilities and hotplug
+  rescan; tap-to-click, two-finger scroll and Natural scroll ON by default when
+  a touchpad is found, with toggles in Settings persisted to
+  `~/.config/rigel/input.conf`. Touchpad/trackpad device names are classified
+  separately from mice and keyboards.
+- Done in 0.22: brightness Up/Down and volume Up/Down/Mute keys show a small
+  on-screen indicator. `rigel-hw` uses `brightnessctl`, sysfs backlight and
+  `amixer` on real hardware, with a state-file fallback when QEMU has no
+  backlight or sound card.
+- Done in 0.22: lid-close switch suspends through `/sys/power/state` (`mem`);
+  wake enables input/lid wakeup via a udev rule; the desktop locks on resume
+  and verifies the password against `/etc/shadow` through the targeted
+  `rigel-hw auth` sudo helper (not `sudo -v`, which would be bypassed by the
+  live image's passwordless sudo).
+- Done in 0.22: top-bar battery indicator with percent and charging state;
+  reads `/sys/class/power_supply` batteries and mains adapters (USB test power
+  supplies do not count as AC).
+- Done in 0.22: `tests/laptop_qemu_test.py` + `scripts/laptop_test.sh` cover
+  a kernel `test_power` battery, a simulated WPA2 AP (mac80211_hwsim + hostapd
+  + DHCP), a uinput touchpad, key events for OSD, lid switch, QEMU
+  `system_wakeup` (plus a modifier key event when QEMU 11 leaves the VM
+  suspended), and the password lock screen. Real ACPI battery, lid/key wake,
+  backlight, audio and physical Wi-Fi/BT/GPU firmware still need a real
+  laptop.
+- Still open for a physical pass: hardware compatibility list, tester guide,
+  real firmware/GRUB boot checks and native panel/scaling checks.
 
 - Include and document firmware (`linux-firmware`) for Wi-Fi and graphics,
   with a clear statement that firmware is loaded locally.
@@ -342,11 +384,84 @@ level with battery status shown.
 
 ---
 
-## M23: Agent hub and signed packs
+## M23: Real display session (Wayland + labwc) (complete in 0.23)
+
+**Size:** Medium
+
+**Status:** complete in 0.23 and verified in QEMU under SeaBIOS and UEFI;
+physical GPU/input/multi-monitor/suspend/audio checks are still needed. See
+`docs/ROUND23.md` and `docs/ROUND-DISPLAY.md` for the stack, test counts, ISO
+values and real-hardware gaps.
+
+**Goal:** Replace the single framebuffer `rigel-desktop` program as the normal
+boot target with a real Wayland graphics session while keeping the 0.22 laptop
+features inside it.
+
+- Done in 0.23: **labwc 0.20** (wlroots) compositor on DRM/KMS with GPU GLES2
+  or Mesa software rendering (`kms_swrast`/pixman fallback), and safe fallback
+  to the framebuffer desktop when no usable `/dev/dri` node exists.
+- Done in 0.23: the Rigel apps (Terminal, Files, Edit, Store, Setup, Installer,
+  Settings) and Rigel Browser run as real Wayland toplevel windows; move,
+  resize, minimise, close, focus, Alt+Tab, Alt+1..6, Win+D, Win+L and
+  Ctrl+Alt+L work.
+- Done in 0.23: persistent top bar with Rigel wordmark/version, Menu, Terminal,
+  Files, Edit, Store, Settings and Browser buttons, clock, NET OFF/ON badge,
+  battery badge, launcher and toasts. Square corners, graphite/teal palette.
+- Done in 0.23: ext-session-lock screen lock (`rigel-lock` → `rigel-shell
+  lock`) with PAM password check; system-sleep hook locks before and after
+  suspend; lid close suspends through logind (`rigel-lid.conf`).
+- Done in 0.23: 0.22 features kept in the real session: Settings window
+  (Wi-Fi picker + Touchpad toggles via `Alt+6` / top bar), touchpad settings
+  applied to the labwc/libinput config and reloaded with SIGHUP, battery badge
+  from `/sys/class/power_supply`, brightness/volume OSD from the real keys,
+  laptop state hook, and lock state.
+- Limits: QEMU virtio-gpu uses software rendering; real GPU GLES2/DMA-BUF,
+  physical keyboards/touchpads, multiple monitors, real suspend/resume,
+  battery hardware and audio output are untested; no XWayland is installed.
+
+---
+
+## M24: Monochrome restyle across the display session (complete in 0.24)
+
+**Size:** Medium
+
+**Status:** complete in 0.24 and verified in QEMU under SeaBIOS and UEFI;
+physical hardware verification is still needed. See `docs/ROUND24.md` for the
+palette, type scale, rules, test counts, ISO values and real-hardware gaps.
+
+**Goal:** Carry the strict monochrome black-and-white look from the `mono`
+branch over the whole 0.23 Real Display Session tree without losing any 0.23
+behaviour.
+
+- Done in 0.24: one shared theme file (`linux/desktop/src/theme.rs`) with a
+  strictly neutral palette (page `#050505`, panels `#0a0a0a`, surface
+  `#0f0f0f`, title bar `#131313`, hairline `#2b2b2b`, text `#f2f2f2`, muted
+  `#a3a3a3`, highlights `#ffffff`) and one monospace type scale.
+- Done in 0.24: the framebuffer fallback desktop and all windows restyled:
+  top bar, launcher, Terminal, Files, Edit, Store, Settings window (Wi-Fi
+  picker, touchpad toggles), Setup wizard, Installer, dialogs, OSD and lock
+  screen. Square corners, 1 px hairlines, no shadows, gradients or accent
+  colour; active/selected/hover use white fill with black text or white
+  outlines; battery states use words (CHG/DISCHG/FULL/AC), not colour.
+- Done in 0.24: the real Wayland session restyled: panel, launcher, toasts,
+  OSD, ext-session-lock lock screen, swaylock fallback, labwc theme/decorations
+  and menus/window switcher, and a flat monochrome wallpaper.
+- Done in 0.24: Rigel Browser chrome and local start, offline and error pages
+  built from the shared theme, with monospace type and no colour.
+- Done in 0.24: 0.23 behaviour kept (Wayland labwc session, lock/unlock,
+  Wi-Fi picker, battery, brightness/volume OSD, touchpad settings, suspend
+  and resume) and the full QEMU/unit suite rerun on the rebuilt 0.24 ISO.
+- Still open for real hardware: GPU, input, multi-monitor, suspend/resume,
+  backlight, audio and Wi-Fi verification on physical machines.
+
+---
+
+## M25: Agent hub and signed packs
 
 **Size:** Large
 
-**Status: planned after M22 (the laptop hardware pass), before 1.0.**
+**Status: planned after the 0.24 monochrome release and physical-laptop
+verification, before 1.0.**
 
 **Goal:** Make coding agents and tool packs easy to discover and update
 without weakening Rigel's privacy rules.

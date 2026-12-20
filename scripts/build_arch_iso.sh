@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Rigel 0.21 "Store and Browser" live ISO: build/rigel-arch.iso.
+# Build the Rigel 0.24 "Monochrome" live ISO: build/rigel-arch.iso.
 #
 # The profile in arch/ is a standard archiso profile (bios.syslinux +
 # uefi.systemd-boot). On a normal Arch Linux host with root you can run:
@@ -156,7 +156,13 @@ if [[ ! -f "$ROOT/build/rigel-browser" ]]; then
     "$ROOT/scripts/build_browser.sh"
 fi
 
-echo "==> Building Rigel 0.21 Arch ISO with mkarchiso inside the bootstrap"
+# Rigel session shell (GTK 3 + gtk-layer-shell + gtk-session-lock).
+if [[ ! -f "$ROOT/build/rigel-shell" ]]; then
+    echo "==> Building Rigel session shell (Arch bootstrap chroot)"
+    "$ROOT/scripts/build_session.sh"
+fi
+
+echo "==> Building Rigel 0.24 Arch ISO with mkarchiso inside the bootstrap"
 unshare -Urmpf bash -euo pipefail -c '
 set -euo pipefail
 ROOT="$1"
@@ -174,7 +180,7 @@ export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 chroot "$R" /usr/bin/env PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" bash "$inner" /mnt/rigel
 ' _ "$ROOT"
 
-SRC_ISO="$ROOT/build/arch-out/rigel-arch-0.21-x86_64.iso"
+SRC_ISO="$ROOT/build/arch-out/rigel-arch-0.24-x86_64.iso"
 if [[ ! -f "$SRC_ISO" ]]; then
     SRC_ISO="$(find "$ROOT/build/arch-out" -maxdepth 1 -name '*.iso' -print -quit)"
 fi

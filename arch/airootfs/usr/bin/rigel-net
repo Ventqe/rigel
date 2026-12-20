@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rigel 0.21 network helper: networking is OFF at boot and only turns on when
+# Rigel 0.22 network helper: networking is OFF at boot and only turns on when
 # the user asks for it. No NetworkManager and no automatic DHCP client run at
 # boot; this script calls dhcpcd only for the "on" action.
 #
@@ -17,6 +17,7 @@
 set -u
 
 DHCPCD="${RIGEL_DHCPCD:-/usr/bin/dhcpcd}"
+WIFI_HELPER="${RIGEL_WIFI_HELPER:-/usr/bin/rigel-wifi}"
 WAIT_STEPS="${RIGEL_NET_WAIT_STEPS:-24}"   # 24 * 0.5 s = 12 s
 WAIT_STEP_SECS="${RIGEL_NET_WAIT_SECS:-0.5}"
 
@@ -73,8 +74,37 @@ first_ipv4() {
         | awk '{print $4}' | head -n 1
 }
 
+# Wi-Fi is optional and only runs when the desktop picker starts iwd.
+wifi_status_line() {
+    [ -x "$WIFI_HELPER" ] || return 1
+    ls /sys/class/net/wlan* >/dev/null 2>&1 || return 1
+    "$WIFI_HELPER" status 2>/dev/null | head -n 1
+}
+
+wifi_is_connected() {
+    local line
+    line="$(wifi_status_line || true)"
+    [[ "$line" == CONNECTED* ]]
+}
+
+wifi_off() {
+    if [ -x "$WIFI_HELPER" ]; then
+        "$WIFI_HELPER" off >/dev/null 2>&1 || true
+    fi
+}
+
 print_status() {
-    local iface="$1" state addr
+    local iface="$1" state addr wifi_line ssid ip
+    wifi_line="$(wifi_status_line || true)"
+    if [[ "$wifi_line" == CONNECTED* ]]; then
+        IFS=$'\t' read -r _ ssid ip <<< "$wifi_line"
+        if [ -n "$ip" ]; then
+            echo "NET ON: Wi-Fi connected to $ssid, IPv4 $ip (iwd + dhcpcd)"
+        else
+            echo "NET ON: Wi-Fi connected to $ssid (no IPv4 address yet)"
+        fi
+        return 0
+    fi
     if ! iface_exists "$iface"; then
         echo "NET OFF: no network interface found"
         return 0
@@ -151,6 +181,7 @@ action_on() {
 
 action_off() {
     local iface="$1"
+    wifi_off
     if ! iface_exists "$iface"; then
         echo "NET OFF: network interface '$iface' does not exist"
         return 0
@@ -181,20 +212,36 @@ main() {
             action_on "$iface"
             ;;
         off)
-            [ -n "$iface" ] || { echo "NET OFF: no network interface found"; return 0; }
-            action_off "$iface"
+            if [ -n "$iface" ]; then
+                action_off "$iface"
+            else
+                wifi_off
+                echo "NET OFF: no network interface found"
+            fi
             ;;
         status)
             if [ -z "$iface" ]; then
-                echo "NET OFF: no network interface found"
+                if wifi_is_connected; then
+                    print_status ""
+                else
+                    echo "NET OFF: no network interface found"
+                fi
             else
                 print_status "$iface"
             fi
             return 0
             ;;
         toggle)
-            [ -n "$iface" ] || { echo "rigel-net: no network interface found" >&2; return 1; }
-            if iface_is_up "$iface"; then
+            if [ -z "$iface" ]; then
+                if wifi_is_connected; then
+                    wifi_off
+                    echo "NET OFF: no network interface found"
+                    return 0
+                fi
+                echo "rigel-net: no network interface found" >&2
+                return 1
+            fi
+            if iface_is_up "$iface" || wifi_is_connected; then
                 action_off "$iface"
             else
                 action_on "$iface"
@@ -209,3 +256,17 @@ main() {
 }
 
 main "$@"
+rc=$?
+case "${1:-status}" in
+    on|off|toggle)
+        if [ "$rc" -eq 0 ] && [ -x /usr/bin/rigel-notify ]; then
+            iface="$(pick_iface "${2:-}" 2>/dev/null || true)"
+            if [ -n "$iface" ] && iface_is_up "$iface"; then
+                /usr/bin/rigel-notify "Network: ON ($iface)" >/dev/null 2>&1 || true
+            else
+                /usr/bin/rigel-notify "Network: OFF" >/dev/null 2>&1 || true
+            fi
+        fi
+        ;;
+esac
+exit "$rc"

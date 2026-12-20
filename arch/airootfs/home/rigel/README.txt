@@ -1,4 +1,4 @@
-Rigel 0.21 - "Store and Browser"
+Rigel 0.24 - "Monochrome"
 a private OS for people who code.
 
 This is a live Arch Linux system with the Rigel desktop.

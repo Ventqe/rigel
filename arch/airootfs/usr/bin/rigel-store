@@ -28,9 +28,37 @@ if [ ! -x "$BIN" ]; then
     exit 1
 fi
 
+mkdir -p "$CONFIG_DIR" 2>/dev/null || true
+chmod 700 "${HOME:-/home/rigel}/.config" "$CONFIG_DIR" 2>/dev/null || true
+
+if pgrep -f 'rigel-shell app --app store' >/dev/null 2>&1; then
+    : > "$CONFIG_DIR/store-reopen" 2>/dev/null || {
+        echo "rigel-store: cannot write $CONFIG_DIR/store-reopen" >&2
+        exit 1
+    }
+    echo "Rigel Store: opening in the desktop"
+    /usr/bin/rigel-shell activate rigel-store >/dev/null 2>&1 || true
+    exit 0
+fi
+
+if [ -x /usr/bin/rigel-shell ] && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+    exec /usr/bin/rigel-shell app --app store
+fi
+
+if pgrep -f 'rigel-shell panel' >/dev/null 2>&1; then
+    # Wayland session is running but Store is not open yet: start it inside
+    # the session (a login shell from another TTY has no WAYLAND_DISPLAY).
+    uid=$(id -u rigel 2>/dev/null || echo 1000)
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$uid}"
+    if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; then
+        export WAYLAND_DISPLAY=wayland-0
+    fi
+    nohup /usr/bin/rigel-shell app --app store >>/tmp/rigel-desktop.log 2>&1 &
+    echo "Rigel Store: opening Store window in the desktop"
+    exit 0
+fi
+
 if pgrep -x rigel-desktop >/dev/null 2>&1; then
-    mkdir -p "$CONFIG_DIR" 2>/dev/null || true
-    chmod 700 "${HOME:-/home/rigel}/.config" "$CONFIG_DIR" 2>/dev/null || true
     : > "$CONFIG_DIR/store-reopen" 2>/dev/null || {
         echo "rigel-store: cannot write $CONFIG_DIR/store-reopen" >&2
         exit 1
