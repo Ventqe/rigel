@@ -40,6 +40,7 @@ fn help_text() -> String {
            rigel-browser --home           open the local start page\n  \
            rigel-browser --data-dir DIR   use DIR for history.tsv and bookmarks.tsv\n  \
            rigel-browser --net-status     print NET ON / NET IDLE / NET OFF and exit\n  \
+           rigel-browser --software-render  force software WebKit rendering (no DMA-BUF)\n  \
            rigel-browser --version\n  \
            rigel-browser --help\n\
          \n\
@@ -51,9 +52,10 @@ fn help_text() -> String {
 
 fn no_display_message() -> &'static str {
     "rigel-browser: no display server found (DISPLAY and WAYLAND_DISPLAY are not set).\n\
-     The Rigel live desktop draws straight to the framebuffer and has no X11 or\n\
-     Wayland display, so a browser window cannot open on it.\n\
-     Run rigel-browser inside an X11 or Wayland session, or try it headlessly:\n\
+     Rigel Browser opens a GTK window, so it needs a Wayland or X11 session.\n\
+     The Rigel desktop session provides one (start it with `rigel-session` or log in\n\
+     on tty1); launch `rigel-browser` from the menu, the top bar or the Terminal there.\n\
+     Headless fallback for tests:\n\
        xvfb-run -s \"-screen 0 1280x800x24\" rigel-browser --url https://example.com\n\
      Firefox is the fallback browser for sites that Rigel Browser cannot render.\n"
 }
@@ -68,6 +70,7 @@ fn main() {
     let mut start_url: Option<String> = None;
     let mut data_dir: Option<std::path::PathBuf> = None;
     let mut net_status = false;
+    let mut software_render = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -80,6 +83,7 @@ fn main() {
                 return;
             }
             "--net-status" => net_status = true,
+            "--software-render" => software_render = true,
             "--home" => start_url = None,
             "--url" => {
                 i += 1;
@@ -123,6 +127,7 @@ fn main() {
     let options = app::Options {
         start_url,
         data_dir: data_dir.unwrap_or_else(storage::Store::default_dir),
+        software_render,
     };
     std::process::exit(app::run(options));
 }

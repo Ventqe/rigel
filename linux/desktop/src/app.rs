@@ -20,6 +20,7 @@ use crate::input::{Event, Input, key_to_char};
 use crate::pty::PtyShell;
 use crate::vt::{self, Cell, Color, CursorStyle, MouseAction, MouseMode, Vt};
 use crate::install::Installer;
+use crate::laptop::{Laptop, TouchpadOut};
 use crate::setup::SetupWizard;
 use crate::store::Store;
 
@@ -68,9 +69,9 @@ fn distro_info() -> &'static DistroInfo {
         let name = os_release_value(&text, "NAME").unwrap_or_default();
         let is_rigel = name == "Rigel";
         let version = if is_rigel {
-            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.21".to_string())
+            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.24".to_string())
         } else {
-            "0.21".to_string()
+            "0.24".to_string()
         };
         // Never borrow an edition name from a non-Rigel host's os-release
         // (for example Ubuntu's "noble" during --render-test).
@@ -86,7 +87,11 @@ fn distro_info() -> &'static DistroInfo {
                 "0.18" => "Ready to Code".to_string(),
                 "0.19" => "Your Own Machine".to_string(),
                 "0.20" => "Real Terminal".to_string(),
-                _ => "Store and Browser".to_string(),
+                "0.21" => "Store and Browser".to_string(),
+                "0.22" => "Laptop Hardware Pass".to_string(),
+                "0.23" => "Real Display Session".to_string(),
+                "0.24" => "Monochrome".to_string(),
+                _ => "Monochrome".to_string(),
             }
         });
         DistroInfo { is_rigel, version, codename }
@@ -117,12 +122,33 @@ pub fn log_line(text: &str) {
     let _ = std::io::stdout().flush();
 }
 
+/// What a solo (Wayland) Rigel window hosts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoloMode {
+    App(Kind),
+    Setup,
+    Install,
+}
+
+/// Region of a solo Rigel window hit by the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoloHit {
+    Body,
+    Title,
+    Close,
+    Minimize,
+    Copy,
+    Paste,
+    ResizeGrip,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Terminal,
     Files,
     Edit,
     Store,
+    Settings,
 }
 
 impl Kind {
@@ -132,6 +158,7 @@ impl Kind {
             Kind::Files => "Files",
             Kind::Edit => "Edit",
             Kind::Store => "Store",
+            Kind::Settings => "Settings",
         }
     }
 
@@ -141,10 +168,11 @@ impl Kind {
             Kind::Files => 1,
             Kind::Edit => 2,
             Kind::Store => 3,
+            Kind::Settings => 4,
         }
     }
 
-    pub const ALL: [Kind; 4] = [Kind::Terminal, Kind::Files, Kind::Edit, Kind::Store];
+    pub const ALL: [Kind; 5] = [Kind::Terminal, Kind::Files, Kind::Edit, Kind::Store, Kind::Settings];
 }
 
 // ---------------------------------------------------------------------------
@@ -639,7 +667,7 @@ struct WindowState {
 pub struct App {
     pub width: i32,
     pub height: i32,
-    windows: [WindowState; 4],
+    windows: [WindowState; 5],
     z: Vec<Kind>,
     focus: Kind,
     dragging: Option<(Kind, i32, i32)>,
@@ -664,8 +692,17 @@ pub struct App {
     pub setup: SetupWizard,
     pub installer: Installer,
     pub store: Store,
+    pub laptop: Laptop,
+    lid_closed: bool,
     terminal_dump_seen: Option<String>,
     terminal_state_seen: Option<String>,
+    laptop_state_seen: Option<String>,
+    solo: Option<SoloMode>,
+    ptr_x: i32,
+    ptr_y: i32,
+    pub minimize_request: bool,
+    pub launch_install: bool,
+    pub focus_request: bool,
 }
 
 /// Store window sits on the same 32 px outer grid as the desktop windows.
@@ -680,8 +717,7 @@ fn store_rect(width: i32, height: i32) -> Rect {
     }
 }
 
-/// Three windows on a calm 16 px gutter, centred inside the 32 px margin.
-fn layout_for(width: i32, height: i32) -> [Rect; 4] {
+fn layout_for(width: i32, height: i32) -> [Rect; 5] {
     let store = store_rect(width, height);
     let top = 64;
     let bottom = height - crate::theme::BOTTOM_BAR_H - 16;
@@ -697,6 +733,7 @@ fn layout_for(width: i32, height: i32) -> [Rect; 4] {
             Rect::new(margin + half + gap, top, half, upper_h),
             Rect::new((width - lower_w) / 2, lower_y, lower_w, (bottom - lower_y).max(160)),
             store,
+            store,
         ]
     } else if width >= 900 {
         let gap = 16;
@@ -710,16 +747,43 @@ fn layout_for(width: i32, height: i32) -> [Rect; 4] {
             Rect::new(margin + half + gap, top, half, upper_h),
             Rect::new((width - lower_w) / 2, lower_y, lower_w, (bottom - lower_y).max(140)),
             store,
-        ]
-    } else {
-        let inner_w = (width - 24).max(320);
-        [
-            Rect::new(12, 60, inner_w, 200),
-            Rect::new(12, 276, inner_w, 180),
-            Rect::new(12, 472, inner_w, (bottom - 472).max(120)),
             store,
         ]
+    } else {
+        // Typical 1024x768 / 800x600 fallback.
+        let small = width < 900;
+        if small {
+            [
+                Rect::new(12, 62, (width - 24).max(320), 220),
+                Rect::new(12, 296, (width - 24).max(320), 200),
+                Rect::new(12, 510, (width - 24).max(320), (height - 548).max(120)),
+                store,
+                store,
+            ]
+        } else {
+            [
+                Rect::new(24, 66, 560, 336),
+                Rect::new(604, 66, width - 628, 336),
+                Rect::new(80, 420, width - 160, (height - 470).max(140)),
+                store,
+                store,
+            ]
+        }
     }
+}
+
+/// Paints the quiet monochrome Rigel backdrop (used by the framebuffer
+/// desktop, the Wayland wallpaper PNG and the `--render-wallpaper` mode).
+/// One flat near-black page: no bands, no gradient, no watermark.
+fn paint_wallpaper(canvas: &mut Canvas) {
+    canvas.fill(DESKTOP);
+}
+
+/// Returns a full mono Rigel wallpaper canvas.
+pub fn wallpaper_backdrop(width: usize, height: usize) -> Canvas {
+    let mut canvas = Canvas::new(width.max(320), height.max(240));
+    paint_wallpaper(&mut canvas);
+    canvas
 }
 
 fn default_home() -> PathBuf {
@@ -883,11 +947,13 @@ impl App {
         let setup = SetupWizard::new(&home);
         let installer = Installer::new(&home);
         let store = Store::new(&home);
+        let laptop = Laptop::new(&home);
         let windows = [
             WindowState { rect: rects[0], open: true },
             WindowState { rect: rects[1], open: true },
             WindowState { rect: rects[2], open: true },
             WindowState { rect: rects[3], open: false },
+            WindowState { rect: rects[4], open: false },
         ];
         let default_path = home.join("notes.txt");
         Self {
@@ -918,9 +984,103 @@ impl App {
             setup,
             installer,
             store,
+            laptop,
+            lid_closed: false,
             terminal_dump_seen: None,
             terminal_state_seen: None,
+            laptop_state_seen: None,
+            solo: None,
+            ptr_x: 0,
+            ptr_y: 0,
+            minimize_request: false,
+            launch_install: false,
+            focus_request: false,
         }
+    }
+
+    /// Build an App that hosts exactly one Rigel app in its own window.
+    /// The window fills the whole canvas; the Rigel title bar and body are
+    /// drawn by the same code as the framebuffer desktop.
+    pub fn new_solo(mode: SoloMode, width: i32, height: i32) -> Self {
+        let home = default_home();
+        let notes = home.join("notes.txt");
+        let edit = EditBuffer::open(&notes).unwrap_or_else(|msg| {
+            let mut e = EditBuffer::from_text(notes.clone(), "");
+            e.message = msg;
+            e.message_error = true;
+            e
+        });
+        let mut app = Self::base(
+            width,
+            height,
+            home.clone(),
+            Terminal::new(),
+            Files::new(home),
+            edit,
+        );
+        app.net_on = read_network_state();
+        app.net_message = if app.net_on {
+            "Network: on (turned on by the user)".into()
+        } else {
+            "Network: off (no DHCP, no traffic)".into()
+        };
+        app.solo = Some(mode);
+        for k in Kind::ALL {
+            app.windows[k.index()].open = false;
+        }
+        if let SoloMode::App(kind) = mode {
+            app.windows[kind.index()] = WindowState {
+                rect: Rect::new(0, 0, width.max(320), height.max(240)),
+                open: true,
+            };
+            app.z = vec![kind];
+            app.focus = kind;
+        }
+        app.store.set_network(app.net_on);
+        app
+    }
+
+    pub fn solo_kind(&self) -> Option<Kind> {
+        match self.solo {
+            Some(SoloMode::App(kind)) => Some(kind),
+            _ => None,
+        }
+    }
+
+    /// Load a file into the Edit app (solo window mode).
+    pub fn load_edit_file(&mut self, path: &Path) -> Result<(), String> {
+        self.edit = EditBuffer::open(path)?;
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// Draw the single hosted app for a solo window.
+    pub fn draw_solo(&mut self) -> Canvas {
+        let mode = self.solo.unwrap_or(SoloMode::App(self.focus));
+        let mut canvas = Canvas::new(self.width.max(320) as usize, self.height.max(240) as usize);
+        match mode {
+            SoloMode::Setup => {
+                canvas.fill(DESKTOP);
+                self.setup.draw(&mut canvas);
+            }
+            SoloMode::Install => {
+                canvas.fill(DESKTOP);
+                self.installer.draw(&mut canvas);
+            }
+            SoloMode::App(kind) => {
+                // Size the app window to the canvas the host gave us: the
+                // Wayland host resizes it when the toplevel is resized.
+                let w = self.width.max(320);
+                let h = self.height.max(240);
+                self.windows[kind.index()].rect = Rect::new(0, 0, w, h);
+                if kind == Kind::Terminal {
+                    self.sync_terminal_size();
+                }
+                canvas.fill(SURFACE);
+                self.draw_window(&mut canvas, kind);
+            }
+        }
+        canvas
     }
 
     /// Open (or deliberately skip) the setup wizard at desktop startup.
@@ -943,19 +1103,56 @@ impl App {
     /// Poll setup/install helper logs, reopen requests, network state and the
     /// documented Terminal dump test hook. Returns true on a redraw.
     pub fn poll_hooks(&mut self) -> bool {
-        let mut changed = self.setup.tick();
-        if self.setup.install_requested {
-            self.setup.install_requested = false;
-            self.open_installer();
-            changed = true;
+        let mut changed = false;
+        // Each Rigel app runs in its own process in the Wayland session. A
+        // helper file such as ~/.config/rigel/reopen or store-reopen must be
+        // answered only by the app it belongs to; otherwise another app
+        // consumes the request and focuses the wrong window.
+        let single = self.solo.is_none();
+        let owns_setup = single || matches!(self.solo, Some(SoloMode::Setup));
+        let owns_install = single || matches!(self.solo, Some(SoloMode::Install));
+        let owns_store = single || matches!(self.solo, Some(SoloMode::App(Kind::Store)));
+        if owns_setup {
+            if self.setup.tick() {
+                changed = true;
+            }
+            if self.setup.just_reopened {
+                self.setup.just_reopened = false;
+                self.focus_request = true;
+                changed = true;
+            }
+            if self.setup.install_requested {
+                self.setup.install_requested = false;
+                if matches!(self.solo, Some(SoloMode::Setup)) {
+                    // In the Wayland session the installer is its own window.
+                    self.launch_install = true;
+                    if self.setup.open {
+                        self.setup.open = false;
+                        log_line("Rigel Setup: closed (installer opened)");
+                    }
+                } else {
+                    self.open_installer();
+                }
+                changed = true;
+            }
         }
-        let installer_was_open = self.installer.open;
-        if self.installer.tick() {
-            changed = true;
+        if owns_install {
+            let installer_was_open = self.installer.open;
+            if self.installer.tick() {
+                changed = true;
+            }
+            if self.installer.just_reopened {
+                self.installer.just_reopened = false;
+                self.focus_request = true;
+                changed = true;
+            }
+            if single && !installer_was_open && self.installer.open && self.setup.open {
+                self.setup.open = false;
+                log_line("Rigel Setup: closed (installer opened)");
+                changed = true;
+            }
         }
-        if !installer_was_open && self.installer.open && self.setup.open {
-            self.setup.open = false;
-            log_line("Rigel Setup: closed (installer opened)");
+        if self.laptop.tick() {
             changed = true;
         }
         let net = read_network_state();
@@ -964,13 +1161,22 @@ impl App {
             self.store.set_network(net);
             changed = true;
         }
-        if self.store.take_reopen_request() {
-            self.open_kind(Kind::Store);
-            changed = true;
+        if owns_store {
+            if self.store.take_reopen_request() {
+                self.open_kind(Kind::Store);
+                self.focus_request = true;
+                changed = true;
+            }
+            if self.store.tick(self.net_on) {
+                changed = true;
+            }
         }
-        if self.store.tick(self.net_on) {
-            changed = true;
-        }
+        // Only the Terminal app (or the single-process framebuffer desktop)
+        // owns the Terminal grid; the other Rigel app processes must not
+        // answer the Terminal test hooks with their empty grids.
+        let terminal_hooks =
+            self.solo.is_none() || matches!(self.solo, Some(SoloMode::App(Kind::Terminal)));
+        if terminal_hooks {
         let request = Path::new("/tmp/rigel-terminal-dump.request");
         if request.exists() {
             let content = fs::read_to_string(request).unwrap_or_default();
@@ -1007,6 +1213,28 @@ impl App {
                 self.terminal_state_seen = Some(content);
             }
         }
+        }
+        // In the framebuffer desktop the single App answers the laptop state
+        // hook; in the Wayland session the panel process does it (see panel.rs).
+        if self.solo.is_none() {
+            let laptop_request = Path::new("/tmp/rigel-laptop-state.request");
+            if laptop_request.exists() {
+                let content = fs::read_to_string(laptop_request).unwrap_or_default();
+                let already = self.laptop_state_seen.as_deref() == Some(content.as_str());
+                if !already {
+                    let text = self.laptop.state_text();
+                    if fs::write("/tmp/rigel-laptop-state.txt", text).is_ok() {
+                        log_line("Rigel laptop: state written");
+                    }
+                    changed = true;
+                }
+                if fs::remove_file(laptop_request).is_ok() {
+                    self.laptop_state_seen = None;
+                } else {
+                    self.laptop_state_seen = Some(content);
+                }
+            }
+        }
         changed
     }
 
@@ -1036,6 +1264,11 @@ impl App {
         if kind == Kind::Store {
             self.store.set_network(self.net_on);
             self.store.on_open();
+        }
+        if kind == Kind::Settings {
+            self.laptop.open_settings();
+            self.net_on = read_network_state();
+            self.store.set_network(self.net_on);
         }
         self.dirty = true;
     }
@@ -1076,6 +1309,10 @@ impl App {
         Rect::new(win.rect.right() - 34, win.rect.y + 5, 24, 24)
     }
 
+    fn min_rect(win: &WindowState) -> Rect {
+        Rect::new(win.rect.right() - 56, win.rect.y + 4, 22, 22)
+    }
+
     fn sync_terminal_size(&mut self) {
         let win = &self.windows[Kind::Terminal.index()];
         if !win.open {
@@ -1091,12 +1328,127 @@ impl App {
 
     fn copy_button_rect(win: &WindowState) -> Rect {
         let close = Self::close_rect(win);
-        Rect::new(close.x - 58, win.rect.y + 5, 50, 24)
+        Rect::new(close.x - 90, win.rect.y + 5, 46, 20)
     }
 
     fn paste_button_rect(win: &WindowState) -> Rect {
         let close = Self::close_rect(win);
-        Rect::new(close.x - 114, win.rect.y + 5, 50, 24)
+        Rect::new(close.x - 142, win.rect.y + 5, 48, 20)
+    }
+
+    /// Hit test used by the Wayland window host on the Rigel-drawn title bar.
+    pub fn solo_hit(&self, x: i32, y: i32) -> SoloHit {
+        let Some(SoloMode::App(kind)) = self.solo else {
+            return SoloHit::Body;
+        };
+        let win = self.windows[kind.index()].clone();
+        if Self::close_rect(&win).contains(x, y) {
+            return SoloHit::Close;
+        }
+        if Self::min_rect(&win).contains(x, y) {
+            return SoloHit::Minimize;
+        }
+        if Self::resize_grip_rect(&win).contains(x, y) {
+            return SoloHit::ResizeGrip;
+        }
+        if kind == Kind::Terminal {
+            if Self::copy_button_rect(&win).contains(x, y) {
+                return SoloHit::Copy;
+            }
+            if Self::paste_button_rect(&win).contains(x, y) {
+                return SoloHit::Paste;
+            }
+        }
+        if y < win.rect.y + TITLE_HEIGHT {
+            return SoloHit::Title;
+        }
+        SoloHit::Body
+    }
+
+    /// Pointer press from the Wayland window host, relative to the window.
+    pub fn gtk_pointer_down(&mut self, x: i32, y: i32) {
+        self.ptr_x = x;
+        self.ptr_y = y;
+        self.mouse_press(x, y);
+    }
+
+    fn focus_for_pointer(&self) -> Kind {
+        match self.solo {
+            Some(SoloMode::App(kind)) => kind,
+            _ => self.focus,
+        }
+    }
+
+    /// Pointer motion while a button is held (terminal selection / mouse report).
+    pub fn gtk_pointer_move(&mut self, x: i32, y: i32) {
+        self.ptr_x = x;
+        self.ptr_y = y;
+        let kind = self.focus_for_pointer();
+        if kind != Kind::Terminal {
+            return;
+        }
+        let win = self.windows[Kind::Terminal.index()].clone();
+        if !win.open {
+            return;
+        }
+        if self.terminal.selecting {
+            if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                if let Some(sel) = self.terminal.selection.as_mut() {
+                    sel.end = (row, col);
+                }
+                self.dirty = true;
+            }
+            return;
+        }
+        if self.terminal_mouse_down
+            && matches!(self.terminal.vt.mouse_mode(), MouseMode::Drag | MouseMode::Any)
+        {
+            if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                if let Some(seq) = self.terminal.vt.mouse_sequence(MouseAction::Motion(0), col, row)
+                {
+                    self.terminal.write(&seq);
+                    self.dirty = true;
+                }
+            }
+        }
+    }
+
+    /// Pointer button release from the Wayland window host.
+    pub fn gtk_pointer_up(&mut self, x: i32, y: i32) {
+        self.ptr_x = x;
+        self.ptr_y = y;
+        if self.terminal.selecting {
+            self.terminal.selecting = false;
+        }
+        if self.terminal_mouse_down {
+            self.terminal_mouse_down = false;
+            let win = self.windows[Kind::Terminal.index()].clone();
+            if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                if let Some(seq) = self.terminal.vt.mouse_sequence(MouseAction::Up(0), col, row) {
+                    self.terminal.write(&seq);
+                }
+            }
+        }
+        self.dragging = None;
+        self.resizing = None;
+        if let Some(input) = self.input.as_mut() {
+            input.left_down = false;
+        }
+        self.dirty = true;
+    }
+
+    /// Keyboard event from the Wayland window host. `code` is a Linux evdev
+    /// key code; modifier state comes from the toolkit.
+    pub fn gtk_key(&mut self, code: u16, shift: bool, ctrl: bool, alt: bool, value: i32) {
+        // Modifier keys themselves: state is taken from the toolkit on the
+        // next non-modifier key, and the legacy handlers only need the state.
+        if matches!(code, 42 | 54 | 29 | 97 | 56 | 100 | 58) {
+            return;
+        }
+        self.shift = shift;
+        self.ctrl = ctrl;
+        self.alt = alt;
+        self.handle_key_event(code, value);
     }
 
     fn resize_grip_rect(win: &WindowState) -> Rect {
@@ -1197,11 +1549,100 @@ impl App {
         self.dirty = true;
     }
 
+    /// Notice a touchpad discovered by input hotplug and log it once.
+    pub fn sync_input_state(&mut self) {
+        let found = self.input.as_ref().and_then(|input| {
+            if input.touchpad_found {
+                Some(input.touchpad_name.clone().unwrap_or_else(|| "Touchpad".to_string()))
+            } else {
+                None
+            }
+        });
+        if let Some(name) = found {
+            if !self.laptop.touchpad_found || self.laptop.touchpad_name.as_deref() != Some(name.as_str()) {
+                self.laptop.touchpad_found = true;
+                self.laptop.touchpad_name = Some(name.clone());
+                log_line(&format!("Rigel touchpad: detected {name}"));
+                self.dirty = true;
+            }
+        }
+    }
+
+    pub fn handle_touchpad_event(&mut self, event: &Event) {
+        if self.laptop.locked {
+            return;
+        }
+        if event.kind == 1 && (event.code == 0x110 || event.code == 0x111 || event.code == 0x112) {
+            self.handle_pointer_event(event);
+            return;
+        }
+        let cfg = self.laptop.touchpad.clone();
+        let outs = if let Some(input) = self.input.as_mut() {
+            self.laptop.gestures.handle(
+                event,
+                &cfg,
+                &mut input.mouse_x,
+                &mut input.mouse_y,
+                self.width,
+                self.height,
+            )
+        } else {
+            Vec::new()
+        };
+        let (mx, my) = self
+            .input
+            .as_ref()
+            .map(|input| (input.mouse_x, input.mouse_y))
+            .unwrap_or((0, 0));
+        for out in outs {
+            match out {
+                TouchpadOut::Tap(x, y) => {
+                    log_line(&format!("Rigel touchpad: tap click at {x},{y}"));
+                    let down = Event { kind: 1, code: 0x110, value: 1 };
+                    self.handle_pointer_event(&down);
+                    let up = Event { kind: 1, code: 0x110, value: 0 };
+                    self.handle_pointer_event(&up);
+                }
+                TouchpadOut::Scroll(delta) => {
+                    log_line(&format!(
+                        "Rigel touchpad: two-finger scroll delta={delta} natural={}",
+                        if cfg.natural_scroll { 1 } else { 0 }
+                    ));
+                    self.terminal_wheel(mx, my, delta);
+                    self.dirty = true;
+                }
+            }
+        }
+    }
+
+    pub fn handle_switch_event(&mut self, code: u16, value: i32) {
+        // EV_SW code 0 = SW_LID. 1 means the lid is closed.
+        if code != 0 {
+            return;
+        }
+        if value == 1 {
+            if self.lid_closed {
+                return;
+            }
+            self.lid_closed = true;
+            log_line("Rigel power: lid closed");
+            self.laptop.suspend();
+            log_line("Rigel power: resumed; screen locked");
+            self.net_on = read_network_state();
+            self.dirty = true;
+        } else if value == 0 {
+            self.lid_closed = false;
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Drawing
     // -----------------------------------------------------------------------
 
     pub fn draw(&mut self) -> Canvas {
+        if self.solo.is_some() {
+            return self.draw_solo();
+        }
         self.sync_terminal_size();
         let mut canvas = Canvas::new(self.width.max(320) as usize, self.height.max(240) as usize);
         self.draw_wallpaper(&mut canvas);
@@ -1215,25 +1656,27 @@ impl App {
         }
         self.setup.draw(&mut canvas);
         self.installer.draw(&mut canvas);
+        self.laptop.draw_osd(&mut canvas);
+        if self.laptop.locked {
+            self.laptop.draw_lock(&mut canvas);
+        }
         canvas
     }
 
     fn draw_wallpaper(&self, canvas: &mut Canvas) {
-        // Quiet near-black canvas. No bands, no watermark, no gradients.
-        canvas.fill(DESKTOP);
+        paint_wallpaper(canvas);
     }
 
-    fn top_buttons(&self) -> [(Kind, Rect); 4] {
+    fn top_buttons(&self) -> [(Kind, Rect); 5] {
         let start = 224;
-        let bw = 96;
-        let gap = 4;
-        let y = 9;
-        let bh = 30;
+        let bw = 92;
+        let gap = 8;
         [
-            (Kind::Terminal, Rect::new(start, y, bw, bh)),
-            (Kind::Files, Rect::new(start + (bw + gap), y, bw, bh)),
-            (Kind::Edit, Rect::new(start + (bw + gap) * 2, y, bw, bh)),
-            (Kind::Store, Rect::new(start + (bw + gap) * 3, y, bw, bh)),
+            (Kind::Terminal, Rect::new(start, 9, bw, 30)),
+            (Kind::Files, Rect::new(start + bw + gap, 9, bw, 30)),
+            (Kind::Edit, Rect::new(start + (bw + gap) * 2, 9, bw, 30)),
+            (Kind::Store, Rect::new(start + (bw + gap) * 3, 9, bw, 30)),
+            (Kind::Settings, Rect::new(start + (bw + gap) * 4, 9, bw, 30)),
         ]
     }
 
@@ -1275,7 +1718,11 @@ impl App {
         canvas.stroke_rect(badge, border);
         canvas.draw_text_center(badge.x + badge.w / 2, badge.y + 6, label, fg, Font::Body, full);
         let clock = self.clock_string();
-        canvas.draw_text_right(badge.x - 16, 15, &clock, MUTED, Font::Body, full);
+        let clock_w = text_width(&clock, Font::Body);
+        let clock_start = badge.x - 14 - clock_w;
+        let battery_rect = Rect::new((clock_start - 152).max(704), 8, 142, 28);
+        self.laptop.draw_battery(canvas, battery_rect, full);
+        canvas.draw_text_right(badge.x - 14, 15, &clock, MUTED, Font::Body, full);
     }
 
     fn draw_bottom_bar(&self, canvas: &mut Canvas) {
@@ -1326,15 +1773,16 @@ impl App {
         // Title bar.
         canvas.draw_mark(rect.x + 22, rect.y + 17, 9.0, 255);
         let close = Self::close_rect(win);
+        let min = Self::min_rect(win);
         let title_text = if kind == Kind::Terminal && !self.terminal.vt.title().trim().is_empty() {
             format!("Terminal - {}", self.terminal.vt.title().trim())
         } else {
             kind.title().to_string()
         };
         let title_clip = if kind == Kind::Terminal {
-            Rect::new(rect.x + 40, rect.y, (close.x - rect.x - 126).max(40), TITLE_HEIGHT)
+            Rect::new(rect.x + 40, rect.y, (close.x - rect.x - 186).max(40), TITLE_HEIGHT)
         } else {
-            Rect::new(rect.x + 40, rect.y, (close.x - rect.x - 74).max(40), TITLE_HEIGHT)
+            Rect::new(rect.x + 40, rect.y, (close.x - rect.x - 88).max(40), TITLE_HEIGHT)
         };
         canvas.draw_text_clip(
             rect.x + 40,
@@ -1343,6 +1791,16 @@ impl App {
             if active { WHITE } else { MUTED },
             Font::Title,
             title_clip,
+        );
+        canvas.fill_rect(min, TITLE_BAR);
+        canvas.stroke_rect(min, HAIRLINE);
+        canvas.draw_text_center(
+            min.x + min.w / 2,
+            min.y + 3,
+            "-",
+            if active { TEXT } else { MUTED },
+            Font::Body,
+            min,
         );
         canvas.fill_rect(close, TITLE_BAR);
         canvas.stroke_rect(close, HAIRLINE);
@@ -1385,6 +1843,7 @@ impl App {
                 Kind::Files => "real files on disk",
                 Kind::Edit => "plain text",
                 Kind::Store => "curated apps, real pacman, no account",
+                Kind::Settings => "Wi-Fi and touchpad",
             };
             canvas.draw_text_right(
                 close.x - 12,
@@ -1400,6 +1859,7 @@ impl App {
             Kind::Files => self.draw_files(canvas, win, active),
             Kind::Edit => self.draw_edit(canvas, win, active),
             Kind::Store => self.store.draw(canvas, win.rect, active),
+            Kind::Settings => self.laptop.draw_settings(canvas, win.rect, active),
         }
     }
 
@@ -1730,7 +2190,7 @@ impl App {
     // -----------------------------------------------------------------------
 
     pub fn handle_pointer_event(&mut self, event: &Event) {
-        if self.input.is_none() {
+        if self.input.is_none() || self.laptop.locked {
             return;
         }
         // Mouse wheel: REL_WHEEL (evdev EV_REL code 8).
@@ -1856,6 +2316,11 @@ impl App {
         }
     }
 
+    /// Public wheel helper for the Wayland window host.
+    pub fn terminal_wheel_pub(&mut self, x: i32, y: i32, delta: i32) {
+        self.terminal_wheel(x, y, delta);
+    }
+
     fn terminal_wheel(&mut self, x: i32, y: i32, delta: i32) {
         let win = self.windows[Kind::Terminal.index()].clone();
         if !win.open || !Self::body_of(&win).contains(x, y) || self.focus != Kind::Terminal {
@@ -1894,7 +2359,7 @@ impl App {
             self.dirty = true;
             return;
         }
-        if y < TOP_HEIGHT {
+        if self.solo.is_none() && y < TOP_HEIGHT {
             for (kind, rect) in self.top_buttons() {
                 if rect.contains(x, y) {
                     self.open_kind(kind);
@@ -1914,7 +2379,16 @@ impl App {
             }
             self.focus_kind(kind);
             if Self::close_rect(&win).contains(x, y) {
+                if self.solo.is_some() {
+                    self.quit = true;
+                }
                 self.close_kind(kind);
+                return;
+            }
+            if Self::min_rect(&win).contains(x, y) {
+                if self.solo.is_some() {
+                    self.minimize_request = true;
+                }
                 return;
             }
             if Self::resize_grip_rect(&win).contains(x, y) {
@@ -1942,6 +2416,11 @@ impl App {
                 Kind::Files => self.files_click(kind, &win, x, y),
                 Kind::Edit => self.edit_click(&win, x, y),
                 Kind::Store => self.store.handle_click(x, y, win.rect),
+                Kind::Settings => {
+                    if self.laptop.settings_click(x, y, win.rect, true) {
+                        self.net_on = read_network_state();
+                    }
+                }
             }
             return;
         }
@@ -1998,6 +2477,25 @@ impl App {
         let Some(entry) = self.files.entries.get(idx).cloned() else { return };
         if entry.is_dir {
             self.files.open_dir(entry.path);
+            self.dirty = true;
+            return;
+        }
+        if self.solo.is_some() {
+            // Files and Edit are separate Wayland windows: ask the Edit app
+            // window to open the file (it is launched if it is not running).
+            let bin = std::env::var("RIGEL_SHELL_BIN").unwrap_or_else(|_| "/usr/bin/rigel-shell".into());
+            let ok = Command::new(&bin)
+                .args(["app", "--app", "edit", "--file"])
+                .arg(&entry.path)
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if ok {
+                log_line(&format!("Rigel Files: opened {} in Edit", entry.path.display()));
+            } else {
+                self.files.message = format!("Could not open {} in Edit", entry.path.display());
+                self.files.message_error = true;
+            }
             self.dirty = true;
             return;
         }
@@ -2078,6 +2576,15 @@ impl App {
         if !pressed {
             return;
         }
+        if self.laptop.locked {
+            self.laptop.handle_lock_key(code, self.shift);
+            self.dirty = true;
+            return;
+        }
+        if matches!(code, 224 | 225 | 113 | 114 | 115) && self.laptop.handle_hotkey(code) {
+            self.dirty = true;
+            return;
+        }
         if self.installer.open {
             self.installer.handle_key(code, self.shift, value);
             self.dirty = true;
@@ -2089,8 +2596,9 @@ impl App {
             self.dirty = true;
             return;
         }
-        // Global shortcuts.
-        if self.alt {
+        // Global shortcuts (framebuffer desktop only; the Wayland session
+        // handles Alt+N, Alt+Tab and Alt+F4 in the compositor).
+        if self.alt && self.solo.is_none() {
             match code {
                 2 => {
                     self.open_kind(Kind::Terminal);
@@ -2108,6 +2616,11 @@ impl App {
                 // the shortcut shown in the docs; Alt+4 is the next free slot.
                 5 | 6 => {
                     self.open_kind(Kind::Store);
+                    return;
+                }
+                // Alt+6 opens Settings (Wi-Fi picker + touchpad toggles).
+                7 => {
+                    self.open_kind(Kind::Settings);
                     return;
                 }
                 _ => {}
@@ -2181,6 +2694,12 @@ impl App {
                 if self.store.handle_key(code, self.shift, self.ctrl, rect) {
                     self.dirty = true;
                 }
+            }
+            Kind::Settings => {
+                self.laptop.settings_key(code, self.shift);
+                self.net_on = read_network_state();
+                self.store.set_network(self.net_on);
+                self.dirty = true;
             }
         }
     }

@@ -1,4 +1,4 @@
-//! Rigel 0.21 "Store and Browser" disk installer UI (also used by 0.18/0.19).
+//! Rigel 0.24 "Monochrome" disk installer UI (0.23: Real Display Session) (also used by 0.18/0.19).
 //!
 //! The installer is drawn by the same software renderer as the rest of the
 //! desktop and driven by the same evdev mouse/keyboard input. It talks to
@@ -201,6 +201,7 @@ pub struct Installer {
     step: Step,
     home: PathBuf,
     reopen_path: PathBuf,
+    pub just_reopened: bool,
     disks: Vec<DiskInfo>,
     disk_selected: usize,
     disk_error: Option<String>,
@@ -232,6 +233,7 @@ impl Installer {
             step: Step::Disk,
             home: home.to_path_buf(),
             reopen_path: cfg.join("install-open"),
+            just_reopened: false,
             disks: Vec::new(),
             disk_selected: 0,
             disk_error: None,
@@ -268,7 +270,7 @@ impl Installer {
     }
 
     fn supported() -> bool {
-        version() == "0.18" || version() == "0.19" || version() == "0.20" || version() == "0.21"
+        version() == "0.18" || version() == "0.19" || version() == "0.20" || version() == "0.21" || version() == "0.22" || version() == "0.23" || version() == "0.24"
     }
 
     fn set_step(&mut self, step: Step) {
@@ -645,6 +647,7 @@ impl Installer {
             let _ = fs::remove_file(&self.reopen_path);
             if Self::supported() && !self.install_busy {
                 self.open_fresh();
+                self.just_reopened = true;
                 changed = true;
             } else if self.install_busy {
                 log_line("Rigel Install: busy; reopen ignored");
@@ -658,7 +661,7 @@ impl Installer {
         changed
     }
 
-    fn close(&mut self) {
+    pub fn close(&mut self) {
         if self.install_busy {
             return;
         }

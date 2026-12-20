@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Lock the Rigel session: ext-session-lock-v1 screen lock that blanks the
+# desktop and asks for the login password (PAM). Also run by the suspend hook.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
+    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+fi
+if [ -x /usr/bin/rigel-shell ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    exec /usr/bin/rigel-shell lock
+fi
+if command -v swaylock >/dev/null 2>&1; then
+    exec swaylock -c 050505 --inside-color 0f0f0f --ring-color ffffff --key-hl-color ffffff --text-color f2f2f2 --line-color ffffff --separator-color 2b2b2b
+fi
+echo "rigel-lock: no Wayland session is running" >&2
+exit 1

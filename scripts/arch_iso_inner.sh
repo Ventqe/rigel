@@ -19,6 +19,10 @@ if [[ ! -f "$REPO/build/rigel-browser" ]]; then
     echo "ERROR: build/rigel-browser is missing; run scripts/build_browser.sh first" >&2
     exit 1
 fi
+if [[ ! -f "$REPO/build/rigel-shell" ]]; then
+    echo "ERROR: build/rigel-shell is missing; run scripts/build_session.sh first" >&2
+    exit 1
+fi
 if [[ ! -x /usr/bin/mkarchiso ]]; then
     echo "ERROR: mkarchiso is not installed in the bootstrap rootfs" >&2
     exit 1
@@ -34,6 +38,9 @@ install -m 0755 "$REPO/build/rigel-desktop" "$PROFILE/airootfs/usr/bin/rigel-des
 # Add the Rigel Browser binary (WebKitGTK 4.1 engine). It is a separate binary
 # so the desktop build and the desktop binary stay independent.
 install -m 0755 "$REPO/build/rigel-browser" "$PROFILE/airootfs/usr/bin/rigel-browser"
+# Add the Rigel session shell (Wayland top bar, launcher, toasts, lock screen
+# and the toplevel window host for the Rigel apps).
+install -m 0755 "$REPO/build/rigel-shell" "$PROFILE/airootfs/usr/bin/rigel-shell"
 
 # Add the live pacman config to the rootfs; customize_airootfs.sh installs it
 # over the pacman package default (a file in airootfs would conflict).
@@ -69,7 +76,7 @@ fi
 echo "==> Running archiso mkarchiso ($(mkarchiso -h 2>&1 | head -1 || true))"
 mkarchiso -v -w "$WORK" -o "$OUT" "$PROFILE"
 
-ISO="$OUT/rigel-arch-0.21-x86_64.iso"
+ISO="$OUT/rigel-arch-0.24-x86_64.iso"
 if [[ ! -f "$ISO" ]]; then
     ISO="$(find "$OUT" -maxdepth 1 -name '*.iso' -print -quit)"
 fi

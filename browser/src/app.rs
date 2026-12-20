@@ -60,7 +60,6 @@ fn browser_css() -> String {
     let muted = theme_hex(theme::MUTED);
     let disabled = theme_hex(theme::DISABLED);
     let ink = theme_hex(theme::INK);
-    let hover = theme_hex(theme::HOVER);
     let mono = "\"Liberation Mono\", \"DejaVu Sans Mono\", monospace";
     format!(
         r#"
@@ -117,9 +116,9 @@ selection {{ background-color: {white}; color: {ink}; }}
   padding: 7px 12px;
   font-weight: normal;
 }}
-.rb-tab-title:hover {{ background-color: {hover}; color: {text}; border: none; }}
+.rb-tab-title:hover {{ background-color: {white}; color: {ink}; border: none; }}
 .rb-tab-active .rb-tab-title {{ color: {text}; font-weight: bold; }}
-.rb-tab-active .rb-tab-title:hover {{ background-color: {hover}; color: {text}; }}
+.rb-tab-active .rb-tab-title:hover {{ background-color: {white}; color: {ink}; }}
 .rb-tab-close {{
   background-color: transparent;
   border: none;
@@ -181,7 +180,6 @@ tooltip {{ background-color: {panel}; color: {text}; border: 1px solid {hairline
         muted = muted,
         disabled = disabled,
         ink = ink,
-        hover = hover,
         mono = mono,
     )
 }
@@ -272,6 +270,28 @@ struct AppState {
 pub struct Options {
     pub start_url: Option<String>,
     pub data_dir: PathBuf,
+    pub software_render: bool,
+}
+
+/// WebKitGTK on Wayland uses DMA-BUF and the GPU renderer when a DRM render
+/// node exists and the driver supports it. On a machine without /dev/dri, or
+/// when the user passes `--software-render` (or sets
+/// RIGEL_BROWSER_SOFTWARE_RENDER=1), fall back to the software path so the
+/// browser still opens on virtio-gpu without virgl and in Xvfb tests.
+/// Acceleration stays enabled otherwise.
+fn configure_rendering(mut software_render: bool) {
+    if std::env::var_os("RIGEL_BROWSER_SOFTWARE_RENDER").map(|v| !v.is_empty()).unwrap_or(false) {
+        software_render = true;
+    }
+    let has_dri = std::path::Path::new("/dev/dri").exists();
+    if software_render || !has_dri {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+        }
+        log("RIGEL_BROWSER_RENDER software=1 (no DMA-BUF GPU path)");
+    } else {
+        log("RIGEL_BROWSER_RENDER software=0 (GPU DMA-BUF when available)");
+    }
 }
 
 fn log(msg: &str) {
@@ -347,18 +367,18 @@ fn error_page(message: &str) -> String {
 <style>
   html, body { margin: 0; padding: 0; height: 100%; background: __BG__; color: __TEXT__; }
   * { box-sizing: border-box; }
-  body { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; font-size: 15px; line-height: 1.6; }
+  body { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; font-size: 14px; line-height: 1.6; }
   .wrap { max-width: 820px; margin: 0 auto; padding: 72px 40px 48px 40px; }
   .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid __WHITE__; padding-bottom: 16px; margin-bottom: 40px; }
   .mark { color: __WHITE__; font-size: 14px; letter-spacing: 0.24em; font-weight: 700; }
   .meta { color: __FAINT__; font-size: 12px; letter-spacing: 0.12em; }
-  h1 { font-size: 36px; line-height: 1.15; font-weight: 700; margin: 0 0 24px 0; color: __TEXT__; }
-  p { color: __MUTED__; font-size: 15px; line-height: 1.65; margin: 0 0 16px 0; max-width: 66ch; }
+  h1 { font-size: 32px; line-height: 1.2; font-weight: 700; margin: 0 0 24px 0; color: __TEXT__; }
+  p { color: __MUTED__; font-size: 14px; line-height: 1.65; margin: 0 0 16px 0; max-width: 66ch; }
   code { background: __PANEL__; color: __TEXT__; padding: 2px 6px; font-family: inherit; font-size: 0.92em; }
   .foot { color: __FAINT__; font-size: 12px; border-top: 1px solid __HAIRLINE__; padding-top: 16px; margin-top: 32px; }
   @media (max-width: 640px) {
     .wrap { padding: 40px 24px 32px 24px; }
-    h1 { font-size: 30px; }
+    h1 { font-size: 32px; }
   }
 </style>
 </head>
@@ -391,6 +411,16 @@ fn load_css() {
 }
 
 pub fn run(opts: Options) -> i32 {
+    configure_rendering(opts.software_render);
+    // Give the Wayland compositor a stable application id (labwc window rules
+    // match app_id="rigel-browser"). GDK 3 Wayland takes it from prgname.
+    unsafe {
+        extern "C" {
+            fn g_set_prgname(prgname: *const std::os::raw::c_char);
+        }
+        let name = b"rigel-browser\0";
+        g_set_prgname(name.as_ptr() as *const std::os::raw::c_char);
+    }
     if gtk::init().is_err() {
         eprintln!(
             "rigel-browser: could not start GTK. Check DISPLAY or WAYLAND_DISPLAY."

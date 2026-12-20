@@ -190,6 +190,7 @@ pub struct SetupWizard {
     results: Vec<ResultRow>,
     hit_rects: Vec<(Rect, usize)>,
     pub install_requested: bool,
+    pub just_reopened: bool,
 }
 
 impl SetupWizard {
@@ -229,12 +230,13 @@ impl SetupWizard {
             results,
             hit_rects: Vec::new(),
             install_requested: false,
+            just_reopened: false,
         }
     }
 
     fn supported() -> bool {
         let ver = version();
-        if ver != "0.18" && ver != "0.19" && ver != "0.20" && ver != "0.21" {
+        if ver != "0.18" && ver != "0.19" && ver != "0.20" && ver != "0.21" && ver != "0.22" && ver != "0.23" && ver != "0.24" {
             return false;
         }
         fs::metadata(HELPER)
@@ -395,6 +397,7 @@ impl SetupWizard {
 
     fn open_reopened(&mut self) {
         self.open = true;
+        self.just_reopened = true;
         self.reset_for_open();
         log_line("Rigel Setup: reopened");
     }
@@ -517,6 +520,14 @@ impl SetupWizard {
     // Tick: helper log polling, reopen request
     // -----------------------------------------------------------------------
 
+    /// Close the wizard window but keep the process ready for `rigel-setup`.
+    pub fn dismiss(&mut self) {
+        if self.open {
+            self.open = false;
+            log_line("Rigel Setup: closed");
+        }
+    }
+
     pub fn tick(&mut self) -> bool {
         let mut changed = false;
         if Self::supported() && self.reopen_path.exists() {
@@ -527,6 +538,7 @@ impl SetupWizard {
                 log_line("Rigel Setup: reopened");
                 self.reset_for_open();
                 self.open = true;
+                self.just_reopened = true;
             }
             changed = true;
         }

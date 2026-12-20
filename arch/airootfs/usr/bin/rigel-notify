@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Show a short toast on the Rigel top bar. No-op when the panel is not running.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+if [ -x /usr/bin/rigel-shell ]; then
+    exec /usr/bin/rigel-shell notify "$@"
+fi
+exit 0

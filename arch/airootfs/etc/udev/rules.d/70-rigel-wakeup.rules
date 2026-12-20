@@ -1,0 +1,5 @@
+# Rigel laptop power: let the lid switch, keyboards and touchpads wake the
+# system from suspend. Conservative: only touch devices whose wakeup attribute
+# already exists and is disabled.
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="event*", ATTR{device/power/wakeup}=="disabled", ATTR{device/power/wakeup}="enabled"
+ACTION=="add", SUBSYSTEM=="platform", DRIVER=="button", ATTR{power/wakeup}=="disabled", ATTR{power/wakeup}="enabled"

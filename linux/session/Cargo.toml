@@ -1,0 +1,31 @@
+[workspace]
+
+[package]
+name = "rigel-shell"
+version = "0.24.0"
+edition = "2021"
+license = "MIT"
+description = "Rigel display session components: top bar, launcher, toasts, lock screen and Wayland host for the Rigel apps"
+publish = false
+
+[dependencies]
+gtk = "=0.18.2"
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+cairo-rs = "=0.18.5"
+noto-sans-mono-bitmap = { version = "=0.2.0", default-features = false, features = [
+    "regular",
+    "bold",
+    "size_16",
+    "size_24",
+    "size_20",
+    "size_32",
+    "unicode-basic-latin",
+    "unicode-latin-1-supplement",
+    "unicode-latin-extended-a",
+    "unicode-specials",
+] }
+
+[profile.release]
+opt-level = 2
+strip = true

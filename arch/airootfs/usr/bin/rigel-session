@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Rigel display session.
+#
+# Starts the labwc Wayland compositor (wlroots, DRM/KMS on real hardware and
+# virtio-gpu in QEMU; GLES2 when available, pixman software rendering
+# otherwise) with the Rigel top bar, launcher, toasts and lock screen. If no
+# DRM device or no Wayland session can start, it falls back to the framebuffer
+# desktop (/usr/bin/rigel-desktop).
+set -u
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export XDG_CURRENT_DESKTOP=rigel
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP=rigel
+export MOZ_ENABLE_WAYLAND=1
+export RIGEL_SHELL_BIN=/usr/bin/rigel-shell
+
+log() { printf 'rigel-session: %s\n' "$*"; }
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
+    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    if [ ! -d "$XDG_RUNTIME_DIR" ]; then
+        export XDG_RUNTIME_DIR="/tmp/rigel-runtime-$(id -u)"
+        mkdir -p "$XDG_RUNTIME_DIR"
+        chmod 700 "$XDG_RUNTIME_DIR"
+    fi
+fi
+mkdir -p "$XDG_RUNTIME_DIR/rigel"
+rm -f "$XDG_RUNTIME_DIR/rigel/toast.fifo"
+if mkfifo "$XDG_RUNTIME_DIR/rigel/toast.fifo" 2>/dev/null; then
+    chmod 600 "$XDG_RUNTIME_DIR/rigel/toast.fifo"
+fi
+rm -f "$XDG_RUNTIME_DIR"/rigel-app-*.lock 2>/dev/null || true
+
+# labwc reads a writable copy of its config so the Settings touchpad toggles
+# can be applied from ~/.config/rigel/input.conf and reloaded with SIGHUP.
+LABWC_CFG="$XDG_RUNTIME_DIR/rigel/labwc"
+rm -rf "$LABWC_CFG"
+mkdir -p "$LABWC_CFG"
+cp -a /etc/rigel/labwc/. "$LABWC_CFG/"
+/usr/bin/rigel-input-apply >/dev/null 2>&1 || true
+
+CFG="${HOME:-/home/rigel}/.config/rigel"
+rm -f "$CFG/terminal-reopen" "$CFG/files-reopen" "$CFG/edit-reopen" \
+      "$CFG/edit-open" "$CFG/store-reopen" "$CFG/reopen" \
+      "$CFG/install-open" "$CFG/menu-request" "$CFG/settings-reopen" \
+      "$CFG/osd-request" "$CFG/locked" "$CFG/wifi-state" \
+      "$CFG/laptop-state.base" 2>/dev/null || true
+
+fallback() {
+    log "no usable Wayland/DRM session; starting framebuffer desktop fallback"
+    exec /usr/bin/rigel-desktop
+}
+
+if [ ! -x /usr/bin/labwc ] || [ ! -x /usr/bin/rigel-shell ]; then
+    fallback
+fi
+
+have_drm=0
+for card in /dev/dri/card[0-9]*; do
+    [ -e "$card" ] || continue
+    if [ -r "$card" ] && [ -w "$card" ]; then
+        have_drm=1
+    fi
+done
+if [ "$have_drm" = 0 ]; then
+    fallback
+fi
+
+LABWC_PID=""
+cleanup() {
+    if [ -n "$LABWC_PID" ]; then
+        kill -TERM "$LABWC_PID" 2>/dev/null || true
+        wait "$LABWC_PID" 2>/dev/null || true
+    fi
+    pkill -TERM -x rigel-shell 2>/dev/null || true
+    pkill -TERM -x swaybg 2>/dev/null || true
+    pkill -TERM -x labwc 2>/dev/null || true
+    exit 0
+}
+trap cleanup HUP TERM INT
+
+run_labwc() {
+    if [ -n "${RIGEL_RENDERER:-}" ]; then
+        WLR_RENDERER="$RIGEL_RENDERER" labwc -C "$LABWC_CFG" &
+    else
+        labwc -C "$LABWC_CFG" &
+    fi
+    LABWC_PID=$!
+    wait "$LABWC_PID"
+    local rc=$?
+    LABWC_PID=""
+    return "$rc"
+}
+
+if run_labwc; then
+    exit 0
+fi
+log "labwc with the default renderer failed; retrying with software rendering (pixman)"
+WLR_RENDERER=pixman labwc -C "$LABWC_CFG" &
+LABWC_PID=$!
+wait "$LABWC_PID"
+rc=$?
+LABWC_PID=""
+if [ "$rc" -eq 0 ]; then
+    exit 0
+fi
+log "labwc software renderer failed with status $rc"
+fallback

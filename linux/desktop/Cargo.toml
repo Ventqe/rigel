@@ -2,10 +2,10 @@
 
 [package]
 name = "rigel-desktop"
-version = "0.20.0"
+version = "0.24.0"
 edition = "2024"
 license = "MIT"
-description = "Rigel 0.20 Real Terminal desktop (framebuffer, evdev, VT/xterm terminal, Files, Edit)"
+description = "Rigel 0.24 Monochrome desktop (framebuffer, evdev, Wi-Fi picker, touchpad, battery, lock)"
 publish = false
 
 [dependencies]

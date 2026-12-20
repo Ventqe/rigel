@@ -1,0 +1,421 @@
+#!/usr/bin/env python3
+"""Rigel Wi-Fi helper: iwd for WPA/L2 association, dhcpcd for IPv4/DNS.
+
+Wi-Fi is OFF at boot.  iwd is only started when this helper is asked to scan
+or connect; `off` stops iwd, dhcpcd and brings wlan links down again.
+
+CLI (stdout is machine-readable):
+  rigel-wifi list
+      SSID<TAB>SIGNAL<TAB>SECURITY<TAB>CONNECTED   (one line per network)
+  rigel-wifi connect SSID PASSWORD
+      CONNECTED<TAB>SSID<TAB>IP   or   ERROR<TAB>message
+  rigel-wifi status
+      CONNECTED<TAB>SSID<TAB>IP   or   DISCONNECTED<TAB><TAB>
+  rigel-wifi off | disconnect
+      OFF
+
+Passwords are saved by iwd at /var/lib/iwd/<ssid>.psk (mode 0600) and are
+never printed or put on the command line unless iwctl rejects the saved file.
+"""
+
+import glob
+import os
+import re
+import subprocess
+import sys
+import time
+
+IWCTL = "/usr/bin/iwctl"
+IWD_DIR = "/var/lib/iwd"
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def log(message):
+    sys.stderr.write("rigel-wifi: %s\n" % message)
+    sys.stderr.flush()
+
+
+def run(cmd, timeout=10, stdin_data=None):
+    """Run a command without a shell; never raise on a non-zero exit."""
+    try:
+        return subprocess.run(
+            cmd,
+            input=stdin_data,
+            stdin=None if stdin_data is not None else subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return subprocess.CompletedProcess(cmd, 127, "", str(exc))
+
+
+def run_ok(cmd, timeout=10, stdin_data=None):
+    return run(cmd, timeout=timeout, stdin_data=stdin_data).returncode == 0
+
+
+def ensure_iwd():
+    """Start iwd on demand and wait until it sees a station interface."""
+    if not run_ok(["systemctl", "is-active", "--quiet", "iwd"], timeout=5):
+        res = run(["systemctl", "start", "iwd"], timeout=20)
+        if res.returncode != 0:
+            log("could not start iwd: %s" % (res.stderr.strip() or "systemctl failed"))
+            return False
+    deadline = time.time() + 10.0
+    while time.time() < deadline:
+        if station_device(require_iwctl=False):
+            return True
+        time.sleep(0.3)
+    return False
+
+
+def wlan_names():
+    return sorted(os.path.basename(p) for p in glob.glob("/sys/class/net/wlan*"))
+
+
+def is_ap_interface(name):
+    res = run(["iw", "dev", name, "info"], timeout=3)
+    if res.returncode != 0:
+        return False
+    return bool(re.search(r"^\s*type\s+AP\s*$", res.stdout, re.MULTILINE | re.IGNORECASE))
+
+
+def station_device(require_iwctl=True):
+    """Pick a wireless station interface, skipping AP-mode interfaces (hwsim)."""
+    names = wlan_names()
+    for name in names:
+        if is_ap_interface(name):
+            continue
+        if require_iwctl and not run_ok([IWCTL, "station", name, "show"], timeout=4):
+            continue
+        return name
+    for name in names:
+        if not is_ap_interface(name):
+            return name
+    return None
+
+
+def wait_station(require_iwctl=True, timeout=10.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        dev = station_device(require_iwctl=require_iwctl)
+        if dev:
+            return dev
+        time.sleep(0.3)
+    return None
+
+
+def parse_station_show(text):
+    """Return (state, ssid) from `iwctl station DEV show`.
+
+    Newer iwd versions print a table without colons (``State connected`` and
+    ``Connected network SSID``); older versions print ``State: connected``.
+    Handle both.
+    """
+    state = ""
+    ssid = ""
+    for line in text.splitlines():
+        clean = ANSI_RE.sub("", line).strip()
+        match = re.match(r"^state\s*:?\s+(.+)$", clean, re.IGNORECASE)
+        if match:
+            state = match.group(1).strip().lower()
+            continue
+        match = re.match(r"^connected network\s*:?\s+(.+)$", clean, re.IGNORECASE)
+        if match:
+            ssid = match.group(1).strip()
+    return state, ssid
+
+
+def connected_info(dev):
+    """Return (connected, ssid, ipv4) for the given interface."""
+    res = run([IWCTL, "station", dev, "show"], timeout=5)
+    if res.returncode != 0:
+        return False, "", ""
+    state, ssid = parse_station_show(res.stdout)
+    if state != "connected":
+        return False, "", ""
+    ip = ""
+    ires = run(["ip", "-4", "-o", "addr", "show", "dev", dev, "scope", "global"], timeout=4)
+    if ires.returncode == 0:
+        for line in ires.stdout.splitlines():
+            match = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+)/", line)
+            if match:
+                ip = match.group(1)
+                break
+    return True, ssid, ip
+
+
+def signal_to_percent(text):
+    text = text.strip()
+    if not text:
+        return 0
+    pct = re.search(r"(\d+)\s*%", text)
+    if pct:
+        return max(0, min(100, int(pct.group(1))))
+    stars = text.count("*")
+    if stars:
+        return max(0, min(100, stars * 25))
+    return 0
+
+
+def parse_networks(text):
+    """Parse `iwctl station DEV get-networks` into dicts."""
+    clean_lines = [ANSI_RE.sub("", line).rstrip("\r\n") for line in text.splitlines()]
+    header_idx = None
+    ssid_start = sec_start = sig_start = None
+    for idx, line in enumerate(clean_lines):
+        if "Network name" in line and "Security" in line and "Signal" in line:
+            header_idx = idx
+            ssid_start = line.find("Network name")
+            sec_start = line.find("Security")
+            sig_start = line.find("Signal")
+            break
+
+    networks = []
+    for idx, line in enumerate(clean_lines):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if "Network name" in line and "Security" in line and "Signal" in line:
+            continue
+        if set(stripped) <= set("- "):
+            continue
+        low = stripped.lower()
+        if low.startswith("no networks found") or low.startswith("available networks"):
+            continue
+        if header_idx is not None and idx < header_idx:
+            continue
+        connected = stripped.startswith(">")
+        if header_idx is not None and None not in (ssid_start, sec_start, sig_start) \
+                and ssid_start < sec_start < sig_start:
+            raw = line
+            if len(raw) < sec_start:
+                continue
+            ssid = raw[ssid_start:sec_start].strip()
+            security = raw[sec_start:sig_start].strip()
+            signal_text = raw[sig_start:].strip()
+        else:
+            body = stripped[1:].strip() if connected else stripped
+            parts = re.split(r"\s{2,}", body)
+            if len(parts) < 3:
+                parts = body.split()
+            if len(parts) < 3:
+                continue
+            ssid = parts[0].strip()
+            security = parts[1].strip()
+            signal_text = " ".join(parts[2:]).strip()
+        if not ssid:
+            continue
+        sec_low = security.lower()
+        if sec_low in ("", "--", "-", "open", "none"):
+            sec_low = "open"
+        networks.append({
+            "ssid": ssid,
+            "signal": signal_to_percent(signal_text),
+            "security": sec_low,
+            "connected": 1 if connected else 0,
+        })
+    return networks
+
+
+def psk_path(ssid):
+    # iwd stores the credential file under the network name; '/' would be a
+    # path separator, so map it to '_' (simple SSIDs are unchanged).
+    return os.path.join(IWD_DIR, ssid.replace("/", "_") + ".psk")
+
+
+def save_passphrase(ssid, password):
+    os.makedirs(IWD_DIR, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(IWD_DIR, 0o700)
+    except OSError:
+        pass
+    path = psk_path(ssid)
+    if password == "":
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            fd = None
+            handle.write("[Security]\nPassphrase=%s\n" % password)
+    finally:
+        if fd is not None:
+            os.close(fd)
+    os.chmod(path, 0o600)
+
+
+def cmd_list():
+    if not ensure_iwd():
+        return 2
+    dev = wait_station(require_iwctl=True, timeout=10.0)
+    if not dev:
+        return 2
+    run([IWCTL, "station", dev, "scan"], timeout=12)
+    networks = []
+    for _ in range(8):
+        time.sleep(1.0)
+        res = run([IWCTL, "station", dev, "get-networks"], timeout=8)
+        if res.returncode == 0:
+            networks = parse_networks(res.stdout)
+            if networks:
+                break
+    for net in networks:
+        print("%s\t%d\t%s\t%d" % (
+            net["ssid"], net["signal"], net["security"], net["connected"]))
+    return 0
+
+
+def wait_connected(dev, ssid, timeout=15.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        connected, seen_ssid, ip = connected_info(dev)
+        if connected and (not ssid or seen_ssid == ssid or not seen_ssid):
+            return True, seen_ssid or ssid, ip
+        time.sleep(0.4)
+    return False, "", ""
+
+
+def wait_ipv4(dev, timeout=7.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        res = run(["ip", "-4", "-o", "addr", "show", "dev", dev, "scope", "global"], timeout=4)
+        if res.returncode == 0:
+            for line in res.stdout.splitlines():
+                match = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+)/", line)
+                if match:
+                    return match.group(1)
+        time.sleep(0.3)
+    return ""
+
+
+def cmd_connect(ssid, password):
+    if not ssid:
+        print("ERROR\tmissing SSID")
+        return 1
+    if not ensure_iwd():
+        print("ERROR\tcould not start iwd")
+        return 1
+    dev = wait_station(require_iwctl=True, timeout=10.0)
+    if not dev:
+        print("ERROR\tno wireless station interface")
+        return 1
+    try:
+        save_passphrase(ssid, password)
+    except OSError as exc:
+        log("could not save credential: %s" % exc)
+
+    # First try the saved credential file (password stays out of argv).
+    # hwsim/iwd association can fail once while scanning or while the new AP
+    # beacons settle; retry a few times with a short wait before giving up.
+    connected, got_ssid, ip = False, "", ""
+    res = None
+    # hwsim/iwd can be slow or return a transient "Operation failed" while
+    # its scan/autoconnect is in progress. Keep polling for a while and issue
+    # fresh connect requests until iwd reports connected.
+    deadline = time.time() + 52.0
+    while time.time() < deadline and not connected:
+        res = run([IWCTL, "station", dev, "connect", ssid], timeout=6)
+        connected, got_ssid, ip = wait_connected(dev, ssid, timeout=4.0)
+        if connected:
+            break
+        time.sleep(0.5)
+    if not connected and password:
+        # Fallback for iwd builds that want the passphrase explicitly.
+        res = run([IWCTL, "--passphrase", password, "station", dev, "connect", ssid], timeout=8)
+        connected, got_ssid, ip = wait_connected(dev, ssid, timeout=4.0)
+    if not connected:
+        raw = ANSI_RE.sub("", ((res.stderr if res else "") or (res.stdout if res else "") or "")).strip()
+        detail = [line.strip() for line in raw.splitlines() if line.strip()]
+        message = detail[-1] if detail else "connection timed out"
+        print("ERROR\t%s" % message.replace("\t", " "))
+        return 1
+
+    # iwd handles L2/WPA only; dhcpcd handles IPv4 and DNS. Wait for the
+    # station carrier, then start dhcpcd and give it plenty of time.
+    carrier = "/sys/class/net/%s/carrier" % dev
+    deadline = time.time() + 5.0
+    while time.time() < deadline:
+        try:
+            with open(carrier, "r", encoding="utf-8") as handle:
+                if handle.read().strip() == "1":
+                    break
+        except OSError:
+            pass
+        time.sleep(0.2)
+    run(["dhcpcd", "-x", dev], timeout=5)
+    run(["dhcpcd", "-4", "-b", dev], timeout=15)
+    ip = ip or wait_ipv4(dev, timeout=8.0)
+    if not ip:
+        run(["dhcpcd", "-x", dev], timeout=5)
+        run(["dhcpcd", "-4", "-b", dev], timeout=15)
+        ip = wait_ipv4(dev, timeout=6.0)
+    try:
+        os.chmod(psk_path(ssid), 0o600)
+    except OSError:
+        pass
+    print("CONNECTED\t%s\t%s" % (got_ssid or ssid, ip))
+    return 0
+
+
+def cmd_status():
+    if not run_ok(["systemctl", "is-active", "--quiet", "iwd"], timeout=5):
+        print("DISCONNECTED\t\t")
+        return 0
+    dev = station_device(require_iwctl=True)
+    if not dev:
+        print("DISCONNECTED\t\t")
+        return 0
+    connected, ssid, ip = connected_info(dev)
+    if connected:
+        print("CONNECTED\t%s\t%s" % (ssid, ip))
+    else:
+        print("DISCONNECTED\t\t")
+    return 0
+
+
+def cmd_off():
+    if run_ok(["systemctl", "is-active", "--quiet", "iwd"], timeout=5):
+        run(["systemctl", "stop", "iwd"], timeout=15)
+    for dev in wlan_names():
+        run(["dhcpcd", "-x", dev], timeout=8)
+        run(["ip", "-4", "addr", "flush", "dev", dev, "scope", "global"], timeout=4)
+        run(["ip", "link", "set", "dev", dev, "down"], timeout=4)
+    print("OFF")
+    return 0
+
+
+def usage():
+    sys.stderr.write(
+        "Usage: rigel-wifi list|status|off|disconnect|connect SSID PASSWORD\n")
+    return 2
+
+
+def main(argv):
+    action = argv[1] if len(argv) > 1 else "status"
+    if action in ("-h", "--help", "help"):
+        usage()
+        return 0
+    if os.geteuid() != 0:
+        os.execvp("sudo", ["sudo", "-n", os.path.abspath(__file__)] + argv[1:])
+    if action == "list":
+        return cmd_list()
+    if action == "connect":
+        if len(argv) < 3:
+            usage()
+            return 2
+        return cmd_connect(argv[2], argv[3] if len(argv) > 3 else "")
+    if action == "status":
+        return cmd_status()
+    if action in ("off", "disconnect"):
+        return cmd_off()
+    return usage()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -24,7 +24,7 @@ pages.
 | `BLACK` | `#050505` | Bottom bar, logo keyhole, deepest marks |
 | `DESKTOP` | `#0a0a0a` | Desktop canvas, top bar, page background |
 | `SURFACE` | `#0f0f0f` | Window and dialog surfaces |
-| `TITLE_BAR` | `#121212` | Window title bars, quiet secondary rows |
+| `TITLE_BAR` | `#131313` | Window title bars, quiet secondary rows |
 | `PANEL` | `#151515` | Cards, tables, quiet buttons, popovers |
 | `FIELD` | `#070707` | Terminal, editor, input wells, lists |
 | `HAIRLINE` | `#2b2b2b` | 1 px dividers, card and button borders |
@@ -147,7 +147,6 @@ place with the monochrome UI):
 | `rigel-store.png` | Store window after installing ripgrep |
 | `rigel-browser.png` | Rigel Browser with real example.com loaded |
 | `rigel-browser-start.png` | Rigel Browser new-tab start page |
-| `rigel-browser-offline.png` | Rigel Browser offline page with network off |
 
 Screenshots are QEMU monitor screendumps except the three Browser captures,
 which are Xvfb framebuffer captures taken inside the running QEMU guest.

@@ -21,12 +21,12 @@ pub const fn rgb(r: u8, g: u8, b: u8) -> Rgb {
 
 /// Deepest black: terminal and editor fields, logo keyhole.
 pub const BLACK: Rgb = rgb(5, 5, 5);
-/// Desktop canvas and top bar.
+/// Desktop panels, top bar and quiet page backdrop.
 pub const DESKTOP: Rgb = rgb(10, 10, 10);
 /// Window and dialog surfaces.
 pub const SURFACE: Rgb = rgb(15, 15, 15);
 /// Title bars and quiet secondary slabs.
-pub const TITLE_BAR: Rgb = rgb(18, 18, 18);
+pub const TITLE_BAR: Rgb = rgb(19, 19, 19);
 /// Cards, tiles, inactive buttons, secondary panels.
 pub const PANEL: Rgb = rgb(21, 21, 21);
 /// Input, terminal, editor and list wells.

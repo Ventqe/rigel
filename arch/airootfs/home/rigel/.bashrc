@@ -1,4 +1,4 @@
-# Rigel 0.21 live user bash settings.
+# Rigel 0.24 live user bash settings.
 case $- in
     *i*) ;;
     *) return ;;
