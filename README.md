@@ -8,9 +8,13 @@
 
 Rigel is an **Arch-based Linux distribution** for coding and privacy. It boots a
 real Arch Linux user space with systemd, pacman and current Linux tools, then
-starts the **Rigel desktop**: a Rust program that draws a graphite-and-teal
-desktop on the Linux framebuffer and gives you a real VT/xterm-compatible
-Terminal, a real file browser and a real text editor.
+starts the **Rigel desktop** in a real Wayland graphics session: the **labwc**
+(wlroots) compositor on DRM/KMS with GPU or software rendering, a persistent
+graphite-and-teal top bar, launcher, toasts and lock screen, and the Rigel
+apps (a real VT/xterm-compatible Terminal, a real file browser, a real text
+editor, Store, Setup, Installer and Rigel Browser) as real windows. The old
+single-program framebuffer desktop remains as a safe fallback. See
+[docs/ROUND-DISPLAY.md](docs/ROUND-DISPLAY.md) for the stack and limits.
 
 Rigel is an early hobby OS. It installs to a disk and boots in QEMU under BIOS
 and UEFI today; it is not a daily-driver or hardened system yet.
@@ -312,11 +316,16 @@ disk guard or any installer code path.
 | Program mouse | When a program enables mouse reporting (`?1000`, `?1002`, `?1003`), clicks, drags (in drag/any mode) and the wheel are sent to the program in X10 or SGR format. Otherwise the mouse selects text or scrolls locally. |
 | Resize | Drag the bottom-right corner grip of the Terminal window. The grid resizes and the pty window size is updated so programs redraw to the new size. |
 
-The clipboard is **inside the Rigel desktop only**. There is no X11 or
-Wayland server and no external system clipboard in 0.22. Useful keys:
-`Alt+1`, `Alt+2`, `Alt+3` focus Terminal, Files and Edit; `Alt+5` (or `Alt+4`)
-opens Store; `Alt+6` opens Settings; `Ctrl+S` saves in Edit; `Ctrl+Alt+Q`
-leaves the desktop loop cleanly. In Settings, `Tab` switches Wi-Fi/Touchpad,
+The clipboard is **inside the Rigel desktop only** (Rigel Terminal's own
+copy/paste buffer); the session exports no external system clipboard to
+other apps in 0.23. The Rigel session runs in Wayland (labwc); the old
+single-program framebuffer desktop remains as a fallback. Useful keys:
+`Alt+1`, `Alt+2`, `Alt+3` focus Terminal, Files and Edit; `Alt+4`/`Alt+5`
+open Store; `Alt+6` opens Settings; `Alt+Tab` switches windows; `Alt+F4`
+closes the focused window; `Ctrl+Alt+L` or `Win+L` locks the screen;
+`Win+D` opens the launcher; `Ctrl+S` saves in Edit. In the fallback
+framebuffer desktop `Ctrl+Alt+Q` leaves the desktop loop cleanly. In
+Settings, `Tab` switches Wi-Fi/Touchpad,
 arrows select, `R` rescans Wi-Fi, `Enter` connects or opens the password
 prompt, and `Space`/`Enter` toggles touchpad options. In the password prompt
 type the passphrase and press `Enter`, or `Esc` to cancel. In Store, just type to search, use `Tab` to switch panes, arrows to
@@ -328,7 +337,10 @@ tick a checkbox and normal typing in text fields; clicking works too.
 You can also start the desktop by hand in the guest:
 
 ```sh
-rigel-desktop                 # framebuffer desktop (started on tty1 at login)
+rigel-session                 # Wayland session (labwc); falls back to rigel-desktop without DRM
+rigel-shell activate rigel-terminal   # focus a running Rigel window (app_id, e.g. rigel-files)
+rigel-lock                    # lock the session now
+rigel-desktop                 # framebuffer desktop (fallback / manual start)
 rigel-desktop --setup         # start with the setup wizard open
 rigel-desktop --install       # start with the installer open
 rigel-desktop --selftest      # non-interactive Terminal/Files/Edit self-test

@@ -60,6 +60,19 @@ webkit2gtk-4.1
 gtk3
 ttf-liberation
 firefox
+
+# Rigel display session: labwc (wlroots Wayland compositor, DRM/KMS, GLES2 and
+# pixman software rendering), graphite wallpaper, top bar/lock libraries, PAM
+# for the lock screen and Mesa for GPU acceleration (virtio-gpu/virgl, Intel,
+# AMD).
+labwc
+swaybg
+swaylock
+gtk-layer-shell
+gtk-session-lock
+mesa
+libglvnd
+pam
 # Headless X display and screenshot tool for the browser QEMU test.
 xorg-server-xvfb
 xorg-xwd

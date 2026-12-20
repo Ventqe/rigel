@@ -509,7 +509,7 @@ def main() -> int:
         "-smp", base.SMP,
         "-display", "none",
         "-vga", "none",
-        "-device", "bochs-display",
+        "-device", "virtio-gpu-pci",
         *accel_args,
         "-drive", f"file={ISO},media=cdrom,readonly=on,format=raw",
         "-netdev", "user,id=n0,ipv6=off",

@@ -201,6 +201,7 @@ pub struct Installer {
     step: Step,
     home: PathBuf,
     reopen_path: PathBuf,
+    pub just_reopened: bool,
     disks: Vec<DiskInfo>,
     disk_selected: usize,
     disk_error: Option<String>,
@@ -232,6 +233,7 @@ impl Installer {
             step: Step::Disk,
             home: home.to_path_buf(),
             reopen_path: cfg.join("install-open"),
+            just_reopened: false,
             disks: Vec::new(),
             disk_selected: 0,
             disk_error: None,
@@ -645,6 +647,7 @@ impl Installer {
             let _ = fs::remove_file(&self.reopen_path);
             if Self::supported() && !self.install_busy {
                 self.open_fresh();
+                self.just_reopened = true;
                 changed = true;
             } else if self.install_busy {
                 log_line("Rigel Install: busy; reopen ignored");
@@ -658,7 +661,7 @@ impl Installer {
         changed
     }
 
-    fn close(&mut self) {
+    pub fn close(&mut self) {
         if self.install_busy {
             return;
         }

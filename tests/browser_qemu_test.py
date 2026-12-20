@@ -46,17 +46,27 @@ SCREENSHOT_OUT = BUILD / "rigel-browser.png"
 LOG_OUT = BUILD / "rigel-browser-test.log"
 
 OFFLINE_SCRIPT = r"""#!/bin/bash
-# Run the browser as user rigel under a private Xvfb display, network OFF.
+# Run the browser as user rigel inside the real Wayland session (labwc),
+# network OFF.
 export HOME=/home/rigel
-unset WAYLAND_DISPLAY
+unset DISPLAY
+RUNTIME=""
+for d in /run/user/[0-9]*; do
+    [ -S "$d/wayland-0" ] && RUNTIME="$d" && break
+done
+if [ -z "$RUNTIME" ]; then
+    echo "RB_OFFLINE_SECONDS=999" > /tmp/rb-offline.meta
+    echo "RB_OFFLINE_USER=none" >> /tmp/rb-offline.meta
+    echo "RB_HISTORY_LINES=none" >> /tmp/rb-offline.meta
+    echo "RB_WAYLAND=missing" >> /tmp/rb-offline.meta
+    echo RB_OFFLINE_DONE
+    exit 1
+fi
+export XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY=wayland-0
 export XDG_DATA_HOME=/home/rigel/.local/share
 rm -rf "$XDG_DATA_HOME/rigel-browser"
-Xvfb :91 -screen 0 1280x800x24 -nolisten tcp -ac >/tmp/rb-xvfb-offline.log 2>&1 &
-XPID=$!
-sleep 2
 START=$(date +%s)
-DISPLAY=:91 WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    rigel-browser --url https://example.com > /tmp/rb-offline.log 2>&1 &
+rigel-browser --url https://example.com > /tmp/rb-offline.log 2>&1 &
 BPID=$!
 for i in $(seq 1 60); do
     grep -q "RIGEL_BROWSER_LOADED" /tmp/rb-offline.log && break
@@ -64,28 +74,36 @@ for i in $(seq 1 60); do
 done
 END=$(date +%s)
 BUSER=$(ps -eo user=,comm= | awk '$2=="rigel-browser"{print $1; exit}')
-DISPLAY=:91 import -window root /tmp/rb-offline.png 2>/dev/null
 kill $BPID 2>/dev/null
 sleep 1
 kill -9 $BPID 2>/dev/null
-kill $XPID 2>/dev/null
 echo "RB_OFFLINE_SECONDS=$((END-START))" > /tmp/rb-offline.meta
 echo "RB_OFFLINE_USER=$BUSER" >> /tmp/rb-offline.meta
+echo "RB_WAYLAND=$WAYLAND_DISPLAY" >> /tmp/rb-offline.meta
 HIST=/home/rigel/.local/share/rigel-browser/history.tsv
 if [ -f "$HIST" ]; then echo "RB_HISTORY_LINES=$(wc -l < "$HIST")" >> /tmp/rb-offline.meta; else echo "RB_HISTORY_LINES=none" >> /tmp/rb-offline.meta; fi
 echo RB_OFFLINE_DONE
 """
 
 ONLINE_SCRIPT = r"""#!/bin/bash
-# Run the browser as user rigel under a private Xvfb display, network ON.
+# Run the browser as user rigel inside the real Wayland session (labwc),
+# network ON. The browser window stays open for the QEMU screendump.
 export HOME=/home/rigel
-unset WAYLAND_DISPLAY
+unset DISPLAY
+RUNTIME=""
+for d in /run/user/[0-9]*; do
+    [ -S "$d/wayland-0" ] && RUNTIME="$d" && break
+done
+if [ -z "$RUNTIME" ]; then
+    echo "RB_ONLINE_USER=none" > /tmp/rb-online.meta
+    echo "RB_HISTORY_MODE=missing" >> /tmp/rb-online.meta
+    echo "RB_WAYLAND=missing" >> /tmp/rb-online.meta
+    echo RB_ONLINE_DONE
+    exit 1
+fi
+export XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY=wayland-0
 export XDG_DATA_HOME=/home/rigel/.local/share
-Xvfb :92 -screen 0 1280x800x24 -nolisten tcp -ac >/tmp/rb-xvfb-online.log 2>&1 &
-XPID=$!
-sleep 2
-DISPLAY=:92 WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    rigel-browser --url https://example.com > /tmp/rb-online.log 2>&1 &
+nohup rigel-browser --url https://example.com > /tmp/rb-online.log 2>&1 &
 BPID=$!
 for i in $(seq 1 90); do
     grep -q "RIGEL_BROWSER_LOADED" /tmp/rb-online.log && break
@@ -93,12 +111,8 @@ for i in $(seq 1 90); do
 done
 sleep 2
 BUSER=$(ps -eo user=,comm= | awk '$2=="rigel-browser"{print $1; exit}')
-DISPLAY=:92 import -window root /tmp/rb-online.png 2>/dev/null
-kill $BPID 2>/dev/null
-sleep 1
-kill -9 $BPID 2>/dev/null
-kill $XPID 2>/dev/null
 echo "RB_ONLINE_USER=$BUSER" > /tmp/rb-online.meta
+echo "RB_WAYLAND=$WAYLAND_DISPLAY" >> /tmp/rb-online.meta
 HIST=/home/rigel/.local/share/rigel-browser/history.tsv
 if [ -f "$HIST" ]; then stat -c "RB_HISTORY_MODE=%a" "$HIST" >> /tmp/rb-online.meta; else echo "RB_HISTORY_MODE=missing" >> /tmp/rb-online.meta; fi
 echo RB_ONLINE_DONE
@@ -222,9 +236,12 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
     try:
         proc = aqt.start_qemu(args, qemu_log)
         serial = aqt.UnixSerial(serial_sock, timeout=30.0)
-        aqt.QemuMonitor(monitor_sock, timeout=30.0).close()
+        monitor = aqt.QemuMonitor(monitor_sock, timeout=30.0)
         serial.wait_for_root_shell(timeout=aqt.SHELL_TIMEOUT)
         print(f"  root shell reached on ttyS0 after {time.time() - started:.1f}s", flush=True)
+        aqt.wait_for_desktop(serial, state, timeout=120.0)
+        aqt.wait_desktop_log(serial, state, "Rigel desktop ready", 90.0)
+        print(f"  Wayland session ready after {time.time() - started:.1f}s", flush=True)
 
         # 1. Binary, packages, engine libraries, desktop entry, version.
         chunk = serial.run_command(
@@ -401,8 +418,16 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
             "network ON: Rigel Browser loads https://example.com with a real page title (Example Domain)",
             "RIGEL_BROWSER_READY engine=webkitgtk-4.1" in log_text
             and "RIGEL_BROWSER_LOADED url=https://example.com/ title=Example Domain" in log_text
-            and aqt.parse_value(meta, "RB_ONLINE_USER") == "rigel",
+            and aqt.parse_value(meta, "RB_ONLINE_USER") == "rigel"
+            and aqt.parse_value(meta, "RB_WAYLAND") == "wayland-0",
             f"elapsed {online_elapsed:.1f}s\n--- meta ---\n{aqt.clean_text(meta)}\n--- browser log ---\n{log_text}",
+        )
+        checks.require(
+            "Rigel Browser runs as a real Wayland toplevel in the labwc session (not Xvfb)",
+            "engine=webkitgtk-4.1" in log_text
+            and "RIGEL_BROWSER_RENDER" in log_text
+            and "Xvfb" not in log_text,
+            log_text,
         )
         checks.require(
             "real visit is stored in the local plain history file (mode 600, url + title)",
@@ -413,10 +438,13 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
             f"meta: {aqt.clean_text(meta)}\nhistory: {hist_text}\nlog: {log_text}",
         )
 
-        png = read_guest_file_b64(serial, state, "/tmp/rb-online.png")
-        state["next"] += 1
+        # Screenshot from the QEMU display (real DRM/KMS output of the session).
+        ppm_path = workdir / "browser-online.ppm"
+        aqt.screendump(monitor, ppm_path)
+        shot_w, shot_h, rgb = aqt.parse_ppm(ppm_path.read_bytes())
+        aqt.write_png(SCREENSHOT_OUT, shot_w, shot_h, rgb)
+        png = SCREENSHOT_OUT.read_bytes()
         width, height, size, colours, light_page = parse_and_check_png(png)
-        SCREENSHOT_OUT.write_bytes(png)
         checks.require(
             f"screenshot saved to build/rigel-browser.png ({width}x{height}, {size} bytes, "
             f"{colours} sampled colours, {light_page} light page pixels)",
@@ -427,6 +455,10 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
             and light_page > 2000,
             f"width={width} height={height} size={size} colours={colours} light_page={light_page}",
         )
+
+        # Close the browser window/process before turning networking off.
+        serial.run_command("pkill -u rigel -x rigel-browser 2>/dev/null; sleep 1; true", state["next"])
+        state["next"] += 1
 
         # 6. Turn networking off again and re-check.
         chunk = serial.run_command(

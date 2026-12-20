@@ -45,6 +45,7 @@ fn main() {
     }
     let mut selftest = false;
     let mut render_path: Option<PathBuf> = None;
+    let mut render_wallpaper_path: Option<PathBuf> = None;
     let mut render_setup_path: Option<PathBuf> = None;
     let mut render_store_path: Option<PathBuf> = None;
     let mut store_query = String::new();
@@ -68,6 +69,15 @@ fn main() {
                     render_path = Some(PathBuf::from(&args[i]));
                 } else {
                     eprintln!("rigel-desktop: --render-test needs an output PPM path");
+                    std::process::exit(2);
+                }
+            }
+            "--render-wallpaper" => {
+                i += 1;
+                if i < args.len() {
+                    render_wallpaper_path = Some(PathBuf::from(&args[i]));
+                } else {
+                    eprintln!("rigel-desktop: --render-wallpaper needs an output PPM path");
                     std::process::exit(2);
                 }
             }
@@ -174,6 +184,17 @@ fn main() {
     }
     if let Some(path) = render_path {
         let code = run_render_test(&path, size.0, size.1);
+        std::process::exit(code);
+    }
+    if let Some(path) = render_wallpaper_path {
+        let canvas = app::wallpaper_backdrop(size.0, size.1);
+        let code = match write_ppm(&path, &canvas) {
+            Ok(()) => 0,
+            Err(err) => {
+                eprintln!("Rigel desktop render-wallpaper failed: {err}");
+                1
+            }
+        };
         std::process::exit(code);
     }
     if let Some(path) = render_setup_path {

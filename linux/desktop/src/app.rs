@@ -119,6 +119,26 @@ pub fn log_line(text: &str) {
     let _ = std::io::stdout().flush();
 }
 
+/// What a solo (Wayland) Rigel window hosts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoloMode {
+    App(Kind),
+    Setup,
+    Install,
+}
+
+/// Region of a solo Rigel window hit by the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoloHit {
+    Body,
+    Title,
+    Close,
+    Minimize,
+    Copy,
+    Paste,
+    ResizeGrip,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Terminal,
@@ -674,6 +694,12 @@ pub struct App {
     terminal_dump_seen: Option<String>,
     terminal_state_seen: Option<String>,
     laptop_state_seen: Option<String>,
+    solo: Option<SoloMode>,
+    ptr_x: i32,
+    ptr_y: i32,
+    pub minimize_request: bool,
+    pub launch_install: bool,
+    pub focus_request: bool,
 }
 
 fn store_rect(width: i32, height: i32) -> Rect {
@@ -725,6 +751,35 @@ fn layout_for(width: i32, height: i32) -> [Rect; 5] {
             ]
         }
     }
+}
+
+/// Paints the clean graphite Rigel backdrop (used by the framebuffer
+/// desktop, the Wayland wallpaper PNG and the `--render-wallpaper` mode).
+fn paint_wallpaper(canvas: &mut Canvas) {
+    canvas.fill(BG);
+    let w = canvas.width as i32;
+    let h = canvas.height as i32;
+    // Soft graphite bands.
+    canvas.fill_rect(Rect::new(0, TOP_HEIGHT, w, 10), 0x23262b);
+    let star_x = w - 190;
+    let star_y = 200;
+    canvas.draw_mark(star_x, star_y, 150.0, 22);
+    canvas.draw_text_font(star_x - 150, star_y + 178, "RIGEL", 0x343a42, Font::Brand);
+    canvas.draw_text_clip(
+        28,
+        h - BOTTOM_HEIGHT - 34,
+        "a private OS for people who code.",
+        FAINT,
+        Font::Body,
+        Rect::new(0, 0, w, h),
+    );
+}
+
+/// Returns a full clean graphite Rigel wallpaper canvas.
+pub fn wallpaper_backdrop(width: usize, height: usize) -> Canvas {
+    let mut canvas = Canvas::new(width.max(320), height.max(240));
+    paint_wallpaper(&mut canvas);
+    canvas
 }
 
 fn default_home() -> PathBuf {
@@ -930,7 +985,98 @@ impl App {
             terminal_dump_seen: None,
             terminal_state_seen: None,
             laptop_state_seen: None,
+            solo: None,
+            ptr_x: 0,
+            ptr_y: 0,
+            minimize_request: false,
+            launch_install: false,
+            focus_request: false,
         }
+    }
+
+    /// Build an App that hosts exactly one Rigel app in its own window.
+    /// The window fills the whole canvas; the Rigel title bar and body are
+    /// drawn by the same code as the framebuffer desktop.
+    pub fn new_solo(mode: SoloMode, width: i32, height: i32) -> Self {
+        let home = default_home();
+        let notes = home.join("notes.txt");
+        let edit = EditBuffer::open(&notes).unwrap_or_else(|msg| {
+            let mut e = EditBuffer::from_text(notes.clone(), "");
+            e.message = msg;
+            e.message_error = true;
+            e
+        });
+        let mut app = Self::base(
+            width,
+            height,
+            home.clone(),
+            Terminal::new(),
+            Files::new(home),
+            edit,
+        );
+        app.net_on = read_network_state();
+        app.net_message = if app.net_on {
+            "Network: on (turned on by the user)".into()
+        } else {
+            "Network: off (no DHCP, no traffic)".into()
+        };
+        app.solo = Some(mode);
+        for k in [Kind::Terminal, Kind::Files, Kind::Edit, Kind::Store] {
+            app.windows[k.index()].open = false;
+        }
+        if let SoloMode::App(kind) = mode {
+            app.windows[kind.index()] = WindowState {
+                rect: Rect::new(0, 0, width.max(320), height.max(240)),
+                open: true,
+            };
+            app.z = vec![kind];
+            app.focus = kind;
+        }
+        app.store.set_network(app.net_on);
+        app
+    }
+
+    pub fn solo_kind(&self) -> Option<Kind> {
+        match self.solo {
+            Some(SoloMode::App(kind)) => Some(kind),
+            _ => None,
+        }
+    }
+
+    /// Load a file into the Edit app (solo window mode).
+    pub fn load_edit_file(&mut self, path: &Path) -> Result<(), String> {
+        self.edit = EditBuffer::open(path)?;
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// Draw the single hosted app for a solo window.
+    pub fn draw_solo(&mut self) -> Canvas {
+        let mode = self.solo.unwrap_or(SoloMode::App(self.focus));
+        let mut canvas = Canvas::new(self.width.max(320) as usize, self.height.max(240) as usize);
+        match mode {
+            SoloMode::Setup => {
+                canvas.fill(BG);
+                self.setup.draw(&mut canvas);
+            }
+            SoloMode::Install => {
+                canvas.fill(BG);
+                self.installer.draw(&mut canvas);
+            }
+            SoloMode::App(kind) => {
+                // Size the app window to the canvas the host gave us: the
+                // Wayland host resizes it when the toplevel is resized.
+                let w = self.width.max(320);
+                let h = self.height.max(240);
+                self.windows[kind.index()].rect = Rect::new(0, 0, w, h);
+                if kind == Kind::Terminal {
+                    self.sync_terminal_size();
+                }
+                canvas.fill(WINDOW);
+                self.draw_window(&mut canvas, kind);
+            }
+        }
+        canvas
     }
 
     /// Open (or deliberately skip) the setup wizard at desktop startup.
@@ -953,20 +1099,54 @@ impl App {
     /// Poll setup/install helper logs, reopen requests, network state and the
     /// documented Terminal dump test hook. Returns true on a redraw.
     pub fn poll_hooks(&mut self) -> bool {
-        let mut changed = self.setup.tick();
-        if self.setup.install_requested {
-            self.setup.install_requested = false;
-            self.open_installer();
-            changed = true;
+        let mut changed = false;
+        // Each Rigel app runs in its own process in the Wayland session. A
+        // helper file such as ~/.config/rigel/reopen or store-reopen must be
+        // answered only by the app it belongs to; otherwise another app
+        // consumes the request and focuses the wrong window.
+        let single = self.solo.is_none();
+        let owns_setup = single || matches!(self.solo, Some(SoloMode::Setup));
+        let owns_install = single || matches!(self.solo, Some(SoloMode::Install));
+        let owns_store = single || matches!(self.solo, Some(SoloMode::App(Kind::Store)));
+        if owns_setup {
+            if self.setup.tick() {
+                changed = true;
+            }
+            if self.setup.just_reopened {
+                self.setup.just_reopened = false;
+                self.focus_request = true;
+                changed = true;
+            }
+            if self.setup.install_requested {
+                self.setup.install_requested = false;
+                if matches!(self.solo, Some(SoloMode::Setup)) {
+                    // In the Wayland session the installer is its own window.
+                    self.launch_install = true;
+                    if self.setup.open {
+                        self.setup.open = false;
+                        log_line("Rigel Setup: closed (installer opened)");
+                    }
+                } else {
+                    self.open_installer();
+                }
+                changed = true;
+            }
         }
-        let installer_was_open = self.installer.open;
-        if self.installer.tick() {
-            changed = true;
-        }
-        if !installer_was_open && self.installer.open && self.setup.open {
-            self.setup.open = false;
-            log_line("Rigel Setup: closed (installer opened)");
-            changed = true;
+        if owns_install {
+            let installer_was_open = self.installer.open;
+            if self.installer.tick() {
+                changed = true;
+            }
+            if self.installer.just_reopened {
+                self.installer.just_reopened = false;
+                self.focus_request = true;
+                changed = true;
+            }
+            if single && !installer_was_open && self.installer.open && self.setup.open {
+                self.setup.open = false;
+                log_line("Rigel Setup: closed (installer opened)");
+                changed = true;
+            }
         }
         if self.laptop.tick() {
             changed = true;
@@ -977,13 +1157,22 @@ impl App {
             self.store.set_network(net);
             changed = true;
         }
-        if self.store.take_reopen_request() {
-            self.open_kind(Kind::Store);
-            changed = true;
+        if owns_store {
+            if self.store.take_reopen_request() {
+                self.open_kind(Kind::Store);
+                self.focus_request = true;
+                changed = true;
+            }
+            if self.store.tick(self.net_on) {
+                changed = true;
+            }
         }
-        if self.store.tick(self.net_on) {
-            changed = true;
-        }
+        // Only the Terminal app (or the single-process framebuffer desktop)
+        // owns the Terminal grid; the other Rigel app processes must not
+        // answer the Terminal test hooks with their empty grids.
+        let terminal_hooks =
+            self.solo.is_none() || matches!(self.solo, Some(SoloMode::App(Kind::Terminal)));
+        if terminal_hooks {
         let request = Path::new("/tmp/rigel-terminal-dump.request");
         if request.exists() {
             let content = fs::read_to_string(request).unwrap_or_default();
@@ -1020,21 +1209,25 @@ impl App {
                 self.terminal_state_seen = Some(content);
             }
         }
-        let laptop_request = Path::new("/tmp/rigel-laptop-state.request");
-        if laptop_request.exists() {
-            let content = fs::read_to_string(laptop_request).unwrap_or_default();
-            let already = self.laptop_state_seen.as_deref() == Some(content.as_str());
-            if !already {
-                let text = self.laptop.state_text();
-                if fs::write("/tmp/rigel-laptop-state.txt", text).is_ok() {
-                    log_line("Rigel laptop: state written");
+        // In the framebuffer desktop the single App answers the laptop state
+        // hook; in the Wayland session the panel process does it (see panel.rs).
+        if self.solo.is_none() {
+            let laptop_request = Path::new("/tmp/rigel-laptop-state.request");
+            if laptop_request.exists() {
+                let content = fs::read_to_string(laptop_request).unwrap_or_default();
+                let already = self.laptop_state_seen.as_deref() == Some(content.as_str());
+                if !already {
+                    let text = self.laptop.state_text();
+                    if fs::write("/tmp/rigel-laptop-state.txt", text).is_ok() {
+                        log_line("Rigel laptop: state written");
+                    }
+                    changed = true;
                 }
-                changed = true;
-            }
-            if fs::remove_file(laptop_request).is_ok() {
-                self.laptop_state_seen = None;
-            } else {
-                self.laptop_state_seen = Some(content);
+                if fs::remove_file(laptop_request).is_ok() {
+                    self.laptop_state_seen = None;
+                } else {
+                    self.laptop_state_seen = Some(content);
+                }
             }
         }
         changed
@@ -1111,6 +1304,10 @@ impl App {
         Rect::new(win.rect.right() - 28, win.rect.y + 4, 22, 22)
     }
 
+    fn min_rect(win: &WindowState) -> Rect {
+        Rect::new(win.rect.right() - 56, win.rect.y + 4, 22, 22)
+    }
+
     fn sync_terminal_size(&mut self) {
         let win = &self.windows[Kind::Terminal.index()];
         if !win.open {
@@ -1126,12 +1323,127 @@ impl App {
 
     fn copy_button_rect(win: &WindowState) -> Rect {
         let close = Self::close_rect(win);
-        Rect::new(close.x - 62, win.rect.y + 5, 46, 20)
+        Rect::new(close.x - 90, win.rect.y + 5, 46, 20)
     }
 
     fn paste_button_rect(win: &WindowState) -> Rect {
         let close = Self::close_rect(win);
-        Rect::new(close.x - 114, win.rect.y + 5, 48, 20)
+        Rect::new(close.x - 142, win.rect.y + 5, 48, 20)
+    }
+
+    /// Hit test used by the Wayland window host on the Rigel-drawn title bar.
+    pub fn solo_hit(&self, x: i32, y: i32) -> SoloHit {
+        let Some(SoloMode::App(kind)) = self.solo else {
+            return SoloHit::Body;
+        };
+        let win = self.windows[kind.index()].clone();
+        if Self::close_rect(&win).contains(x, y) {
+            return SoloHit::Close;
+        }
+        if Self::min_rect(&win).contains(x, y) {
+            return SoloHit::Minimize;
+        }
+        if Self::resize_grip_rect(&win).contains(x, y) {
+            return SoloHit::ResizeGrip;
+        }
+        if kind == Kind::Terminal {
+            if Self::copy_button_rect(&win).contains(x, y) {
+                return SoloHit::Copy;
+            }
+            if Self::paste_button_rect(&win).contains(x, y) {
+                return SoloHit::Paste;
+            }
+        }
+        if y < win.rect.y + TITLE_HEIGHT {
+            return SoloHit::Title;
+        }
+        SoloHit::Body
+    }
+
+    /// Pointer press from the Wayland window host, relative to the window.
+    pub fn gtk_pointer_down(&mut self, x: i32, y: i32) {
+        self.ptr_x = x;
+        self.ptr_y = y;
+        self.mouse_press(x, y);
+    }
+
+    fn focus_for_pointer(&self) -> Kind {
+        match self.solo {
+            Some(SoloMode::App(kind)) => kind,
+            _ => self.focus,
+        }
+    }
+
+    /// Pointer motion while a button is held (terminal selection / mouse report).
+    pub fn gtk_pointer_move(&mut self, x: i32, y: i32) {
+        self.ptr_x = x;
+        self.ptr_y = y;
+        let kind = self.focus_for_pointer();
+        if kind != Kind::Terminal {
+            return;
+        }
+        let win = self.windows[Kind::Terminal.index()].clone();
+        if !win.open {
+            return;
+        }
+        if self.terminal.selecting {
+            if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                if let Some(sel) = self.terminal.selection.as_mut() {
+                    sel.end = (row, col);
+                }
+                self.dirty = true;
+            }
+            return;
+        }
+        if self.terminal_mouse_down
+            && matches!(self.terminal.vt.mouse_mode(), MouseMode::Drag | MouseMode::Any)
+        {
+            if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                if let Some(seq) = self.terminal.vt.mouse_sequence(MouseAction::Motion(0), col, row)
+                {
+                    self.terminal.write(&seq);
+                    self.dirty = true;
+                }
+            }
+        }
+    }
+
+    /// Pointer button release from the Wayland window host.
+    pub fn gtk_pointer_up(&mut self, x: i32, y: i32) {
+        self.ptr_x = x;
+        self.ptr_y = y;
+        if self.terminal.selecting {
+            self.terminal.selecting = false;
+        }
+        if self.terminal_mouse_down {
+            self.terminal_mouse_down = false;
+            let win = self.windows[Kind::Terminal.index()].clone();
+            if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                if let Some(seq) = self.terminal.vt.mouse_sequence(MouseAction::Up(0), col, row) {
+                    self.terminal.write(&seq);
+                }
+            }
+        }
+        self.dragging = None;
+        self.resizing = None;
+        if let Some(input) = self.input.as_mut() {
+            input.left_down = false;
+        }
+        self.dirty = true;
+    }
+
+    /// Keyboard event from the Wayland window host. `code` is a Linux evdev
+    /// key code; modifier state comes from the toolkit.
+    pub fn gtk_key(&mut self, code: u16, shift: bool, ctrl: bool, alt: bool, value: i32) {
+        // Modifier keys themselves: state is taken from the toolkit on the
+        // next non-modifier key, and the legacy handlers only need the state.
+        if matches!(code, 42 | 54 | 29 | 97 | 56 | 100 | 58) {
+            return;
+        }
+        self.shift = shift;
+        self.ctrl = ctrl;
+        self.alt = alt;
+        self.handle_key_event(code, value);
     }
 
     fn resize_grip_rect(win: &WindowState) -> Rect {
@@ -1323,6 +1635,9 @@ impl App {
     // -----------------------------------------------------------------------
 
     pub fn draw(&mut self) -> Canvas {
+        if self.solo.is_some() {
+            return self.draw_solo();
+        }
         self.sync_terminal_size();
         let mut canvas = Canvas::new(self.width.max(320) as usize, self.height.max(240) as usize);
         self.draw_wallpaper(&mut canvas);
@@ -1344,23 +1659,7 @@ impl App {
     }
 
     fn draw_wallpaper(&self, canvas: &mut Canvas) {
-        canvas.fill(BG);
-        let w = canvas.width as i32;
-        let h = canvas.height as i32;
-        // Soft graphite bands.
-        canvas.fill_rect(Rect::new(0, TOP_HEIGHT, w, 10), 0x23262b);
-        let star_x = w - 190;
-        let star_y = 200;
-        canvas.draw_mark(star_x, star_y, 150.0, 22);
-        canvas.draw_text_font(star_x - 150, star_y + 178, "RIGEL", 0x343a42, Font::Brand);
-        canvas.draw_text_clip(
-            28,
-            h - BOTTOM_HEIGHT - 34,
-            "a private OS for people who code.",
-            FAINT,
-            Font::Body,
-            Rect::new(0, 0, w, h),
-        );
+        paint_wallpaper(canvas);
     }
 
     fn top_buttons(&self) -> [(Kind, Rect); 5] {
@@ -1461,15 +1760,16 @@ impl App {
         // Title bar.
         canvas.draw_mark(rect.x + 19, rect.y + 16, 9.0, 255);
         let close = Self::close_rect(win);
+        let min = Self::min_rect(win);
         let title_text = if kind == Kind::Terminal && !self.terminal.vt.title().trim().is_empty() {
             format!("Terminal - {}", self.terminal.vt.title().trim())
         } else {
             kind.title().to_string()
         };
         let title_clip = if kind == Kind::Terminal {
-            Rect::new(rect.x + 34, rect.y, (close.x - rect.x - 158).max(40), TITLE_HEIGHT)
+            Rect::new(rect.x + 34, rect.y, (close.x - rect.x - 186).max(40), TITLE_HEIGHT)
         } else {
-            Rect::new(rect.x + 34, rect.y, (close.x - rect.x - 60).max(40), TITLE_HEIGHT)
+            Rect::new(rect.x + 34, rect.y, (close.x - rect.x - 88).max(40), TITLE_HEIGHT)
         };
         canvas.draw_text_clip(
             rect.x + 34,
@@ -1479,6 +1779,9 @@ impl App {
             Font::Title,
             title_clip,
         );
+        canvas.fill_rect(min, PANEL);
+        canvas.stroke_rect(min, BORDER);
+        canvas.draw_text_center(min.x + min.w / 2, min.y + 3, "-", if active { TEXT } else { DIM }, Font::Body, min);
         canvas.fill_rect(close, CLOSE);
         canvas.draw_text_center(close.x + close.w / 2, close.y + 3, "x", TEXT, Font::Body, close);
         if kind == Kind::Terminal {
@@ -1958,6 +2261,11 @@ impl App {
         }
     }
 
+    /// Public wheel helper for the Wayland window host.
+    pub fn terminal_wheel_pub(&mut self, x: i32, y: i32, delta: i32) {
+        self.terminal_wheel(x, y, delta);
+    }
+
     fn terminal_wheel(&mut self, x: i32, y: i32, delta: i32) {
         let win = self.windows[Kind::Terminal.index()].clone();
         if !win.open || !Self::body_of(&win).contains(x, y) || self.focus != Kind::Terminal {
@@ -1996,7 +2304,7 @@ impl App {
             self.dirty = true;
             return;
         }
-        if y < TOP_HEIGHT {
+        if self.solo.is_none() && y < TOP_HEIGHT {
             for (kind, rect) in self.top_buttons() {
                 if rect.contains(x, y) {
                     self.open_kind(kind);
@@ -2016,7 +2324,16 @@ impl App {
             }
             self.focus_kind(kind);
             if Self::close_rect(&win).contains(x, y) {
+                if self.solo.is_some() {
+                    self.quit = true;
+                }
                 self.close_kind(kind);
+                return;
+            }
+            if Self::min_rect(&win).contains(x, y) {
+                if self.solo.is_some() {
+                    self.minimize_request = true;
+                }
                 return;
             }
             if Self::resize_grip_rect(&win).contains(x, y) {
@@ -2105,6 +2422,25 @@ impl App {
         let Some(entry) = self.files.entries.get(idx).cloned() else { return };
         if entry.is_dir {
             self.files.open_dir(entry.path);
+            self.dirty = true;
+            return;
+        }
+        if self.solo.is_some() {
+            // Files and Edit are separate Wayland windows: ask the Edit app
+            // window to open the file (it is launched if it is not running).
+            let bin = std::env::var("RIGEL_SHELL_BIN").unwrap_or_else(|_| "/usr/bin/rigel-shell".into());
+            let ok = Command::new(&bin)
+                .args(["app", "--app", "edit", "--file"])
+                .arg(&entry.path)
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if ok {
+                log_line(&format!("Rigel Files: opened {} in Edit", entry.path.display()));
+            } else {
+                self.files.message = format!("Could not open {} in Edit", entry.path.display());
+                self.files.message_error = true;
+            }
             self.dirty = true;
             return;
         }
@@ -2205,8 +2541,9 @@ impl App {
             self.dirty = true;
             return;
         }
-        // Global shortcuts.
-        if self.alt {
+        // Global shortcuts (framebuffer desktop only; the Wayland session
+        // handles Alt+N, Alt+Tab and Alt+F4 in the compositor).
+        if self.alt && self.solo.is_none() {
             match code {
                 2 => {
                     self.open_kind(Kind::Terminal);

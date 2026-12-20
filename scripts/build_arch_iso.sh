@@ -156,7 +156,13 @@ if [[ ! -f "$ROOT/build/rigel-browser" ]]; then
     "$ROOT/scripts/build_browser.sh"
 fi
 
-echo "==> Building Rigel 0.22 Arch ISO with mkarchiso inside the bootstrap"
+# Rigel session shell (GTK 3 + gtk-layer-shell + gtk-session-lock).
+if [[ ! -f "$ROOT/build/rigel-shell" ]]; then
+    echo "==> Building Rigel session shell (Arch bootstrap chroot)"
+    "$ROOT/scripts/build_session.sh"
+fi
+
+echo "==> Building Rigel 0.23 Arch ISO with mkarchiso inside the bootstrap"
 unshare -Urmpf bash -euo pipefail -c '
 set -euo pipefail
 ROOT="$1"

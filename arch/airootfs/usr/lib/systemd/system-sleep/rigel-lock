@@ -1,0 +1,16 @@
+#!/bin/sh
+# Lock the Rigel Wayland session before suspend and after resume.
+case "$1" in
+    pre|post)
+        for dir in /run/user/[0-9]*; do
+            [ -d "$dir" ] || continue
+            uid="${dir##*/}"
+            user="$(getent passwd "$uid" | cut -d: -f1)"
+            [ -n "$user" ] || continue
+            if [ -S "$dir/wayland-0" ]; then
+                su - "$user" -c "XDG_RUNTIME_DIR=$dir WAYLAND_DISPLAY=wayland-0 /usr/bin/rigel-lock" >/dev/null 2>&1 &
+            fi
+        done
+        ;;
+esac
+exit 0

@@ -138,6 +138,28 @@ struct AppState {
 pub struct Options {
     pub start_url: Option<String>,
     pub data_dir: PathBuf,
+    pub software_render: bool,
+}
+
+/// WebKitGTK on Wayland uses DMA-BUF and the GPU renderer when a DRM render
+/// node exists and the driver supports it. On a machine without /dev/dri, or
+/// when the user passes `--software-render` (or sets
+/// RIGEL_BROWSER_SOFTWARE_RENDER=1), fall back to the software path so the
+/// browser still opens on virtio-gpu without virgl and in Xvfb tests.
+/// Acceleration stays enabled otherwise.
+fn configure_rendering(mut software_render: bool) {
+    if std::env::var_os("RIGEL_BROWSER_SOFTWARE_RENDER").map(|v| !v.is_empty()).unwrap_or(false) {
+        software_render = true;
+    }
+    let has_dri = std::path::Path::new("/dev/dri").exists();
+    if software_render || !has_dri {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+        }
+        log("RIGEL_BROWSER_RENDER software=1 (no DMA-BUF GPU path)");
+    } else {
+        log("RIGEL_BROWSER_RENDER software=0 (GPU DMA-BUF when available)");
+    }
 }
 
 fn log(msg: &str) {
@@ -237,6 +259,16 @@ fn load_css() {
 }
 
 pub fn run(opts: Options) -> i32 {
+    configure_rendering(opts.software_render);
+    // Give the Wayland compositor a stable application id (labwc window rules
+    // match app_id="rigel-browser"). GDK 3 Wayland takes it from prgname.
+    unsafe {
+        extern "C" {
+            fn g_set_prgname(prgname: *const std::os::raw::c_char);
+        }
+        let name = b"rigel-browser\0";
+        g_set_prgname(name.as_ptr() as *const std::os::raw::c_char);
+    }
     if gtk::init().is_err() {
         eprintln!(
             "rigel-browser: could not start GTK. Check DISPLAY or WAYLAND_DISPLAY."

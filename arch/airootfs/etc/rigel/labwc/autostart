@@ -1,0 +1,16 @@
+#!/bin/sh
+# Rigel session autostart, run by labwc. stdout/stderr go to the session log.
+# The graphite backdrop.
+if [ -f /usr/share/rigel/wallpaper.png ] && command -v swaybg >/dev/null 2>&1; then
+    swaybg -m fill -i /usr/share/rigel/wallpaper.png >/dev/null 2>&1 &
+fi
+# Persistent top bar, launcher menu, toasts and the lock screen helper.
+/usr/bin/rigel-shell panel &
+# Rigel apps as real windows (single instance each). The setup wizard starts
+# last, after the desktop windows are mapped, so its window is on top and
+# focused on first boot. It stays ready for `rigel-setup` later.
+/usr/bin/rigel-shell app --app terminal &
+/usr/bin/rigel-shell app --app files &
+/usr/bin/rigel-shell app --app edit &
+( sleep 1; exec /usr/bin/rigel-shell app --app setup ) &
+echo "Rigel desktop ready on WAYLAND labwc (1280x800)"

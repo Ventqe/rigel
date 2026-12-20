@@ -117,7 +117,7 @@ class Session:
             "-smp", SMP,
             "-display", "none",
             "-vga", "none",
-            "-device", "bochs-display",
+            "-device", "virtio-gpu-pci",
             *accel_args,
         ]
         if with_iso:
@@ -299,8 +299,8 @@ def wait_user_desktop(serial: UnixSerial, state: dict[str, int], user: str, time
             state,
             # Use a wide user column: procps truncates the default 8-char
             # user= column to "rigelus+" for the 9-character test username.
-            "u=$(ps -eo user:32=,comm= | awk '$2==\"rigel-desktop\"{print $1; exit}'); "
-            "n=$(ps -eo comm= | awk '$1==\"rigel-desktop\"{c++} END{print c+0}'); "
+            "u=$(ps -eo user:32=,comm= | awk '$2==\"labwc\"||$2==\"rigel-desktop\"{print $1; exit}'); "
+            "n=$(ps -eo comm= | awk '$1==\"labwc\"||$1==\"rigel-desktop\"{c++} END{print c+0}'); "
             "printf 'DESKTOP_USER=%s\\nDESKTOP_COUNT=%s\\n' \"$u\" \"$n\"",
             timeout=10.0,
         )
