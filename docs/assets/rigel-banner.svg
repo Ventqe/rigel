@@ -38,7 +38,7 @@
   <!-- Plate headings. -->
   <g font-family="'DejaVu Sans', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="600" fill="#a1a1a1" letter-spacing="4">
     <text x="64" y="68">STAR ATLAS  /  BETA ORIONIS  /  MAG 0.13</text>
-    <text x="1536" y="68" text-anchor="end">RIGEL 0.22  /  PLATE 01</text>
+    <text x="1536" y="68" text-anchor="end">RIGEL 0.24  /  PLATE 01</text>
   </g>
   <rect x="64" y="80" width="42" height="2" fill="#b0b0b0"/>
   <rect x="1494" y="80" width="42" height="2" fill="#b0b0b0"/>
