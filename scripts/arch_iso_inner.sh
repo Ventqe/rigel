@@ -15,6 +15,10 @@ if [[ ! -f "$REPO/build/rigel-desktop" ]]; then
     echo "ERROR: build/rigel-desktop is missing; run scripts/build_desktop.sh first" >&2
     exit 1
 fi
+if [[ ! -f "$REPO/build/rigel-browser" ]]; then
+    echo "ERROR: build/rigel-browser is missing; run scripts/build_browser.sh first" >&2
+    exit 1
+fi
 if [[ ! -x /usr/bin/mkarchiso ]]; then
     echo "ERROR: mkarchiso is not installed in the bootstrap rootfs" >&2
     exit 1
@@ -27,11 +31,28 @@ cp -a "$REPO/arch/." "$PROFILE/"
 # Add the freshly built static desktop to the live rootfs.
 install -d -m 0755 "$PROFILE/airootfs/usr/bin"
 install -m 0755 "$REPO/build/rigel-desktop" "$PROFILE/airootfs/usr/bin/rigel-desktop"
+# Add the Rigel Browser binary (WebKitGTK 4.1 engine). It is a separate binary
+# so the desktop build and the desktop binary stay independent.
+install -m 0755 "$REPO/build/rigel-browser" "$PROFILE/airootfs/usr/bin/rigel-browser"
 
 # Add the live pacman config to the rootfs; customize_airootfs.sh installs it
 # over the pacman package default (a file in airootfs would conflict).
 install -d -m 0755 "$PROFILE/airootfs/usr/share/rigel"
 install -m 0644 "$PROFILE/pacman.conf" "$PROFILE/airootfs/usr/share/rigel/pacman.conf"
+
+# Optional pre-staged npm cache (not committed; build/ only). When present,
+# rigel-setup-apply installs profile tools and agents with npm --offline from
+# a local copy of this cache. Without it, the wizard installs online after the
+# user turns networking on.
+if [[ -d "$REPO/build/rigel-npm-cache" ]]; then
+    CACHE_DST="$PROFILE/airootfs/usr/share/rigel/npm-cache"
+    rm -rf "$CACHE_DST"
+    install -d -m 0755 "$CACHE_DST"
+    cp -R "$REPO/build/rigel-npm-cache/." "$CACHE_DST/"
+    # Live user rigel only needs read access; npm copies the cache to ~/.cache.
+    chmod -R a+rX,go-w "$CACHE_DST" 2>/dev/null || true
+    echo "==> Included pre-staged npm cache ($(du -sh "$CACHE_DST" 2>/dev/null | awk '{print $1}'))"
+fi
 
 # The cloud build runs in a user namespace (one mapped uid) and on a root
 # filesystem that is not a mountpoint. Strip options that need a real root
@@ -48,7 +69,7 @@ fi
 echo "==> Running archiso mkarchiso ($(mkarchiso -h 2>&1 | head -1 || true))"
 mkarchiso -v -w "$WORK" -o "$OUT" "$PROFILE"
 
-ISO="$OUT/rigel-arch-0.17-x86_64.iso"
+ISO="$OUT/rigel-arch-0.21-x86_64.iso"
 if [[ ! -f "$ISO" ]]; then
     ISO="$(find "$OUT" -maxdepth 1 -name '*.iso' -print -quit)"
 fi

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Rigel 0.21: reopen the Rigel Setup wizard.
+# Run this as the live user (rigel) in the desktop or a shell. If the desktop
+# is running, it shows the wizard again on the next tick (the saved choices
+# are kept in ~/.config/rigel/setup.toml and shown as the defaults or can be
+# changed). Without a desktop, start the desktop in setup mode.
+set -u
+
+case "${1:-}" in
+    -h|--help|help)
+        cat <<'EOF'
+Usage: rigel-setup
+
+Reopens the Rigel Setup wizard in the running Rigel desktop. If the desktop
+is not running, starts the desktop with the wizard open.
+
+The saved setup file is ~/.config/rigel/setup.toml (readable only by rigel).
+EOF
+        exit 0
+        ;;
+    "")
+        ;;
+    *)
+        echo "rigel-setup: unknown argument '$1' (try --help)" >&2
+        exit 2
+        ;;
+esac
+
+if [ -z "${HOME:-}" ]; then
+    HOME=/home/rigel
+    export HOME
+fi
+
+if pgrep -x rigel-desktop >/dev/null 2>&1; then
+    mkdir -p "$HOME/.config/rigel" 2>/dev/null || true
+    chmod 700 "$HOME/.config" "$HOME/.config/rigel" 2>/dev/null || true
+    : > "$HOME/.config/rigel/reopen" 2>/dev/null || {
+        echo "rigel-setup: cannot write $HOME/.config/rigel/reopen" >&2
+        exit 1
+    }
+    echo "Rigel Setup: reopening wizard in the desktop"
+    exit 0
+fi
+
+if [ -x /usr/bin/rigel-desktop ]; then
+    exec /usr/bin/rigel-desktop --setup
+fi
+
+echo "rigel-setup: rigel-desktop is not installed and the desktop is not running" >&2
+exit 1

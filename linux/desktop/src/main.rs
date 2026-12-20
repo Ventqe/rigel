@@ -4,11 +4,17 @@
 //!   rigel-desktop                 framebuffer desktop (Terminal, Files, Edit)
 //!   rigel-desktop --selftest      non-interactive terminal/Files/Edit checks
 //!   rigel-desktop --render-test F render the UI into a PPM file (no fb needed)
+//!   rigel-desktop --render-store F render the Store window into a PPM file
+//!   rigel-desktop --store-cli ...  run the rigel-store command line
 
 mod app;
 mod gfx;
 mod input;
+mod install;
 mod pty;
+mod setup;
+mod store;
+mod vt;
 
 use std::fs;
 use std::io::{Read, Write};
@@ -27,14 +33,28 @@ const O_NONBLOCK: c_int = 0x800;
 
 unsafe extern "C" {
     fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
+    fn signal(sig: c_int, handler: usize) -> usize;
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--store-cli") {
+        std::process::exit(store::run_store_cli(&args[1..]));
+    }
     let mut selftest = false;
     let mut render_path: Option<PathBuf> = None;
+    let mut render_setup_path: Option<PathBuf> = None;
+    let mut render_store_path: Option<PathBuf> = None;
+    let mut store_query = String::new();
+    let mut store_category = String::new();
+    let mut store_detail = false;
+    let mut setup_preview = "welcome".to_string();
+    let mut render_install_path: Option<PathBuf> = None;
+    let mut install_preview = "disk".to_string();
     let mut fb_path: Option<String> = None;
     let mut serial_input = false;
+    let mut force_setup = false;
+    let mut force_install = false;
     let mut size = (1280usize, 720usize);
     let mut i = 0;
     while i < args.len() {
@@ -49,6 +69,43 @@ fn main() {
                     std::process::exit(2);
                 }
             }
+            "--render-setup" => {
+                i += 1;
+                if i < args.len() {
+                    render_setup_path = Some(PathBuf::from(&args[i]));
+                } else {
+                    eprintln!("rigel-desktop: --render-setup needs an output PPM path");
+                    std::process::exit(2);
+                }
+            }
+            "--setup-preview" => {
+                i += 1;
+                if i < args.len() {
+                    setup_preview = args[i].clone();
+                }
+            }
+            "--render-store" => {
+                i += 1;
+                if i < args.len() {
+                    render_store_path = Some(PathBuf::from(&args[i]));
+                } else {
+                    eprintln!("rigel-desktop: --render-store needs an output PPM path");
+                    std::process::exit(2);
+                }
+            }
+            "--store-query" => {
+                i += 1;
+                if i < args.len() {
+                    store_query = args[i].clone();
+                }
+            }
+            "--store-category" => {
+                i += 1;
+                if i < args.len() {
+                    store_category = args[i].clone();
+                }
+            }
+            "--store-detail" => store_detail = true,
             "--fb" => {
                 i += 1;
                 if i < args.len() {
@@ -56,6 +113,26 @@ fn main() {
                 }
             }
             "--serial-input" => serial_input = true,
+            "--setup" => force_setup = true,
+            "--install" => force_install = true,
+            "--render-install" => {
+                i += 1;
+                if i < args.len() {
+                    render_install_path = Some(PathBuf::from(&args[i]));
+                } else {
+                    eprintln!("rigel-desktop: --render-install needs an output PPM path");
+                    std::process::exit(2);
+                }
+            }
+            "--install-preview" => {
+                i += 1;
+                if i < args.len() {
+                    install_preview = args[i].clone();
+                } else {
+                    eprintln!("rigel-desktop: --install-preview needs a step name");
+                    std::process::exit(2);
+                }
+            }
             "--size" => {
                 i += 1;
                 if i < args.len() {
@@ -72,9 +149,13 @@ fn main() {
             }
             "--help" | "-h" => {
                 println!("Rigel desktop {}", version());
-                println!("Usage: rigel-desktop [--fb PATH] [--serial-input]");
+                println!("Usage: rigel-desktop [--fb PATH] [--serial-input] [--setup] [--install]");
                 println!("       rigel-desktop --selftest");
                 println!("       rigel-desktop --render-test OUT.ppm [--size WxH]");
+                println!("       rigel-desktop --render-setup OUT.ppm [--setup-preview STEP] [--size WxH]");
+                println!("       rigel-desktop --render-install OUT.ppm [--install-preview STEP] [--size WxH]");
+                println!("       rigel-desktop --render-store OUT.ppm [--store-query TEXT] [--store-category NAME] [--store-detail] [--size WxH]");
+                println!("       rigel-store [list|search|info|installed|install|remove] ...");
                 return;
             }
             other => {
@@ -93,7 +174,31 @@ fn main() {
         let code = run_render_test(&path, size.0, size.1);
         std::process::exit(code);
     }
-    let code = run_desktop(fb_path.as_deref(), serial_input);
+    if let Some(path) = render_setup_path {
+        let code = run_render_setup(&path, size.0, size.1, &setup_preview);
+        std::process::exit(code);
+    }
+    if let Some(path) = render_install_path {
+        let code = run_render_install(&path, size.0, size.1, &install_preview);
+        std::process::exit(code);
+    }
+    if let Some(path) = render_store_path {
+        let code = run_render_store(
+            &path,
+            size.0,
+            size.1,
+            &store_query,
+            &store_category,
+            store_detail,
+        );
+        std::process::exit(code);
+    }
+    let code = run_desktop(
+        fb_path.as_deref(),
+        serial_input,
+        force_setup,
+        force_install,
+    );
     std::process::exit(code);
 }
 
@@ -113,7 +218,81 @@ fn run_render_test(path: &Path, width: usize, height: usize) -> i32 {
     0
 }
 
-fn run_desktop(fb_arg: Option<&str>, serial_input: bool) -> i32 {
+fn run_render_setup(path: &Path, width: usize, height: usize, step: &str) -> i32 {
+    let mut app = App::new_render(width as i32, height as i32);
+    app.setup.preview(step);
+    let canvas = app.draw();
+    if let Err(err) = write_ppm(path, &canvas) {
+        eprintln!("Rigel desktop render-setup failed: {err}");
+        return 1;
+    }
+    log_line(&format!(
+        "Rigel desktop render-setup saved {} ({}x{}, step {})",
+        path.display(),
+        canvas.width,
+        canvas.height,
+        step
+    ));
+    0
+}
+
+fn run_render_install(path: &Path, width: usize, height: usize, step: &str) -> i32 {
+    let mut app = App::new_render(width as i32, height as i32);
+    app.installer.preview(step);
+    let canvas = app.draw();
+    if let Err(err) = write_ppm(path, &canvas) {
+        eprintln!("Rigel desktop render-install failed: {err}");
+        return 1;
+    }
+    log_line(&format!(
+        "Rigel desktop render-install saved {} ({}x{}, step {})",
+        path.display(),
+        canvas.width,
+        canvas.height,
+        step
+    ));
+    0
+}
+
+fn run_render_store(
+    path: &Path,
+    width: usize,
+    height: usize,
+    query: &str,
+    category: &str,
+    detail: bool,
+) -> i32 {
+    let mut app = App::new_render(width as i32, height as i32);
+    app.store.preview(query, category, detail);
+    app.open_kind(Kind::Store);
+    let canvas = app.draw();
+    if let Err(err) = write_ppm(path, &canvas) {
+        eprintln!("Rigel desktop render-store failed: {err}");
+        return 1;
+    }
+    log_line(&format!(
+        "Rigel desktop render-store saved {} ({}x{})",
+        path.display(),
+        canvas.width,
+        canvas.height
+    ));
+    0
+}
+
+fn run_desktop(fb_arg: Option<&str>, serial_input: bool, force_setup: bool, force_install: bool) -> i32 {
+    // The desktop is the foreground program on tty1, and Linux also delivers
+    // tty job-control signals from the keyboard. Ignore them so Ctrl+C,
+    // Ctrl+\ and Ctrl+Z typed in Rigel Terminal reach the pty program instead
+    // of stopping or killing the desktop itself. SIGHUP is not ignored, so
+    // restarting getty@tty1 still closes the old desktop cleanly.
+    unsafe {
+        const SIG_IGN: usize = 1;
+        signal(2, SIG_IGN); // SIGINT
+        signal(3, SIG_IGN); // SIGQUIT
+        signal(20, SIG_IGN); // SIGTSTP
+        signal(21, SIG_IGN); // SIGTTIN
+        signal(22, SIG_IGN); // SIGTTOU
+    }
     let Some(fb_path) = find_framebuffer(fb_arg) else {
         log_line("Rigel desktop: no framebuffer found (/dev/fb0). Starting serial shell fallback.");
         return run_serial_shell_fallback();
@@ -128,6 +307,10 @@ fn run_desktop(fb_arg: Option<&str>, serial_input: bool) -> i32 {
     let width = fb.width as i32;
     let height = fb.height as i32;
     let mut app = App::new_live(width, height, true);
+    app.init_setup(force_setup);
+    if force_install {
+        app.open_installer();
+    }
     app.start_terminal();
     let has_kb = app.input.as_ref().map(|i| i.has_keyboard).unwrap_or(false);
     let has_mouse = app.input.as_ref().map(|i| i.has_mouse).unwrap_or(false);
@@ -180,6 +363,10 @@ fn run_desktop(fb_arg: Option<&str>, serial_input: bool) -> i32 {
         }
         // Shell output.
         if app.terminal.pump() {
+            app.dirty = true;
+        }
+        // Setup wizard logs/reopen, network badge refresh, Terminal test dump.
+        if app.poll_hooks() {
             app.dirty = true;
         }
         // Clock tick.

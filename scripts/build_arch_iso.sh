@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Rigel 0.17 "Arch Base" live ISO: build/rigel-arch.iso.
+# Build the Rigel 0.21 "Store and Browser" live ISO: build/rigel-arch.iso.
 #
 # The profile in arch/ is a standard archiso profile (bios.syslinux +
 # uefi.systemd-boot). On a normal Arch Linux host with root you can run:
@@ -51,7 +51,9 @@ if [[ ! -x "$BOOTSTRAP_ROOT/usr/bin/pacman" ]]; then
     echo "==> Extracting Arch bootstrap"
     rm -rf "$BOOTSTRAP_DIR"
     mkdir -p "$BOOTSTRAP_DIR"
-    unshare -Urpf bash -c 'tar --zstd --numeric-owner -xpf "$1" -C "$2"' _ "$BOOTSTRAP_TAR" "$BOOTSTRAP_DIR"
+    # --no-same-owner keeps extraction working in single-uid user namespaces,
+    # where tar cannot chown to the archive's other numeric uids.
+    unshare -Urpf bash -c 'tar --zstd --no-same-owner -xpf "$1" -C "$2"' _ "$BOOTSTRAP_TAR" "$BOOTSTRAP_DIR"
 fi
 
 # Write the helper mount wrapper used only inside the bootstrap. pacstrap and
@@ -148,7 +150,13 @@ if [[ ! -f "$ROOT/build/rigel-desktop" ]]; then
     "$ROOT/scripts/build_desktop.sh"
 fi
 
-echo "==> Building Rigel 0.17 Arch ISO with mkarchiso inside the bootstrap"
+# Rigel Browser binary must exist before running mkarchiso (WebKitGTK 4.1).
+if [[ ! -f "$ROOT/build/rigel-browser" ]]; then
+    echo "==> Building Rigel Browser (Arch bootstrap chroot, WebKitGTK 4.1)"
+    "$ROOT/scripts/build_browser.sh"
+fi
+
+echo "==> Building Rigel 0.21 Arch ISO with mkarchiso inside the bootstrap"
 unshare -Urmpf bash -euo pipefail -c '
 set -euo pipefail
 ROOT="$1"
@@ -166,7 +174,7 @@ export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 chroot "$R" /usr/bin/env PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" bash "$inner" /mnt/rigel
 ' _ "$ROOT"
 
-SRC_ISO="$ROOT/build/arch-out/rigel-arch-0.17-x86_64.iso"
+SRC_ISO="$ROOT/build/arch-out/rigel-arch-0.21-x86_64.iso"
 if [[ ! -f "$SRC_ISO" ]]; then
     SRC_ISO="$(find "$ROOT/build/arch-out" -maxdepth 1 -name '*.iso' -print -quit)"
 fi

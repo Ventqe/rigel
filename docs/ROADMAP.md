@@ -10,7 +10,15 @@ Those milestones are kept in this repository as a research prototype under
 the active direction a Linux distribution with the Rigel desktop as a Rust
 userspace app (Alpine "Linux Light", preserved as history). From milestone 17
 the active base is **Arch Linux**: a real Arch live ISO with systemd, pacman,
-current Arch packages and privacy defaults.
+current Arch packages and privacy defaults. Milestone 18 adds the first-boot
+setup wizard and real agent installs on top of that base. Milestone 19 adds a
+guided disk installer with persistence, an encrypted home, a normal user login
+and normal password-required `sudo`. Milestone 20 replaces the simple pty text
+view with a real VT/xterm-compatible terminal emulator so full-screen coding
+tools and agent interfaces work in the Rigel desktop. Milestone 21 merges the
+parallel Store and Browser work into main on top of that base: a private app
+store window with real `pacman` install/remove and a separate Rust browser on
+WebKitGTK 4.1.
 
 ## How to read this roadmap
 
@@ -119,96 +127,277 @@ while keeping privacy defaults and the old paths intact.
 
 ---
 
-## M18: First-boot setup wizard with coding packs and agents
+## M18: First-boot setup wizard with coding packs and agents (complete in milestone 18)
 
 **Size:** Medium-Large
 
-**Status: next.**
+**Status: complete for the scope below; see `docs/ROUND18.md` for exact
+versions, checks, screenshots and unverified items.**
 
 **Goal:** On first boot, a graphical Rigel setup wizard helps a person choose
 what to install, in plain English, without sending data anywhere unless they
 press the button.
 
-- Plain-English choices for coding packs: editors/IDEs, shells, language
-  toolchains and agent tools (Claude Code, Codex and others).
-- Agent setup installs the chosen CLI tools into the live or installed user
-  space and explains what each one sends when it runs; nothing is installed or
-  signed in silently.
-- The wizard does not enable networking by itself: it asks before turning on
-  `rigel-net`, and shows the live network state.
-- Settings persist where the installed system stores them; on the live ISO
-  they last for the session unless persistence/install is added.
-- Headless tests for the wizard logic and catalogue; screenshots for the UI.
-- Must not log tokens, API keys or prompts in plain text.
-
-**Done when:** the wizard starts on first boot (or from the top bar), can
-install at least one coding pack and one agent pack on request, can be
-dismissed, respects NET OFF by default and passes headless tests.
-
----
-
-## M19: Disk installer and persistence
-
-**Size:** Large
-
-**Goal:** Turn the live ISO into a real installed Rigel system.
-
-- Guided installer that writes the Arch base and Rigel desktop to a chosen
-  disk, with an option for full-disk or dual-boot and clear warnings.
-- User account creation with a password, real login and lock screen, and sudo
-  that asks for the user's password instead of passwordless live sudo.
-- Persist user files, packages, wizard choices and settings across reboots.
-- Keep an explicit "try without installing" live mode with the current privacy
-  defaults.
-- Disk encryption option (LUKS) and Secure Boot documentation/signing as a
-  later hardening step, not hidden defaults.
-- Headless installer tests that use loopback/virtual disks only; never touch
-  the host disk.
-
-**Done when:** an installed Rigel system boots from its own disk under BIOS and
-UEFI, keeps user changes after reboot, has a normal non-root login, and the
-live mode still boots with networking OFF by default.
+- Done: graphite/teal **Rigel Setup** wizard in the Rust desktop (Welcome,
+  Network choice, Coding profile, Agents, Privacy, Install, Finish), keyboard
+  and mouse friendly, opens automatically on first boot in front of other
+  windows, and reopens with `rigel-setup`.
+- Done: Keep it offline is the default. The wizard asks before turning on
+  `rigel-net` and shows progress and plain failure text. Profiles: Just the
+  basics (git, node, npm, python, curl), Web dev (+ pnpm, bun, TypeScript,
+  Vite) and Agent coder preloaded (+ Claude Code and Codex).
+- Done: agent setup installs the real official npm packages
+  (`@anthropic-ai/claude-code`, `@openai/codex`) into `~/.local` for user
+  `rigel`, verifies the real binaries with `--version`, and tells the person
+  they sign in themselves later. Nothing is installed or signed in silently;
+  no API keys or tokens are requested, stored or logged.
+- Done: Install shows real per-tool progress with Retry failed / Skip failed,
+  Finish lists exactly what succeeded/failed, and choices are saved to
+  `/home/rigel/.config/rigel/setup.toml` (mode 600, owner rigel). On the live
+  ISO choices last for the session; persistence arrives with the installer.
+- Done: headless QEMU tests drive the wizard with real monitor key events
+  under BIOS and UEFI, install Claude Code and Codex over QEMU user
+  networking, run them in the desktop Terminal, verify the setup file, and
+  prove a second desktop session skips the wizard. Committed screenshots:
+  `docs/assets/rigel-setup.png` and `docs/assets/rigel-desktop.png`.
+- Limits: live-only RAM changes, network needed for agents and Web dev,
+  QEMU only, no installer or hardening yet. See `docs/ROUND18.md`.
 
 ---
 
-## M20: Real laptop hardware support
+## M19: Disk installer, persistence and encrypted home (complete in milestone 19)
 
 **Size:** Large
 
-**Goal:** Make Rigel usable on common x86_64 laptops, not only QEMU.
+**Status: complete for the scope below; see `docs/ROUND19.md` for exact
+versions, install layout, safety guard details, checks, screenshots and
+unverified items.**
+
+**Goal:** Turn the live ISO into a real installed Rigel system whose files,
+packages, wizard choices and home directory survive reboot.
+
+- Done: graphite/teal guided installer in the Rust desktop, opened from the
+  setup Finish screen or with `rigel-install`. Screens: Disk (model, size,
+  whole-disk warning, typed confirmation, refuses the live medium), Account
+  (full name, username, hostname, password + confirmation), Encryption,
+  Bootloader summary, Progress and Done. Per-step plain errors and rollback
+  that wipes the chosen disk on failure.
+- Done: disk guard restricts every destructive operation (`sgdisk`, `mkfs`,
+  `dd`, `wipefs`, `cryptsetup`) to the installer-chosen whole disk inside the
+  guest. It refuses partitions, the live USB/CD parent, mounted disks and
+  disks smaller than 12 GiB. Tests use sparse QEMU disk images only.
+- Done: GPT layout with an 8 GiB unencrypted ext4 root and a separate home
+  partition. Encrypted home is ON by default with LUKS2 using the login
+  password. Root stays unencrypted so GRUB boots reliably without an early
+  unlock prompt. UEFI uses GRUB + EFI system partition; BIOS uses GRUB + BIOS
+  boot partition, detected automatically.
+- Done: installed system is normal Arch. New user in `wheel` with normal
+  password-required `sudo`; root locked; no passwordless sudo; no automatic
+  login. Normal login prompt on tty1 and the serial console; desktop starts on
+  tty1 after login. A PAM helper unlocks the LUKS2 home with the login
+  password and mounts `/home` until shutdown.
+- Done: live setup choices (`setup.toml`) and installed agents in `~/.local`
+  are copied into the new encrypted home. The setup wizard runs once only
+  when there is no saved setup file; after a completed setup it does not run
+  again. `rigel-net` stays off at boot; pacman has `core` and `extra`.
+- Done: `scripts/install_test.sh` + `tests/arch_install_test.py` install to a
+  fresh disk image and boot from the disk only for two boots under BIOS and
+  UEFI. They check login, home unlock, persistence of a file in `/home`,
+  agents, setup file, pacman, network off, sudo asking for a password and the
+  installed desktop. Live ISO, Alpine 0.16 and own-kernel prototype suites
+  stay passing.
+- Limits: QEMU only; root not encrypted; no recovery key; Secure Boot not
+  signed; no Windows dual-boot shrinking/help; no GUI login or lock screen;
+  custom PAM unlock script; home stays mounted after login until shutdown;
+  network is needed for agents in the shipped ISO. See `docs/ROUND19.md`.
+
+---
+
+## M20: Real Terminal (complete in milestone 20)
+
+**Size:** Medium-Large
+
+**Status: complete for the scope below; see `docs/ROUND20.md` for exact
+counts, commands, screenshots, decisions and unverified items.**
+
+**Goal:** Make the Rigel desktop Terminal a real terminal emulator so
+full-screen programs (vim, htop, less, fzf, tmux, and the Claude Code and
+Codex terminal interfaces) run correctly on the live and installed system.
+
+- Done: dependency-free VT/xterm parser and screen model in
+  `linux/desktop/src/vt.rs`, rendered by the existing Rust software pixel-font
+  renderer with no web views, no GPU and no new crates.
+- Done: cursor addressing and movement (CUP, CUU, CUD, CUF, CUB, CHA, VPA,
+  CNL, CPL), erase (ED, EL, ECH), insert/delete characters and lines (ICH,
+  DCH, IL, DL), scroll regions (DECSTBM) and SU/SD, save/restore cursor,
+  CR/LF/BS/TAB, alternate screen 47/1047/1048/1049, autowrap with
+  pending-wrap, wide CJK/emoji cells and one combining mark per cell.
+- Done: SGR colours with the graphite/teal ANSI 16 palette, xterm 256-colour
+  palette and 24-bit truecolor, plus bold, dim, italic (stored and drawn with
+  a simple slant), underline and reverse; OSC 0/2 window title; OSC 8
+  hyperlinks (stored and underlined, not clickable); cursor show/hide and
+  DECSCUSR block/underline/bar shapes; DSR/DA replies.
+- Done: 2000-line scrollback with PgUp/PgDn and Shift+PgUp/PgDn; bracketed
+  paste (`?2004`); basic mouse reporting (`?1000`/`?1002`/`?1003`, X10 and
+  SGR `?1006`); raw input for Ctrl+C/D/Z/L/R, arrows (application cursor
+  mode), Home/End/PgUp/PgDn/Tab/Shift+Tab/Escape; internal desktop clipboard
+  with Ctrl+Shift+C/V, Shift+Insert and title-bar Copy/Paste buttons; mouse
+  drag selection; wheel scrolling; a window resize grip that keeps the grid
+  and pty window size (`TIOCSWINSZ`) in sync.
+- Done: the live ISO adds `vim`, `htop`, `fzf` and `tmux` (`nano` and `less`
+  were already present). Unit tests cover the parser (cursor, erase, scroll
+  region, SGR, alternate screen, wide/combining characters, resize,
+  scrollback, paste, mouse and OSC). QEMU live ISO tests run the real
+  programs, colour patterns, copy/paste, mouse, resize and the Claude Code
+  and Codex interfaces up to their sign-in screens without signing in.
+  Screenshots `docs/assets/rigel-terminal-vim.png` and
+  `docs/assets/rigel-terminal-htop.png` are committed. Live ISO, installer,
+  Alpine 0.16 and own-kernel prototype suites stay passing.
+- Limits: QEMU/OVMF only, no physical laptop pass yet; software rendering
+  with no GPU acceleration; no line reflow on resize; one combining mark per
+  cell with limited emoji/ZWJ and variation-selector support; bitmap font plus
+  simple box-drawing/block fallback; italic is a simple slant; no blinking
+  cursor or text; no sixel/Kitty/iTerm2 images; no OSC 52; OSC 8 links not
+  clickable; DCS and other OSC ignored; basic mouse reporting without extra
+  modifier/focus events; desktop-internal clipboard only; no tabs, splits or
+  search; nested tmux/screen only basically tested. See `docs/ROUND20.md`.
+
+---
+
+## M21: Rigel Store and Rigel Browser merged into main (complete in milestone 21)
+
+**Size:** Medium
+
+**Status: complete for the scope below; see `docs/ROUND21.md` for exact
+counts, commands, screenshots and unverified items.** The two parallel branches
+`rigel-store` and `rigel-browser` were merged into `main` in that order, on top
+of the 0.20 Terminal; all 0.20 features remain.
+
+- Done: **Rigel Store** window in the Rust desktop (`Alt+5` or the Store
+  button) and `rigel-store` CLI. The plain-TSX catalogue
+  (`linux/desktop/data/store.tsv`) has 54 curated apps across Coding, Browsers,
+  Privacy, Media, Office and Utilities with honest "Written in Rust" /
+  "Standard app" labels, keyboard search, category and list panes, detail pane
+  and real `pacman` install/remove through the live passwordless sudo. No
+  accounts, telemetry or Store network code. Offline installs are refused with
+  plain text. `scripts/verify_store_catalogue.py` checks all entries against
+  the Arch repos, AUR RPC and Flathub.
+- Done: **Rigel Browser** separate Rust crate and binary (`browser/` ->
+  `/usr/bin/rigel-browser`), built on WebKitGTK 4.1 (`webkit2gtk-4.1` + `gtk3`)
+  with a `servo-backend` Cargo feature flag that is blocked for now with the
+  reason written down. Graphite/teal window with tabs, address/search bar,
+  Back/Forward/Reload/Home, plain-file bookmarks and history, Clear History,
+  Find in page and downloads. Privacy by default: no request until a page is
+  opened, no telemetry, ephemeral session, honest user agent, small
+  third-party tracker blocklist, and a local "Network is off" page while
+  `rigel-net` is off. Firefox stays installed as the fallback. Standard
+  `.desktop` entry installed.
+- Done: both branches resolved into the 0.20 tree: the desktop keeps the
+  0.20 VT/xterm Terminal, copy/paste, mouse reporting and resize grip and adds
+  the Store window; the Arch package list and ISO script keep 0.20 Terminal
+  packages plus WebKitGTK/GTK/Xvfb test tools; the ISO ships
+  `/usr/bin/rigel-store` and `/usr/bin/rigel-browser` plus the browser desktop
+  entry.
+- Limits: QEMU/OVMF only, no physical laptop pass yet. Store has no cancel
+  during a running `pacman` action and its AUR/Flatpak install paths are
+  untested (the ISO ships neither an AUR helper nor Flatpak); only a small set
+  of packages was really installed/removed in QEMU. Browser uses WebKitGTK, not
+  Servo (blocked), and was tested under Xvfb in QEMU because the Rigel desktop
+  draws directly to the framebuffer with no X11/Wayland display; audio/video
+  codecs and DRM are not included. See `docs/ROUND21.md`,
+  `docs/ROUND-STORE.md` and `docs/ROUND-BROWSER.md`.
+
+---
+
+## M22: Real laptop hardware pass (Wi-Fi, touchpad and suspend)
+
+**Size:** Large
+
+**Status:** next (after M21).
+
+**Goal:** Make Rigel usable on common x86_64 laptops, not only QEMU, and tune
+the installed system for real portable machines.
 
 - Include and document firmware (`linux-firmware`) for Wi-Fi and graphics,
   with a clear statement that firmware is loaded locally.
-- Display support beyond basic fbdev: KMS/DRM fallback and scaling for common
-  laptop panels, plus keyboard backlight/function keys where practical.
-- Input and power: touchpad, USB keyboard/mouse, battery status, suspend and
-  resume basics.
-- Wi-Fi stays off by default like wired networking; `rigel-net` or the setup
-  wizard turns it on only with an explicit action, using the user's local
+- Wi-Fi setup and `rigel-net` integration. Wi-Fi stays off by default just
+  like wired networking; the person turns it on explicitly and uses local
   credentials.
-- Hardware compatibility list and a clear tester guide for physical machines;
-  QEMU remains the automated baseline.
+- Touchpad support (tap-to-click, two-finger scroll, basic gestures where
+  practical), USB keyboard/mouse and function keys.
+- Power and display: battery status in the desktop, suspend and resume
+  basics, brightness keys, KMS/DRM fallback and scaling for common laptop
+  panels.
+- Hardware compatibility list and a clear tester guide for physical
+  machines; QEMU remains the automated baseline. The installer test should
+  gain a physical-hardware checklist.
+- Check that the installer's GRUB UEFI/BIOS setup boots on real firmware and
+  document firmware settings (Secure Boot off for now, fast boot, etc.).
 
-**Done when:** at least one real x86_64 laptop boots Rigel (UEFI and BIOS
-where available), desktop shows at its native panel resolution, keyboard and
-touchpad work, and Wi-Fi can be enabled on demand while networking stays OFF
-at boot.
+**Done when:** at least one real x86_64 laptop boots the installed Rigel
+system from disk (UEFI and BIOS where available), the desktop shows at its
+native panel resolution, keyboard and touchpad work, Wi-Fi can be enabled on
+demand while networking stays OFF at boot, and suspend/resume works at a basic
+level with battery status shown.
 
 ---
 
-## Later items
+## M23: Agent hub and signed packs
 
-- Clear network panel in the desktop (state, DHCP lease, interface choice,
-  and a one-click off switch); the privacy default stays OFF at boot.
-- Signed driver and tool packs with a documented trust root.
+**Size:** Large
+
+**Status: planned after M22 (the laptop hardware pass), before 1.0.**
+
+**Goal:** Make coding agents and tool packs easy to discover and update
+without weakening Rigel's privacy rules.
+
+- Agent hub in the desktop to list, install, update and remove supported
+  coding agents (Claude Code, Codex and others), with explicit confirmation of
+  what each tool downloads and what it sends when run. Setup stays explicit;
+  no silent installs, sign-ins or API-key storage.
+- Signed tool and agent packs with a documented trust root, reproducible
+  package metadata and signature verification before install.
+- Clear network panel in the desktop (state, DHCP lease, interface choice and
+  one-click off switch); the privacy default stays OFF at boot.
 - Copy-on-write fork and faster redraw (research prototype items carried over
   from milestones 14/15).
-- Optional full VT emulator and richer editor/file manager features in the
-  desktop; clipboard and Unicode input.
-- Native agent client and LAN agent bridge; agent setup remains explicit and
-  privacy-respecting.
-- Login and lock screen, package management UI, broader hardware tests and an
-  external security review.
+- Terminal polish: tabs and splits, clickable OSC 8 links, external system
+  clipboard integration, larger scrollback, reflow on resize and fuller
+  Unicode/emoji grapheme coverage; richer editor and file manager features.
+- Native agent client and LAN agent bridge, off by default.
+- Login and lock screen polish, package management UI, broader hardware tests
+  and an external security review.
+
+---
+
+## 1.0: Stable release
+
+**Size:** Large
+
+**Status: planned after the agent hub and signed packs.**
+
+**Goal:** Turn the hobby milestones into a documented, signed 1.0 release
+that a careful person can install and use on real hardware.
+
+- Signed release ISO and installed boot chain, with documented Secure Boot
+  support or a clear supported configuration.
+- Recovery and encryption hardening: recovery key for the encrypted home,
+  optional encrypted root, password reset path that does not silently destroy
+  home data, backup guidance, and a documented repair path.
+- Installer polish: optional manual partitioning and documented Windows dual
+  boot, clear upgrade path and release channels, offline/staged agent packs
+  where size allows.
+- Complete hardware compatibility list from the laptop pass, tester guide and
+  known-issues page.
+- External security review of installer, PAM home unlock, boot setup, network
+  tools and desktop; publish findings and fixes.
+- Stable documentation, versioned release notes, issue tracker workflow and a
+  reproducible release build.
+
+**Done when:** a signed 1.0 image installs on documented real hardware,
+updates and recovers safely, passes the full automated suite (live, installer,
+hardware smoke tests), and has an external review summary with no unresolved
+critical findings.
 
 ---
 

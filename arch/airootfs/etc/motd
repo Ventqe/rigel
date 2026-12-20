@@ -1,5 +1,7 @@
-Rigel 0.17 - "Arch Base"
+Rigel 0.21 - "Store and Browser"
 a private OS for people who code.
+
+The desktop Terminal is a real terminal emulator: vim, htop, less, fzf, tmux and agent interfaces work there.
 
 pacman is installed and its database is populated in this live image.
 The network is OFF at boot (no DHCP, no telemetry). Turn it on when you need it:

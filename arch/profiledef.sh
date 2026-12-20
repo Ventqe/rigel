@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# archiso profile for Rigel 0.17 "Arch Base".
+# archiso profile for Rigel 0.21 "Store and Browser".
 # Standard archiso boot modes: BIOS syslinux + UEFI systemd-boot.
 # shellcheck disable=SC2034
 
 iso_name="rigel-arch"
-iso_label="RIGEL_017"
+iso_label="RIGEL_021"
 iso_publisher="Rigel <https://github.com/Ventqe/rigel>"
-iso_application="Rigel 0.17 Arch Base Live"
-iso_version="0.17"
+iso_application="Rigel 0.21 Store and Browser Live"
+iso_version="0.21"
 install_dir="rigel"
 buildmodes=('iso')
 bootmodes=('bios.syslinux'
@@ -20,4 +20,4 @@ file_permissions=(
   ["/etc/gshadow"]="0:0:600"
   ["/root"]="0:0:750"
 )
-kernel_params_x86_64="console=tty0 console=ttyS0,115200"
+kernel_params_x86_64="console=tty0 console=ttyS0,115200 cow_spacesize=3G"

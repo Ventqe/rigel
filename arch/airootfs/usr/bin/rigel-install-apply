@@ -1,0 +1,901 @@
+#!/usr/bin/env bash
+# Rigel 0.21 "Store and Browser" installer engine.
+#
+# Runs as root (normally via `sudo -n /usr/bin/rigel-install-apply` from the
+# live desktop user). It installs the running live Arch/Rigel root onto ONE
+# explicitly chosen whole disk:
+#   GPT: [UEFI] 512M ESP | [BIOS] 1M BIOS boot | 8G ext4 root | rest home
+#   root is unencrypted ext4 (reliable boot); /home is LUKS2 by default and is
+#   unlocked by the login password through PAM at normal login time.
+#
+# SAFETY GUARD (documented for docs/ROUND19.md):
+#   * The target is only ever accepted from `--disk` as one whole disk name
+#     matching ^/dev/(vd[a-z]|sd[a-z]|hd[a-z]|xvd[a-z]|nvme[0-9]+n[0-9]+)$.
+#   * guard_target() re-checks on every destructive action that:
+#       - the path is a real block device and /sys/block/<base> exists;
+#       - it is a whole disk (no /sys/block/<base>/partition);
+#       - its basename is not the live boot medium or the parent disk of the
+#         live medium (findmnt /run/archiso/bootmnt, /proc/mounts, and the
+#         archisosearchuuid=/archisolabel= kernel command line);
+#       - no partition of it is mounted, except the installer's own
+#         /mnt/rigel-install mount tree when explicitly allowed for chroot
+#         bootloader setup;
+#       - it is at least 12 GiB.
+#   * Every destructive call (wipefs, dd, sgdisk, mkfs.*, cryptsetup
+#     luksFormat, grub-install) is made through this script's guarded helper
+#     functions using the validated $TARGET or one of its own partitions.
+#   * The script never accepts a device name from the network or free text in
+#     a shell command; all commands run inside the guest; nothing here talks to
+#     the host disks.
+#   * On any failure after destructive work starts, rollback unmounts, closes
+#     the LUKS mapper and wipes the target partition table and filesystems so
+#     no half-broken boot is left behind.
+#
+# Never log the login password. It is read from stdin, used only through
+# pipelines/stdin for chpasswd and LUKS, and stored briefly in a root-only
+# /run key file during formatting.
+
+set -Eeuo pipefail
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+MODE=""
+TARGET=""
+FULL_NAME=""
+USERNAME=""
+HOSTNAME=""
+ENCRYPT_HOME="on"
+PASSWORD_STDIN=0
+LOG=""
+PASSWORD=""
+BOOT_MODE="bios"
+ROOT_MNT="/mnt/rigel-install"
+KEYFILE="/run/rigel-install.key"
+CURRENT_STEP="check"
+GUARD_ERR=""
+TARGET_BYTES=""
+TARGET_BASE=""
+ROOT_PART=""
+ESP_PART=""
+HOME_PART=""
+ROOT_UUID=""
+ESP_UUID=""
+HOME_UUID=""
+LUKS_UUID=""
+DESTRUCTIVE_STARTED=0
+INSTALL_OK=0
+ROLLBACK_DONE=0
+ERR_HANDLED=0
+
+usage() {
+    cat <<'EOF'
+Usage:
+  rigel-install-apply --list-disks
+  rigel-install-apply --check-disk DEVICE
+  rigel-install-apply --start --disk DEVICE --full-name NAME --username USER \
+      --hostname HOST --password-stdin --encrypt-home on|off --log PATH
+  rigel-install-apply --help
+
+Installs Rigel from the live ISO to one whole disk. Root stays unencrypted
+ext4. Home is LUKS2 encrypted with the login password by default.
+The login password is read from stdin and is never logged.
+EOF
+}
+
+clean_detail() {
+    local text
+    text="$(printf '%s' "${1:-}" | tr '\n\r|' '   ' | sed -e 's/  */ /g' -e 's/^ //' -e 's/ $//')"
+    [ -n "$text" ] || text="done"
+    printf '%s' "${text:0:260}"
+}
+
+human_size() {
+    awk -v b="${1:-0}" 'BEGIN {
+        if (b >= 1073741824) printf "%.1fG", b / 1073741824;
+        else if (b >= 1048576) printf "%.1fM", b / 1048576;
+        else if (b >= 1024) printf "%.1fK", b / 1024;
+        else printf "%.0fB", b;
+    }'
+}
+
+log_line() {
+    if [ -n "$LOG" ]; then
+        printf '%s\n' "$1" >> "$LOG" 2>/dev/null || true
+    fi
+    printf '%s\n' "$1"
+}
+
+step_running() { log_line "STEP|$1|running|$(clean_detail "${2:-}")"; }
+step_ok() { log_line "STEP|$1|ok|$(clean_detail "${2:-}")"; }
+step_failed() { log_line "STEP|$1|failed|$(clean_detail "${2:-}")"; }
+
+# ---------------------------------------------------------------------------
+# Safety guard and destructive helpers
+# ---------------------------------------------------------------------------
+
+_emit_live_dev() {
+    local dev="$1" base parent
+    [ -n "$dev" ] || return 0
+    case "$dev" in /dev/*) ;; *) return 0 ;; esac
+    dev="${dev%%\[*}"
+    base="$(basename "$dev")"
+    printf '%s\n' "$base"
+    parent="$(lsblk -n -o PKNAME "$dev" 2>/dev/null | head -n1 | tr -d '[:space:]' || true)"
+    if [ -n "$parent" ]; then
+        printf '%s\n' "$parent"
+    else
+        printf '%s\n' "$base"
+    fi
+}
+
+live_device_names() {
+    local src token dev
+    {
+        findmnt -n -o SOURCE /run/archiso/bootmnt 2>/dev/null || true
+        awk '$2 == "/run/archiso/bootmnt" {print $1}' /proc/mounts 2>/dev/null || true
+    } | while IFS= read -r src; do
+        [ -n "$src" ] || continue
+        _emit_live_dev "$src"
+    done
+    for token in $(cat /proc/cmdline 2>/dev/null || true); do
+        dev=""
+        case "$token" in
+            archisosearchuuid=*) dev="$(blkid -U "${token#*=}" 2>/dev/null | head -n1 || true)" ;;
+            archisolabel=*) dev="$(blkid -L "${token#*=}" 2>/dev/null | head -n1 || true)" ;;
+            *) continue ;;
+        esac
+        [ -n "$dev" ] && _emit_live_dev "$dev"
+    done
+}
+
+# guard_target [allow_own_mounts]
+# Validates the installer's chosen $TARGET. Never modifies anything.
+guard_target() {
+    local allow_mounted="${1:-0}"
+    local dev="$TARGET" base name sectors bytes mp
+    GUARD_ERR=""
+    if [ -z "$dev" ]; then
+        GUARD_ERR="no target disk selected"
+        return 1
+    fi
+    if [[ ! "$dev" =~ ^/dev/(vd[a-z]|sd[a-z]|hd[a-z]|xvd[a-z]|nvme[0-9]+n[0-9]+)$ ]]; then
+        GUARD_ERR="refusing disk path outside allowed whole-disk names: $dev"
+        return 1
+    fi
+    if [ ! -b "$dev" ]; then
+        GUARD_ERR="target is not a block device: $dev"
+        return 1
+    fi
+    base="$(basename "$dev")"
+    if [ ! -d "/sys/block/$base" ] || [ -e "/sys/block/$base/partition" ]; then
+        GUARD_ERR="target must be a whole disk, not a partition: $dev"
+        return 1
+    fi
+    while IFS= read -r name; do
+        [ -n "$name" ] || continue
+        if [ "$name" = "$base" ]; then
+            GUARD_ERR="refusing to touch the live boot medium or its parent disk: $dev"
+            return 1
+        fi
+    done < <(live_device_names)
+
+    # Refuse a disk (or any of its partitions) that is mounted, unless the
+    # caller explicitly allows the installer's own mount tree for boot setup.
+    while IFS= read -r mp; do
+        [ -n "$mp" ] || continue
+        if [ "$allow_mounted" = 1 ]; then
+            case "$mp" in
+                "$ROOT_MNT"|"$ROOT_MNT"/*) ;;
+                *) GUARD_ERR="refusing $dev: partition is mounted outside the install tree at $mp"; return 1 ;;
+            esac
+        else
+            GUARD_ERR="refusing $dev: one of its partitions is mounted at $mp"
+            return 1
+        fi
+    done < <(lsblk -nr -o MOUNTPOINT "$dev" 2>/dev/null | sed '/^[[:space:]]*$/d')
+
+    if [ "$allow_mounted" != 1 ] && awk -v d="/dev/$base" '$1 == d || index($1, d) == 1 {found=1} END {exit !found}' /proc/mounts 2>/dev/null; then
+        GUARD_ERR="refusing $dev: device is mounted"
+        return 1
+    fi
+
+    sectors="$(cat "/sys/block/$base/size" 2>/dev/null | tr -d '[:space:]' || true)"
+    if [[ ! "$sectors" =~ ^[0-9]+$ ]] || [ "$sectors" -le 0 ]; then
+        GUARD_ERR="could not read the size of $dev"
+        return 1
+    fi
+    bytes=$((sectors * 512))
+    if [ "$bytes" -lt $((12 * 1024 * 1024 * 1024)) ]; then
+        GUARD_ERR="disk $dev is smaller than the 12 GiB minimum ($(human_size "$bytes"))"
+        return 1
+    fi
+    TARGET_BYTES="$bytes"
+    TARGET_BASE="$base"
+    return 0
+}
+
+guard_part() {
+    local part="$1"
+    guard_target 1 || return 1
+    if [[ "$part" != "$TARGET"* ]] || [[ ! "$part" =~ ^${TARGET}([0-9]+|p[0-9]+)$ ]]; then
+        GUARD_ERR="partition $part does not belong to target $TARGET"
+        return 1
+    fi
+    if [ ! -b "$part" ]; then
+        GUARD_ERR="partition does not exist: $part"
+        return 1
+    fi
+    return 0
+}
+
+# Destructive helpers: each re-runs the guard immediately before acting.
+guarded_wipe() {
+    guard_target 0 || return 1
+    wipefs -a "$TARGET" >/dev/null 2>&1 || true
+}
+
+guarded_zero_start() {
+    guard_target 0 || return 1
+    dd if=/dev/zero of="$TARGET" bs=1M count=2 conv=fsync status=none
+}
+
+guarded_sgdisk() {
+    guard_target 0 || return 1
+    sgdisk "$@" "$TARGET" >/dev/null
+}
+
+guarded_mkfs_ext4() {
+    local part="$1" label="$2"
+    guard_part "$part" || return 1
+    mkfs.ext4 -F -L "$label" "$part" >/dev/null
+}
+
+guarded_mkfs_vfat() {
+    local part="$1" label="$2"
+    guard_part "$part" || return 1
+    mkfs.vfat -F32 -n "$label" "$part" >/dev/null
+}
+
+guarded_luks_format() {
+    local part="$1"
+    guard_part "$part" || return 1
+    cryptsetup luksFormat --type luks2 --pbkdf argon2id --batch-mode \
+        --key-file "$KEYFILE" "$part" >/dev/null
+}
+
+guarded_luks_open() {
+    local part="$1" name="$2"
+    guard_part "$part" || return 1
+    cryptsetup open --batch-mode --type luks2 --key-file "$KEYFILE" "$part" "$name" >/dev/null
+}
+
+guarded_grub_install() {
+    guard_target 1 || return 1
+    local out
+    if ! out="$(chroot "$ROOT_MNT" /usr/bin/env \
+        PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+        HOME=/root grub-install "$@" 2>&1)"; then
+        GUARD_ERR="$(printf '%s\n' "$out" | tail -n 3 | tr '\n' ' ')"
+        return 1
+    fi
+    return 0
+}
+
+# ---------------------------------------------------------------------------
+# Listing and checking disks (safe, read-only)
+# ---------------------------------------------------------------------------
+
+list_disks() {
+    local dir base bytes model skip name
+    local -a live=()
+    mapfile -t live < <(live_device_names | sort -u)
+    for dir in /sys/block/*; do
+        [ -d "$dir" ] || continue
+        base="${dir##*/}"
+        case "$base" in
+            loop*|ram*|sr*|zram*|dm-*|md*|fd*) continue ;;
+        esac
+        if [[ ! "$base" =~ ^(vd[a-z]|sd[a-z]|hd[a-z]|xvd[a-z]|nvme[0-9]+n[0-9]+)$ ]]; then
+            continue
+        fi
+        [ -e "$dir/partition" ] && continue
+        skip=0
+        for name in "${live[@]:-}"; do
+            [ -n "$name" ] && [ "$name" = "$base" ] && skip=1
+        done
+        [ "$skip" -eq 0 ] || continue
+        bytes=$(( $(cat "$dir/size" 2>/dev/null | tr -d '[:space:]' || echo 0) * 512 ))
+        [ "$bytes" -gt 0 ] || continue
+        model="$(cat "$dir/device/model" 2>/dev/null | tr -d '\r|' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true)"
+        [ -n "$model" ] || model="Disk"
+        printf 'DISK|/dev/%s|%s|%s|%s\n' "$base" "$model" "$bytes" "$(human_size "$bytes")"
+    done
+}
+
+check_disk() {
+    if guard_target 0; then
+        printf 'OK|%s|%s|%s\n' "$TARGET" "$TARGET_BYTES" "$(human_size "$TARGET_BYTES")"
+        return 0
+    fi
+    printf 'ERROR|%s\n' "$GUARD_ERR" >&2
+    return 1
+}
+
+# ---------------------------------------------------------------------------
+# Mount / unmount / chroot helpers
+# ---------------------------------------------------------------------------
+
+mount_chroot_binds() {
+    mkdir -p "$ROOT_MNT/dev" "$ROOT_MNT/proc" "$ROOT_MNT/sys" "$ROOT_MNT/run"
+    mountpoint -q "$ROOT_MNT/dev" || mount --bind /dev "$ROOT_MNT/dev"
+    mountpoint -q "$ROOT_MNT/proc" || mount --bind /proc "$ROOT_MNT/proc"
+    mountpoint -q "$ROOT_MNT/sys" || mount --rbind /sys "$ROOT_MNT/sys"
+    mountpoint -q "$ROOT_MNT/run" || mount --bind /run "$ROOT_MNT/run"
+}
+
+cleanup_mounts() {
+    set +e
+    local m
+    for m in "$ROOT_MNT/dev" "$ROOT_MNT/proc" "$ROOT_MNT/sys" "$ROOT_MNT/run" \
+             "$ROOT_MNT/home" "$ROOT_MNT/boot/efi" "$ROOT_MNT"; do
+        if mountpoint -q "$m" 2>/dev/null; then
+            umount -R "$m" 2>/dev/null || umount -l "$m" 2>/dev/null || true
+        fi
+    done
+    if [ -e /dev/mapper/crypt-home ]; then
+        # Remove the device-mapper node without waiting for a udev cookie.
+        # libdevmapper's udev synchronization can stall under UEFI, and a
+        # plain cryptsetup close can block on a busy device or prompt.
+        dmsetup remove --noudevsync -f crypt-home 2>/dev/null \
+            || timeout -k 3 10 cryptsetup close --batch-mode crypt-home 2>/dev/null \
+            || true
+    fi
+    rm -f "$KEYFILE"
+    set -e
+}
+
+rollback_target() {
+    [ "$ROLLBACK_DONE" -eq 1 ] && return 0
+    ROLLBACK_DONE=1
+    cleanup_mounts
+    if [ "$DESTRUCTIVE_STARTED" -eq 1 ] && [ "$INSTALL_OK" -ne 1 ]; then
+        if guard_target 0 >/dev/null 2>&1; then
+            log_line "ROLLBACK|Erasing $TARGET so no half-broken boot remains"
+            wipefs -a "$TARGET" >/dev/null 2>&1 || true
+            sgdisk --zap-all "$TARGET" >/dev/null 2>&1 || true
+        else
+            log_line "ROLLBACK|Could not revalidate target for cleanup: ${GUARD_ERR:-unknown}"
+        fi
+    fi
+}
+
+fail_step() {
+    local key="${1:-$CURRENT_STEP}" msg="${2:-installer failed}"
+    if [ "$ERR_HANDLED" -eq 1 ]; then
+        exit 1
+    fi
+    ERR_HANDLED=1
+    trap - ERR
+    step_failed "$key" "$msg"
+    rollback_target
+    log_line "DONE|1"
+    exit 1
+}
+
+on_err() {
+    local line="$1"
+    if [ "$INSTALL_OK" -eq 1 ]; then
+        exit 0
+    fi
+    fail_step "${CURRENT_STEP:-check}" "installer command failed near line $line"
+}
+
+on_exit() {
+    local rc=$?
+    trap - EXIT
+    if [ "$INSTALL_OK" -ne 1 ] && [ "$ROLLBACK_DONE" -ne 1 ] && [ "$DESTRUCTIVE_STARTED" -eq 1 ]; then
+        ERR_HANDLED=1
+        trap - ERR
+        rollback_target
+        log_line "DONE|1"
+    fi
+    cleanup_mounts
+    exit "$rc"
+}
+
+chroot_cmd() {
+    chroot "$ROOT_MNT" /usr/bin/env \
+        PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+        HOME=/root TERM=linux LC_ALL=C.UTF-8 "$@"
+}
+
+# ---------------------------------------------------------------------------
+# Install steps
+# ---------------------------------------------------------------------------
+
+do_check() {
+    CURRENT_STEP="check"
+    step_running check "Checking target disk, live medium and account details"
+    guard_target 0 || fail_step check "$GUARD_ERR"
+    if [ -d /sys/firmware/efi ]; then
+        BOOT_MODE="uefi"
+    else
+        BOOT_MODE="bios"
+    fi
+    [ -n "$FULL_NAME" ] || fail_step check "full name is required"
+    if printf '%s' "$FULL_NAME" | grep -q '[[:cntrl:]]'; then
+        fail_step check "full name contains control characters"
+    fi
+    if [[ ! "$USERNAME" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || [ "$USERNAME" = "root" ]; then
+        fail_step check "username must be lowercase letters/numbers/_/- and not root"
+    fi
+    if [[ ! "$HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]]; then
+        fail_step check "hostname is not valid"
+    fi
+    if [ "${#PASSWORD}" -lt 8 ]; then
+        fail_step check "password must be at least 8 characters"
+    fi
+    case "$ENCRYPT_HOME" in on|off) ;; *) fail_step check "encrypt-home must be on or off" ;; esac
+    step_ok check "$TARGET ($(human_size "$TARGET_BYTES")), boot mode ${BOOT_MODE^^}, home encryption ${ENCRYPT_HOME}; live media excluded"
+}
+
+do_partition() {
+    CURRENT_STEP="partition"
+    step_running partition "Erasing $TARGET and creating GPT partitions (${BOOT_MODE^^})"
+    guard_target 0 || fail_step partition "$GUARD_ERR"
+    DESTRUCTIVE_STARTED=1
+    guarded_wipe || fail_step partition "${GUARD_ERR:-could not wipe old signatures}"
+    guarded_zero_start || fail_step partition "${GUARD_ERR:-could not clear the start of $TARGET}"
+
+    local type_home="8300"
+    [ "$ENCRYPT_HOME" = "on" ] && type_home="8309"
+
+    if [ "$BOOT_MODE" = "uefi" ]; then
+        guarded_sgdisk --zap-all --clear \
+            --new=1:0:+512M --typecode=1:ef00 --change-name=1:RIGEL_ESP \
+            --new=2:0:+8G --typecode=2:8300 --change-name=2:RIGEL_ROOT \
+            --new=3:0:0 --typecode=3:"$type_home" --change-name=3:RIGEL_HOME \
+            || fail_step partition "sgdisk failed to create UEFI partitions on $TARGET"
+    else
+        guarded_sgdisk --zap-all --clear \
+            --new=1:0:+1M --typecode=1:ef02 --change-name=1:RIGEL_BIOS_BOOT \
+            --new=2:0:+8G --typecode=2:8300 --change-name=2:RIGEL_ROOT \
+            --new=3:0:0 --typecode=3:"$type_home" --change-name=3:RIGEL_HOME \
+            || fail_step partition "sgdisk failed to create BIOS partitions on $TARGET"
+    fi
+
+    if [[ "$TARGET" == /dev/nvme* ]]; then
+        ESP_PART="${TARGET}p1"
+        ROOT_PART="${TARGET}p2"
+        HOME_PART="${TARGET}p3"
+    else
+        ESP_PART="${TARGET}1"
+        ROOT_PART="${TARGET}2"
+        HOME_PART="${TARGET}3"
+    fi
+    [ "$BOOT_MODE" = "bios" ] && ESP_PART=""
+
+    partx -u "$TARGET" >/dev/null 2>&1 || blockdev --rereadpt "$TARGET" >/dev/null 2>&1 || true
+    udevadm settle 2>/dev/null || true
+    local i
+    for i in $(seq 1 24); do
+        if [ -b "$ROOT_PART" ] && [ -b "$HOME_PART" ] && { [ "$BOOT_MODE" = "bios" ] || [ -b "$ESP_PART" ]; }; then
+            break
+        fi
+        sleep 0.5
+    done
+    [ -b "$ROOT_PART" ] || fail_step partition "root partition did not appear: $ROOT_PART"
+    [ -b "$HOME_PART" ] || fail_step partition "home partition did not appear: $HOME_PART"
+    if [ "$BOOT_MODE" = "uefi" ]; then
+        [ -b "$ESP_PART" ] || fail_step partition "EFI partition did not appear: $ESP_PART"
+    fi
+    step_ok partition "Created GPT partitions on $TARGET: ESP/BIOS-boot, root 8G (${ROOT_PART}), home (${HOME_PART})"
+}
+
+do_format() {
+    CURRENT_STEP="format"
+    step_running format "Formatting root and home${ESP_PART:+, EFI} partitions"
+    guard_target 0 || fail_step format "$GUARD_ERR"
+    guarded_mkfs_ext4 "$ROOT_PART" "RIGEL_ROOT" || fail_step format "${GUARD_ERR:-mkfs.ext4 failed on $ROOT_PART}"
+    ROOT_UUID="$(blkid -s UUID -o value "$ROOT_PART")"
+    [ -n "$ROOT_UUID" ] || fail_step format "could not read root filesystem UUID"
+
+    if [ "$BOOT_MODE" = "uefi" ]; then
+        guarded_mkfs_vfat "$ESP_PART" "RIGEL_ESP" || fail_step format "${GUARD_ERR:-mkfs.vfat failed on $ESP_PART}"
+        ESP_UUID="$(blkid -s UUID -o value "$ESP_PART")"
+        [ -n "$ESP_UUID" ] || fail_step format "could not read EFI filesystem UUID"
+    fi
+
+    if [ "$ENCRYPT_HOME" = "on" ]; then
+        ( umask 077; printf '%s' "$PASSWORD" > "$KEYFILE" )
+        chmod 600 "$KEYFILE"
+        guarded_luks_format "$HOME_PART" || fail_step format "${GUARD_ERR:-cryptsetup luksFormat failed on $HOME_PART}"
+        LUKS_UUID="$(cryptsetup luksUUID "$HOME_PART" | tr -d '[:space:]')"
+        [ -n "$LUKS_UUID" ] || fail_step format "could not read LUKS UUID"
+        guarded_luks_open "$HOME_PART" "crypt-home" || fail_step format "${GUARD_ERR:-cryptsetup open failed}"
+        guard_part "$HOME_PART" || fail_step format "$GUARD_ERR"
+        mkfs.ext4 -F -L RIGEL_HOME /dev/mapper/crypt-home >/dev/null || fail_step format "mkfs.ext4 failed on encrypted home"
+        HOME_UUID="$(blkid -s UUID -o value /dev/mapper/crypt-home)"
+    else
+        guarded_mkfs_ext4 "$HOME_PART" "RIGEL_HOME" || fail_step format "${GUARD_ERR:-mkfs.ext4 failed on $HOME_PART}"
+        HOME_UUID="$(blkid -s UUID -o value "$HOME_PART")"
+    fi
+    rm -f "$KEYFILE"
+
+    mkdir -p "$ROOT_MNT"
+    local mnt_err
+    if ! mnt_err="$(mount "$ROOT_PART" "$ROOT_MNT" 2>&1)"; then
+        fail_step format "could not mount root partition: $mnt_err"
+    fi
+    # Create mount points inside the NEW root, after mounting it, so they are
+    # not hidden by the root mount and do not land on the live filesystem.
+    mkdir -p "$ROOT_MNT/boot/efi" "$ROOT_MNT/home"
+    if [ "$BOOT_MODE" = "uefi" ]; then
+        if ! mnt_err="$(mount "$ESP_PART" "$ROOT_MNT/boot/efi" 2>&1)"; then
+            fail_step format "could not mount EFI partition: $mnt_err"
+        fi
+    fi
+    if [ "$ENCRYPT_HOME" = "on" ]; then
+        if ! mnt_err="$(mount /dev/mapper/crypt-home "$ROOT_MNT/home" 2>&1)"; then
+            fail_step format "could not mount encrypted home: $mnt_err"
+        fi
+    else
+        if ! mnt_err="$(mount "$HOME_PART" "$ROOT_MNT/home" 2>&1)"; then
+            fail_step format "could not mount home partition: $mnt_err"
+        fi
+    fi
+    chmod 755 "$ROOT_MNT/home"
+    step_ok format "Formatted root ext4 (UUID $ROOT_UUID) and home (${ENCRYPT_HOME} LUKS2: $ENCRYPT_HOME)"
+}
+
+do_copy() {
+    CURRENT_STEP="copy"
+    step_running copy "Copying the live Rigel root filesystem"
+    guard_target 1 || fail_step copy "$GUARD_ERR"
+    local rc out
+    if out="$(rsync -aHAX --numeric-ids --one-file-system \
+        --exclude=/proc --exclude=/sys --exclude=/dev --exclude=/run \
+        --exclude=/tmp --exclude=/mnt --exclude=/media --exclude=/lost+found \
+        --exclude=/home --exclude='/boot/*' --exclude=/var/cache/pacman/pkg \
+        --exclude=/var/tmp --exclude=/etc/fstab --exclude=/etc/machine-id \
+        --exclude=/etc/rigel-home.uuid --exclude=/etc/mkinitcpio.conf.d/archiso.conf \
+        --exclude=/etc/systemd/system/getty@tty1.service.d/autologin.conf \
+        --exclude=/etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf \
+        --exclude=/etc/sudoers.d/10-rigel-live \
+        --exclude=/root/.bash_history \
+        / "$ROOT_MNT/" 2>&1)"; then
+        rc=0
+    else
+        rc=$?
+    fi
+    if [ "$rc" -ne 0 ] && [ "$rc" -ne 24 ]; then
+        fail_step copy "rsync failed copying live root: $(printf '%s\n' "$out" | tail -n 2 | tr '\n' ' ')"
+    fi
+    mkdir -p "$ROOT_MNT"/{dev,proc,sys,run,tmp,home,boot,boot/efi,mnt,media,root,var/tmp,var/cache/pacman/pkg}
+    chmod 1777 "$ROOT_MNT/tmp" "$ROOT_MNT/var/tmp"
+    chmod 755 "$ROOT_MNT/home" "$ROOT_MNT/mnt" "$ROOT_MNT/media"
+    chmod 700 "$ROOT_MNT/root"
+    rm -f "$ROOT_MNT/etc/fstab" "$ROOT_MNT/etc/machine-id" "$ROOT_MNT/etc/rigel-home.uuid" \
+          "$ROOT_MNT/etc/mkinitcpio.conf.d/archiso.conf" \
+          "$ROOT_MNT/etc/systemd/system/getty@tty1.service.d/autologin.conf" \
+          "$ROOT_MNT/etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf" \
+          "$ROOT_MNT/etc/sudoers.d/10-rigel-live"
+    step_ok copy "Copied live root to $ROOT_MNT (home excluded)"
+}
+
+do_account() {
+    CURRENT_STEP="account"
+    step_running account "Creating account $USERNAME and configuring login, sudo and encrypted home"
+    guard_target 1 || fail_step account "$GUARD_ERR"
+    mount_chroot_binds
+
+    printf '%s\n' "$HOSTNAME" > "$ROOT_MNT/etc/hostname"
+    cat > "$ROOT_MNT/etc/hosts" <<EOF
+127.0.0.1 localhost
+::1 localhost
+127.0.1.1 $HOSTNAME.localdomain $HOSTNAME
+EOF
+    local mid
+    mid="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
+    printf '%s\n' "$mid" > "$ROOT_MNT/etc/machine-id"
+    chmod 444 "$ROOT_MNT/etc/machine-id"
+
+    # Remove the live auto-login accounts and configs from the target image.
+    rm -rf "$ROOT_MNT/etc/systemd/system/getty@tty1.service.d" \
+           "$ROOT_MNT/etc/systemd/system/serial-getty@ttyS0.service.d"
+    mkdir -p "$ROOT_MNT/etc/systemd/system/getty.target.wants"
+    ln -sf /usr/lib/systemd/system/getty@.service "$ROOT_MNT/etc/systemd/system/getty.target.wants/getty@tty1.service"
+    ln -sf /usr/lib/systemd/system/serial-getty@.service "$ROOT_MNT/etc/systemd/system/getty.target.wants/serial-getty@ttyS0.service"
+
+    chroot_cmd userdel -r rigel >/dev/null 2>&1 || true
+    chroot_cmd groupdel rigel >/dev/null 2>&1 || true
+    if grep -q '^rigel:' "$ROOT_MNT/etc/passwd" 2>/dev/null; then
+        fail_step account "could not remove live user rigel from target"
+    fi
+    if chroot_cmd id "$USERNAME" >/dev/null 2>&1; then
+        fail_step account "user $USERNAME already exists in target"
+    fi
+    if ! chroot_cmd useradd -m -u 1000 -s /bin/bash \
+        -G wheel,input,video,audio,render,tty "$USERNAME" >/dev/null 2>&1; then
+        # uid 1000 may still be in use; let useradd choose the next free uid.
+        chroot_cmd useradd -m -s /bin/bash \
+            -G wheel,input,video,audio,render,tty "$USERNAME" >/dev/null 2>&1 \
+            || fail_step account "useradd failed for $USERNAME"
+    fi
+    local target_uid target_gid
+    target_uid="$(chroot_cmd id -u "$USERNAME" 2>/dev/null | tr -d '[:space:]')" || true
+    target_gid="$(chroot_cmd id -g "$USERNAME" 2>/dev/null | tr -d '[:space:]')" || true
+    if [[ ! "$target_uid" =~ ^[0-9]+$ ]] || [[ ! "$target_gid" =~ ^[0-9]+$ ]]; then
+        fail_step account "could not read the new user's numeric uid/gid"
+    fi
+    if ! printf '%s:%s\n' "$USERNAME" "$PASSWORD" | chroot_cmd chpasswd >/dev/null 2>&1; then
+        fail_step account "chpasswd failed for $USERNAME"
+    fi
+    chroot_cmd passwd -l root >/dev/null 2>&1 || fail_step account "could not lock root password"
+
+    # Normal sudo: members of wheel must type their password. No NOPASSWD.
+    rm -f "$ROOT_MNT/etc/sudoers.d/10-rigel-live"
+    mkdir -p "$ROOT_MNT/etc/sudoers.d"
+    printf '%%wheel ALL=(ALL:ALL) ALL\n' > "$ROOT_MNT/etc/sudoers.d/10-wheel"
+    chmod 440 "$ROOT_MNT/etc/sudoers.d/10-wheel"
+    if ! chroot_cmd visudo -cf /etc/sudoers >/dev/null 2>&1; then
+        fail_step account "sudoers configuration failed validation"
+    fi
+
+    # Encrypted home unlock at normal login through pam_exec (login/tty1 and
+    # serial getty both use /etc/pam.d/system-login).
+    cat > "$ROOT_MNT/usr/local/sbin/rigel-home-unlock" <<'UNLOCK_EOF'
+#!/usr/bin/env bash
+# Called by pam_exec after the login password is verified. Reads the password
+# from stdin, opens the LUKS2 home partition and mounts /home. Root and plain
+# (unencrypted) installs do not have /etc/rigel-home.uuid, so they return 0.
+set -u
+# pam_exec expose_authtok writes the password to stdin. It may or may not end
+# with a newline, so read until EOF and strip one trailing newline.
+pass="$(cat 2>/dev/null || true)"
+pass="${pass%$'\n'}"
+pass="${pass%$'\r'}"
+user="${PAM_USER:-}"
+[ -n "$user" ] || exit 0
+[ -r /etc/rigel-home.uuid ] || exit 0
+[ -n "$pass" ] || { echo "rigel-home-unlock: empty password" >&2; exit 1; }
+if mountpoint -q /home; then
+    exit 0
+fi
+uuid="$(tr -d '[:space:]' < /etc/rigel-home.uuid)"
+[ -n "$uuid" ] || { echo "rigel-home-unlock: missing encrypted home UUID" >&2; exit 1; }
+dev="/dev/disk/by-uuid/$uuid"
+[ -e "$dev" ] || { echo "rigel-home-unlock: encrypted home device not found" >&2; exit 1; }
+if [ ! -e /dev/mapper/crypt-home ]; then
+    if ! printf '%s' "$pass" | cryptsetup open --type luks2 --key-file - "$dev" crypt-home >/dev/null 2>&1; then
+        echo "rigel-home-unlock: wrong password or cannot open encrypted home" >&2
+        exit 1
+    fi
+fi
+mkdir -p /home
+if ! mount /dev/mapper/crypt-home /home >/dev/null 2>&1; then
+    echo "rigel-home-unlock: cannot mount encrypted home" >&2
+    exit 1
+fi
+exit 0
+UNLOCK_EOF
+    chmod 755 "$ROOT_MNT/usr/local/sbin/rigel-home-unlock"
+    chown root:root "$ROOT_MNT/usr/local/sbin/rigel-home-unlock"
+
+    local pam="$ROOT_MNT/etc/pam.d/system-login"
+    [ -f "$pam" ] || fail_step account "missing target /etc/pam.d/system-login"
+    if ! grep -q 'rigel-home-unlock' "$pam"; then
+        awk '
+            { print }
+            $1 == "auth" && $2 == "include" && $3 == "system-auth" && !done {
+                print "auth       requisite  pam_exec.so expose_authtok quiet /usr/local/sbin/rigel-home-unlock"
+                done = 1
+            }
+        ' "$pam" > "$pam.tmp" || fail_step account "could not edit PAM login stack"
+        mv "$pam.tmp" "$pam"
+        chmod 644 "$pam"
+    fi
+    grep -q 'pam_exec.so expose_authtok quiet /usr/local/sbin/rigel-home-unlock' "$pam" \
+        || fail_step account "PAM encrypted-home unlock line was not installed"
+
+    # New user's home inside the mounted home partition. Carry over the live
+    # setup choices and installed agents if they exist. If live setup.toml is
+    # absent, do not create one: the installed first boot shows the wizard.
+    local user_home="$ROOT_MNT/home/$USERNAME"
+    mkdir -p "$user_home"
+    if [ -d /home/rigel ]; then
+        rsync -a --exclude='.cache' --exclude='.npm' --exclude='.bash_history' \
+            --exclude='.config/rigel/reopen' --exclude='.config/rigel/install-open' \
+            /home/rigel/ "$user_home/" >/dev/null 2>&1 || fail_step account "could not copy live user files"
+    fi
+    # chown runs in the live environment, where the new account does not
+    # exist yet; use the numeric uid/gid from the target passwd/group files.
+    if ! chown -R "$target_uid:$target_gid" "$user_home"; then
+        fail_step account "could not set ownership of /home/$USERNAME"
+    fi
+    chmod 700 "$user_home"
+    if [ -f "$user_home/.config/rigel/setup.toml" ]; then
+        chmod 700 "$user_home/.config" "$user_home/.config/rigel"
+        chmod 600 "$user_home/.config/rigel/setup.toml"
+    fi
+    step_ok account "Created $USERNAME (wheel, password login, no passwordless sudo), locked root, installed PAM home unlock"
+}
+
+do_boot() {
+    CURRENT_STEP="boot"
+    step_running boot "Generating initramfs and installing GRUB (${BOOT_MODE^^})"
+    guard_target 1 || fail_step boot "$GUARD_ERR"
+    mount_chroot_binds
+
+    {
+        printf '# /etc/fstab: Rigel installed system\n'
+        printf 'UUID=%s / ext4 rw,relatime 0 1\n' "$ROOT_UUID"
+        if [ "$BOOT_MODE" = "uefi" ]; then
+            printf 'UUID=%s /boot/efi vfat rw,relatime,fmask=0022,dmask=0022 0 2\n' "$ESP_UUID"
+        fi
+        if [ "$ENCRYPT_HOME" = "off" ]; then
+            printf 'UUID=%s /home ext4 rw,relatime 0 2\n' "$HOME_UUID"
+        fi
+    } > "$ROOT_MNT/etc/fstab"
+
+    if [ "$ENCRYPT_HOME" = "on" ]; then
+        printf '%s\n' "$LUKS_UUID" > "$ROOT_MNT/etc/rigel-home.uuid"
+        chmod 644 "$ROOT_MNT/etc/rigel-home.uuid"
+    else
+        rm -f "$ROOT_MNT/etc/rigel-home.uuid"
+    fi
+
+    # Normal Arch kernel + initramfs (not the live archiso initramfs).
+    mkdir -p "$ROOT_MNT/boot"
+    local ksrc
+    ksrc="$(ls /usr/lib/modules/*/vmlinuz 2>/dev/null | head -n1 || true)"
+    if [ -z "$ksrc" ] && [ -f /run/archiso/bootmnt/rigel/boot/x86_64/vmlinuz-linux ]; then
+        ksrc="/run/archiso/bootmnt/rigel/boot/x86_64/vmlinuz-linux"
+    fi
+    [ -n "$ksrc" ] && [ -f "$ksrc" ] || fail_step boot "could not find the live kernel image"
+    install -m 644 "$ksrc" "$ROOT_MNT/boot/vmlinuz-linux" || fail_step boot "could not copy vmlinuz-linux"
+    rm -f "$ROOT_MNT/etc/mkinitcpio.conf.d/archiso.conf"
+    # Do not run hardware autodetect from the live ISO: it would build an
+    # initramfs for the live machine instead of the installed one. A full
+    # initramfs is larger but boots reliably on the real target hardware.
+    if [ -f "$ROOT_MNT/etc/mkinitcpio.conf" ]; then
+        sed -i -E 's/(^|[[:space:]])autodetect([[:space:]]|$)/ /g; s/\([[:space:]]+/\(/; s/[[:space:]]+\)/)/' "$ROOT_MNT/etc/mkinitcpio.conf"
+    fi
+    if grep -q 'archiso' "$ROOT_MNT/etc/mkinitcpio.conf" 2>/dev/null; then
+        fail_step boot "target mkinitcpio.conf still contains archiso hooks"
+    fi
+    local out rc
+    if out="$(chroot_cmd mkinitcpio -P 2>&1)"; then
+        rc=0
+    else
+        rc=$?
+    fi
+    if [ "$rc" -ne 0 ] || [ ! -s "$ROOT_MNT/boot/initramfs-linux.img" ]; then
+        fail_step boot "mkinitcpio -P failed: $(printf '%s\n' "$out" | tail -n 3 | tr '\n' ' ')"
+    fi
+
+    mkdir -p "$ROOT_MNT/boot/grub"
+    if [ "$BOOT_MODE" = "uefi" ]; then
+        # Normal UEFI entry when efivarfs is writable; fall back to --no-nvram
+        # and always install the removable path so fresh NVRAM still boots.
+        if ! guarded_grub_install --target=x86_64-efi --efi-directory=/boot/efi \
+            --bootloader-id=Rigel --recheck; then
+            guarded_grub_install --target=x86_64-efi --efi-directory=/boot/efi \
+                --bootloader-id=Rigel --recheck --no-nvram \
+                || fail_step boot "UEFI grub-install failed: ${GUARD_ERR:-unknown error}"
+        fi
+        guarded_grub_install --target=x86_64-efi --efi-directory=/boot/efi \
+            --removable --recheck --no-nvram \
+            || fail_step boot "UEFI removable grub-install failed: ${GUARD_ERR:-unknown error}"
+        if [ ! -f "$ROOT_MNT/boot/efi/EFI/BOOT/BOOTX64.EFI" ]; then
+            mkdir -p "$ROOT_MNT/boot/efi/EFI/BOOT"
+            if [ -f "$ROOT_MNT/boot/efi/EFI/Rigel/grubx64.efi" ]; then
+                cp -f "$ROOT_MNT/boot/efi/EFI/Rigel/grubx64.efi" "$ROOT_MNT/boot/efi/EFI/BOOT/BOOTX64.EFI" \
+                    || fail_step boot "could not install EFI fallback loader"
+            else
+                fail_step boot "no GRUB EFI loader was created"
+            fi
+        fi
+    else
+        guarded_grub_install --target=i386-pc --recheck --boot-directory=/boot "$TARGET" \
+            || fail_step boot "BIOS grub-install failed: ${GUARD_ERR:-unknown error}"
+    fi
+
+    cat > "$ROOT_MNT/boot/grub/grub.cfg" <<EOF
+# Rigel 0.21 installed GRUB configuration
+set default=0
+set timeout=3
+insmod part_gpt
+insmod ext2
+insmod search_fs_uuid
+search --no-floppy --fs-uuid --set=root $ROOT_UUID
+
+menuentry "Rigel GNU/Linux" {
+    linux /boot/vmlinuz-linux root=UUID=$ROOT_UUID rw console=tty0 console=ttyS0,115200
+    initrd /boot/initramfs-linux.img
+}
+
+menuentry "Rigel GNU/Linux (nomodeset)" {
+    linux /boot/vmlinuz-linux root=UUID=$ROOT_UUID rw console=tty0 console=ttyS0,115200 nomodeset
+    initrd /boot/initramfs-linux.img
+}
+EOF
+    if [ "$BOOT_MODE" = "uefi" ]; then
+        mkdir -p "$ROOT_MNT/boot/efi/EFI/BOOT"
+        cp -f "$ROOT_MNT/boot/grub/grub.cfg" "$ROOT_MNT/boot/efi/EFI/BOOT/grub.cfg"
+    fi
+    step_ok boot "Installed GRUB (${BOOT_MODE^^}) and generated normal Arch initramfs"
+}
+
+do_finish() {
+    CURRENT_STEP="finish"
+    step_running finish "Syncing disks and cleaning up mounts"
+    sync
+    cleanup_mounts
+    if lsblk -nr -o MOUNTPOINT "$TARGET" 2>/dev/null | grep -q '/mnt/rigel-install'; then
+        fail_step finish "could not unmount the target cleanly"
+    fi
+    INSTALL_OK=1
+    trap - ERR
+    step_ok finish "Installed Rigel 0.21 on $TARGET (${BOOT_MODE^^}, encrypted home: ${ENCRYPT_HOME})"
+    log_line "DONE|0"
+    exit 0
+}
+
+# ---------------------------------------------------------------------------
+# Argument parsing
+# ---------------------------------------------------------------------------
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --list-disks) MODE="list"; shift ;;
+        --check-disk) MODE="check"; shift; [ "$#" -ge 1 ] || { usage >&2; exit 2; }; TARGET="$1"; shift ;;
+        --start) MODE="start"; shift ;;
+        --help|-h|help) usage; exit 0 ;;
+        --disk) shift; [ "$#" -ge 1 ] || { usage >&2; exit 2; }; TARGET="$1"; shift ;;
+        --full-name) shift; [ "$#" -ge 1 ] || { usage >&2; exit 2; }; FULL_NAME="$1"; shift ;;
+        --username) shift; [ "$#" -ge 1 ] || { usage >&2; exit 2; }; USERNAME="$1"; shift ;;
+        --hostname) shift; [ "$#" -ge 1 ] || { usage >&2; exit 2; }; HOSTNAME="$1"; shift ;;
+        --encrypt-home) shift; [ "$#" -ge 1 ] || { usage >&2; exit 2; }; ENCRYPT_HOME="$1"; shift ;;
+        --password-stdin) PASSWORD_STDIN=1; shift ;;
+        --log) shift; [ "$#" -ge 1 ] || { usage >&2; exit 2; }; LOG="$1"; shift ;;
+        *) echo "rigel-install-apply: unknown argument '$1'" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+case "$MODE" in
+    list) list_disks; exit 0 ;;
+    check) check_disk; exit $? ;;
+    start) ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+# --start: set up the event log, read the password from stdin, then run steps.
+if [ -z "$LOG" ]; then
+    echo "rigel-install-apply: --log PATH is required" >&2
+    exit 2
+fi
+mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
+# /tmp is sticky and the live kernel sets fs.protected_regular=2, so root
+# cannot truncate a log file first created by the desktop user. Remove any
+# stale file and create a fresh root-owned one (mode 644 so the UI can read it).
+rm -f "$LOG" 2>/dev/null || true
+( umask 022; : > "$LOG" ) 2>/dev/null || { echo "rigel-install-apply: cannot write log $LOG" >&2; exit 2; }
+chmod 644 "$LOG" 2>/dev/null || true
+if [ "$PASSWORD_STDIN" -ne 1 ]; then
+    echo "rigel-install-apply: --password-stdin is required" >&2
+    exit 2
+fi
+# Read one line without echoing or logging it.
+IFS= read -r PASSWORD || true
+PASSWORD="${PASSWORD%$'\r'}"
+
+trap 'on_err $LINENO' ERR
+trap 'on_exit' EXIT
+
+do_check
+do_partition
+do_format
+do_copy
+do_account
+do_boot
+do_finish

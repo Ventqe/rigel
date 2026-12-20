@@ -1,4 +1,4 @@
-//! Rigel desktop: top bar, Terminal, Files and Edit windows.
+//! Rigel desktop: top bar, Terminal, Files, Edit and Store windows.
 //!
 //! The version and edition name come from /etc/os-release, so the same
 //! binary shows 0.17 "Arch Base" on Rigel 0.17 and still shows 0.16
@@ -19,6 +19,10 @@ use crate::gfx::{
 };
 use crate::input::{Event, Input, key_to_char};
 use crate::pty::PtyShell;
+use crate::vt::{self, Cell, Color, CursorStyle, MouseAction, MouseMode, Vt};
+use crate::install::Installer;
+use crate::setup::SetupWizard;
+use crate::store::Store;
 
 pub const TOP_HEIGHT: i32 = 44;
 pub const BOTTOM_HEIGHT: i32 = 26;
@@ -64,9 +68,9 @@ fn distro_info() -> &'static DistroInfo {
         let name = os_release_value(&text, "NAME").unwrap_or_default();
         let is_rigel = name == "Rigel";
         let version = if is_rigel {
-            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.17".to_string())
+            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.21".to_string())
         } else {
-            "0.17".to_string()
+            "0.21".to_string()
         };
         // Never borrow an edition name from a non-Rigel host's os-release
         // (for example Ubuntu's "noble" during --render-test).
@@ -76,10 +80,13 @@ fn distro_info() -> &'static DistroInfo {
             None
         }
         .unwrap_or_else(|| {
-            if version == "0.16" {
-                "Linux Light".to_string()
-            } else {
-                "Arch Base".to_string()
+            match version.as_str() {
+                "0.16" => "Linux Light".to_string(),
+                "0.17" => "Arch Base".to_string(),
+                "0.18" => "Ready to Code".to_string(),
+                "0.19" => "Your Own Machine".to_string(),
+                "0.20" => "Real Terminal".to_string(),
+                _ => "Store and Browser".to_string(),
             }
         });
         DistroInfo { is_rigel, version, codename }
@@ -115,6 +122,7 @@ pub enum Kind {
     Terminal,
     Files,
     Edit,
+    Store,
 }
 
 impl Kind {
@@ -123,6 +131,7 @@ impl Kind {
             Kind::Terminal => "Terminal",
             Kind::Files => "Files",
             Kind::Edit => "Edit",
+            Kind::Store => "Store",
         }
     }
 
@@ -131,40 +140,47 @@ impl Kind {
             Kind::Terminal => 0,
             Kind::Files => 1,
             Kind::Edit => 2,
+            Kind::Store => 3,
         }
     }
 
-    pub const ALL: [Kind; 3] = [Kind::Terminal, Kind::Files, Kind::Edit];
+    pub const ALL: [Kind; 4] = [Kind::Terminal, Kind::Files, Kind::Edit, Kind::Store];
 }
 
 // ---------------------------------------------------------------------------
 // Terminal
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, Copy, Debug)]
+pub struct Selection {
+    pub start: (usize, usize),
+    pub end: (usize, usize),
+}
+
 pub struct Terminal {
     pub shell: Option<PtyShell>,
-    lines: Vec<String>,
-    current: String,
+    pub vt: Vt,
     pub sample: bool,
     pub cols: i32,
     pub rows: i32,
-    pub scroll: usize,
-    escape_kind: u8,
     pub spawn_error: Option<String>,
+    pub selection: Option<Selection>,
+    pub clipboard: String,
+    pub selecting: bool,
 }
 
 impl Terminal {
     pub fn new() -> Self {
         Self {
             shell: None,
-            lines: Vec::new(),
-            current: String::new(),
+            vt: Vt::new(80, 24),
             sample: false,
             cols: 80,
             rows: 24,
-            scroll: 0,
-            escape_kind: 0,
             spawn_error: None,
+            selection: None,
+            clipboard: String::new(),
+            selecting: false,
         }
     }
 
@@ -186,66 +202,16 @@ impl Terminal {
     }
 
     pub fn feed(&mut self, bytes: &[u8]) {
-        let text = String::from_utf8_lossy(bytes);
-        for ch in text.chars() {
-            match self.escape_kind {
-                // Saw ESC: choose the control sequence type.
-                1 => {
-                    self.escape_kind = match ch {
-                        '[' => 2, // CSI: ends at a final byte in @..~
-                        ']' => 3, // OSC: ends at BEL or ST (ESC backslash)
-                        _ => 0,
-                    };
-                    continue;
-                }
-                // CSI sequence (cursor movement, bracketed paste, colours).
-                2 => {
-                    if ('@'..='~').contains(&ch) {
-                        self.escape_kind = 0;
-                    }
-                    continue;
-                }
-                // OSC payload (window title, shell integration markers).
-                3 => {
-                    if ch == '\x07' {
-                        self.escape_kind = 0;
-                    } else if ch == '\x1b' {
-                        self.escape_kind = 4;
-                    }
-                    continue;
-                }
-                // ESC inside an OSC: a backslash makes ST and ends the OSC.
-                4 => {
-                    if ch == '\\' || ch == '\x07' {
-                        self.escape_kind = 0;
-                    } else if ch != '\x1b' {
-                        self.escape_kind = 3;
-                    }
-                    continue;
-                }
-                _ => {}
-            }
-            match ch {
-                '\x1b' => {
-                    self.escape_kind = 1;
-                }
-                '\r' => {}
-                '\n' => {
-                    self.lines.push(std::mem::take(&mut self.current));
-                    if self.lines.len() > 1500 {
-                        let drop = self.lines.len() - 1000;
-                        self.lines.drain(0..drop);
-                    }
-                }
-                '\x08' => {
-                    self.current.pop();
-                }
-                '\x07' | '\x0c' => {}
-                c if c.is_control() => {}
-                c => self.current.push(c),
+        self.vt.feed(bytes);
+        let responses = self.vt.take_responses();
+        if !responses.is_empty() {
+            if let Some(shell) = self.shell.as_mut() {
+                shell.write_bytes(&responses);
             }
         }
-        self.scroll = 0;
+        if !self.selecting {
+            self.selection = None;
+        }
     }
 
     pub fn pump(&mut self) -> bool {
@@ -272,6 +238,8 @@ impl Terminal {
         if cols != self.cols || rows != self.rows {
             self.cols = cols;
             self.rows = rows;
+            self.vt.resize(cols as usize, rows as usize);
+            self.selection = None;
             if let Some(shell) = self.shell.as_mut() {
                 shell.resize(cols as u16, rows as u16);
             }
@@ -280,27 +248,72 @@ impl Terminal {
 
     pub fn set_sample(&mut self, lines: Vec<String>) {
         self.sample = true;
-        self.lines = lines;
-        self.current = "rigel:~$ ".to_string();
+        self.vt = Vt::new(self.cols.max(20) as usize, self.rows.max(4) as usize);
+        let mut data = Vec::new();
+        for line in lines {
+            data.extend_from_slice(line.as_bytes());
+            data.extend_from_slice(b"\r\n");
+        }
+        self.vt.feed(&data);
     }
 
-    fn visual_lines(&self) -> Vec<String> {
-        let cols = self.cols.max(10) as usize;
-        let mut out = Vec::new();
-        for line in self.lines.iter().chain(std::iter::once(&self.current)) {
-            let mut rest = line.as_str();
-            if rest.is_empty() {
-                out.push(String::new());
-                continue;
-            }
-            while rest.chars().count() > cols {
-                let split = rest.char_indices().nth(cols).map(|(i, _)| i).unwrap_or(rest.len());
-                out.push(rest[..split].to_string());
-                rest = &rest[split..];
-            }
-            out.push(rest.to_string());
+    pub fn dump_text(&self) -> String {
+        self.vt.dump_text()
+    }
+
+    pub fn state_text(&self) -> String {
+        let mouse = match self.vt.mouse_mode() {
+            MouseMode::Off => "off",
+            MouseMode::Click => "click",
+            MouseMode::Drag => "drag",
+            MouseMode::Any => "any",
+        };
+        let style = match self.vt.cursor_style() {
+            CursorStyle::Block => "block",
+            CursorStyle::Underline => "underline",
+            CursorStyle::Bar => "bar",
+        };
+        let title: String = self.vt.title().chars().filter(|c| *c != '\n' && *c != '\r').collect();
+        let clip: String = self.clipboard.replace(['\n', '\r'], " ").chars().take(200).collect();
+        format!(
+            "COLS={}\nROWS={}\nALT={}\nTITLE={}\nBRACKETED={}\nMOUSE_MODE={}\nSGR_MOUSE={}\nCURSOR_VISIBLE={}\nCURSOR_STYLE={}\nSCROLL_OFFSET={}\nSCROLLBACK={}\nCLIPBOARD={}\n",
+            self.vt.cols(),
+            self.vt.rows(),
+            if self.vt.alt_screen() { 1 } else { 0 },
+            title,
+            if self.vt.bracketed_paste() { 1 } else { 0 },
+            mouse,
+            if self.vt.sgr_mouse() { 1 } else { 0 },
+            if self.vt.cursor_visible() { 1 } else { 0 },
+            style,
+            self.vt.scroll_offset(),
+            self.vt.scrollback_len(),
+            clip,
+        )
+    }
+
+    pub fn copy_selection(&mut self) -> bool {
+        let Some(sel) = self.selection else { return false };
+        let text = self.vt.copied_text(sel.start.0, sel.start.1, sel.end.0, sel.end.1);
+        if text.is_empty() {
+            return false;
         }
-        out
+        self.clipboard = text.clone();
+        log_line(&format!("Rigel Terminal: copied {} bytes", text.len()));
+        true
+    }
+
+    fn selection_contains(&self, row: usize, col: usize) -> bool {
+        let Some(sel) = self.selection else { return false };
+        let (sr, sc, er, ec) = if sel.start <= sel.end {
+            (sel.start.0, sel.start.1, sel.end.0, sel.end.1)
+        } else {
+            (sel.end.0, sel.end.1, sel.start.0, sel.start.1)
+        };
+        if (row, col) < (sr, sc) || (row, col) > (er, ec) {
+            return false;
+        }
+        true
     }
 }
 
@@ -626,10 +639,12 @@ struct WindowState {
 pub struct App {
     pub width: i32,
     pub height: i32,
-    windows: [WindowState; 3],
+    windows: [WindowState; 4],
     z: Vec<Kind>,
     focus: Kind,
     dragging: Option<(Kind, i32, i32)>,
+    resizing: Option<(Kind, i32, i32)>,
+    terminal_mouse_down: bool,
     pub terminal: Terminal,
     pub files: Files,
     pub edit: EditBuffer,
@@ -646,20 +661,38 @@ pub struct App {
     files_click: Option<(usize, Instant)>,
     pub quit: bool,
     default_path: PathBuf,
+    pub setup: SetupWizard,
+    pub installer: Installer,
+    pub store: Store,
+    terminal_dump_seen: Option<String>,
+    terminal_state_seen: Option<String>,
 }
 
-fn layout_for(width: i32, height: i32) -> [Rect; 3] {
+fn store_rect(width: i32, height: i32) -> Rect {
+    if width >= 1200 && height <= 760 {
+        Rect::new(90, 62, width - 180, height - 110)
+    } else if width >= 1000 {
+        Rect::new(32, 58, width - 64, height - 104)
+    } else {
+        Rect::new(10, 52, (width - 20).max(300), (height - 96).max(240))
+    }
+}
+
+fn layout_for(width: i32, height: i32) -> [Rect; 4] {
+    let store = store_rect(width, height);
     if width >= 1200 && height <= 760 {
         [
             Rect::new(36, 76, 610, 366),
             Rect::new(670, 76, 574, 366),
             Rect::new(160, 470, 960, 220),
+            store,
         ]
     } else if width >= 1100 {
         [
             Rect::new(32, 72, 590, 370),
             Rect::new(640, 72, 600, 370),
             Rect::new(120, 466, 1000, 240),
+            store,
         ]
     } else {
         // Typical 1024x768 / 800x600 fallback.
@@ -669,18 +702,29 @@ fn layout_for(width: i32, height: i32) -> [Rect; 3] {
                 Rect::new(12, 62, (width - 24).max(320), 220),
                 Rect::new(12, 296, (width - 24).max(320), 200),
                 Rect::new(12, 510, (width - 24).max(320), (height - 548).max(120)),
+                store,
             ]
         } else {
             [
                 Rect::new(24, 66, 560, 336),
                 Rect::new(604, 66, width - 628, 336),
                 Rect::new(80, 420, width - 160, (height - 470).max(140)),
+                store,
             ]
         }
     }
 }
 
 fn default_home() -> PathBuf {
+    // Prefer the logged-in user's HOME. On the live ISO this is /home/rigel;
+    // on an installed system it is the chosen user's home (for example
+    // /home/rigeluser), so the wizard skip check, Files and Edit all use it.
+    if let Ok(home) = std::env::var("HOME") {
+        let home = home.trim();
+        if !home.is_empty() && Path::new(home).is_dir() {
+            return PathBuf::from(home);
+        }
+    }
     if Path::new("/home/rigel").is_dir() {
         return PathBuf::from("/home/rigel");
     }
@@ -782,6 +826,7 @@ impl App {
             app.focus = Kind::Terminal;
             app.z = vec![Kind::Files, Kind::Edit, Kind::Terminal];
         }
+        app.store.set_network(app.net_on);
         app
     }
 
@@ -826,14 +871,18 @@ impl App {
         app
     }
 
-    fn base(width: i32, height: i32, _home: PathBuf, terminal: Terminal, files: Files, edit: EditBuffer) -> Self {
+    fn base(width: i32, height: i32, home: PathBuf, terminal: Terminal, files: Files, edit: EditBuffer) -> Self {
         let rects = layout_for(width, height);
+        let setup = SetupWizard::new(&home);
+        let installer = Installer::new(&home);
+        let store = Store::new(&home);
         let windows = [
             WindowState { rect: rects[0], open: true },
             WindowState { rect: rects[1], open: true },
             WindowState { rect: rects[2], open: true },
+            WindowState { rect: rects[3], open: false },
         ];
-        let default_path = PathBuf::from("/home/rigel/notes.txt");
+        let default_path = home.join("notes.txt");
         Self {
             width,
             height,
@@ -841,6 +890,8 @@ impl App {
             z: vec![Kind::Terminal],
             focus: Kind::Terminal,
             dragging: None,
+            resizing: None,
+            terminal_mouse_down: false,
             terminal,
             files,
             edit,
@@ -857,7 +908,99 @@ impl App {
             files_click: None,
             quit: false,
             default_path,
+            setup,
+            installer,
+            store,
+            terminal_dump_seen: None,
+            terminal_state_seen: None,
         }
+    }
+
+    /// Open (or deliberately skip) the setup wizard at desktop startup.
+    pub fn init_setup(&mut self, force: bool) {
+        if self.setup.auto_open(force) {
+            self.dirty = true;
+        }
+    }
+
+    /// Open the Install Rigel wizard and hide the setup wizard behind it.
+    pub fn open_installer(&mut self) {
+        if self.setup.open {
+            self.setup.open = false;
+            log_line("Rigel Setup: closed (installer opened)");
+        }
+        self.installer.open_fresh();
+        self.dirty = true;
+    }
+
+    /// Poll setup/install helper logs, reopen requests, network state and the
+    /// documented Terminal dump test hook. Returns true on a redraw.
+    pub fn poll_hooks(&mut self) -> bool {
+        let mut changed = self.setup.tick();
+        if self.setup.install_requested {
+            self.setup.install_requested = false;
+            self.open_installer();
+            changed = true;
+        }
+        let installer_was_open = self.installer.open;
+        if self.installer.tick() {
+            changed = true;
+        }
+        if !installer_was_open && self.installer.open && self.setup.open {
+            self.setup.open = false;
+            log_line("Rigel Setup: closed (installer opened)");
+            changed = true;
+        }
+        let net = read_network_state();
+        if net != self.net_on {
+            self.net_on = net;
+            self.store.set_network(net);
+            changed = true;
+        }
+        if self.store.take_reopen_request() {
+            self.open_kind(Kind::Store);
+            changed = true;
+        }
+        if self.store.tick(self.net_on) {
+            changed = true;
+        }
+        let request = Path::new("/tmp/rigel-terminal-dump.request");
+        if request.exists() {
+            let content = fs::read_to_string(request).unwrap_or_default();
+            let already = self.terminal_dump_seen.as_deref() == Some(content.as_str());
+            if !already {
+                let text = self.terminal.dump_text();
+                if fs::write("/tmp/rigel-terminal-dump.txt", text).is_ok() {
+                    log_line("Rigel Terminal: dump written");
+                }
+                changed = true;
+            }
+            // The live user can remove its own request. If root created it in
+            // sticky /tmp, remember its content so it is handled only once.
+            if fs::remove_file(request).is_ok() {
+                self.terminal_dump_seen = None;
+            } else {
+                self.terminal_dump_seen = Some(content);
+            }
+        }
+        let state_request = Path::new("/tmp/rigel-terminal-state.request");
+        if state_request.exists() {
+            let content = fs::read_to_string(state_request).unwrap_or_default();
+            let already = self.terminal_state_seen.as_deref() == Some(content.as_str());
+            if !already {
+                let text = self.terminal.state_text();
+                if fs::write("/tmp/rigel-terminal-state.txt", text).is_ok() {
+                    log_line("Rigel Terminal: state written");
+                }
+                changed = true;
+            }
+            if fs::remove_file(state_request).is_ok() {
+                self.terminal_state_seen = None;
+            } else {
+                self.terminal_state_seen = Some(content);
+            }
+        }
+        changed
     }
 
     pub fn start_terminal(&mut self) {
@@ -882,6 +1025,10 @@ impl App {
         self.focus = kind;
         if kind == Kind::Terminal {
             self.start_terminal();
+        }
+        if kind == Kind::Store {
+            self.store.set_network(self.net_on);
+            self.store.on_open();
         }
         self.dirty = true;
     }
@@ -927,13 +1074,62 @@ impl App {
         if !win.open {
             return;
         }
-        let body = Self::body_of(win).inset(10, 10);
-        let hint = 22;
+        let inner = Self::body_of(win).inset(10, 8);
         let cw = char_width(Font::Body).max(1);
         let lh = line_height(Font::Body).max(1);
-        let cols = ((body.w).max(120) / cw).max(20);
-        let rows = ((body.h - hint).max(60) / lh).max(4);
+        let cols = (inner.w.max(200) / cw).max(20);
+        let rows = (inner.h.max(72) / lh).max(4);
         self.terminal.resize(cols, rows);
+    }
+
+    fn copy_button_rect(win: &WindowState) -> Rect {
+        let close = Self::close_rect(win);
+        Rect::new(close.x - 62, win.rect.y + 5, 46, 20)
+    }
+
+    fn paste_button_rect(win: &WindowState) -> Rect {
+        let close = Self::close_rect(win);
+        Rect::new(close.x - 114, win.rect.y + 5, 48, 20)
+    }
+
+    fn resize_grip_rect(win: &WindowState) -> Rect {
+        Rect::new(win.rect.right() - 20, win.rect.bottom() - 20, 20, 20)
+    }
+
+    fn terminal_grid_layout(win: &WindowState) -> (Rect, i32, i32) {
+        let inner = Self::body_of(win).inset(10, 8);
+        let cw = char_width(Font::Body).max(1);
+        let lh = line_height(Font::Body).max(1);
+        (inner, cw, lh)
+    }
+
+    fn terminal_cell_at(&self, win: &WindowState, x: i32, y: i32) -> Option<(usize, usize)> {
+        let (inner, cw, lh) = Self::terminal_grid_layout(win);
+        if x < inner.x || y < inner.y {
+            return None;
+        }
+        let col = ((x - inner.x) / cw).max(0) as usize;
+        let row = ((y - inner.y) / lh).max(0) as usize;
+        let cols = self.terminal.vt.cols();
+        let rows = self.terminal.vt.rows();
+        if col >= cols || row >= rows {
+            return None;
+        }
+        Some((col, row))
+    }
+
+    fn terminal_copy(&mut self) {
+        self.terminal.copy_selection();
+        self.dirty = true;
+    }
+
+    fn terminal_paste(&mut self) {
+        if self.terminal.clipboard.is_empty() {
+            return;
+        }
+        let bytes = self.terminal.vt.paste_bytes(&self.terminal.clipboard);
+        self.terminal.write(&bytes);
+        self.dirty = true;
     }
 
     pub fn uptime_secs(&self) -> u64 {
@@ -948,7 +1144,12 @@ impl App {
     pub fn toggle_network(&mut self) {
         let target = if self.net_on { "off" } else { "on" };
         let program = "/usr/sbin/rigel-net";
-        match Command::new(program).arg(target).output() {
+        let result = if unsafe { libc_geteuid() } == 0 {
+            Command::new(program).arg(target).output()
+        } else {
+            Command::new("sudo").args(["-n", program, target]).output()
+        };
+        match result {
             Ok(output) => {
                 let status = output.status.success();
                 self.net_on = read_network_state();
@@ -994,6 +1195,7 @@ impl App {
     // -----------------------------------------------------------------------
 
     pub fn draw(&mut self) -> Canvas {
+        self.sync_terminal_size();
         let mut canvas = Canvas::new(self.width.max(320) as usize, self.height.max(240) as usize);
         self.draw_wallpaper(&mut canvas);
         self.draw_top_bar(&mut canvas);
@@ -1004,6 +1206,8 @@ impl App {
                 self.draw_window(&mut canvas, kind);
             }
         }
+        self.setup.draw(&mut canvas);
+        self.installer.draw(&mut canvas);
         canvas
     }
 
@@ -1027,14 +1231,15 @@ impl App {
         );
     }
 
-    fn top_buttons(&self) -> [(Kind, Rect); 3] {
+    fn top_buttons(&self) -> [(Kind, Rect); 4] {
         let start = 196;
-        let bw = 108;
-        let gap = 10;
+        let bw = 92;
+        let gap = 8;
         [
             (Kind::Terminal, Rect::new(start, 7, bw, 30)),
             (Kind::Files, Rect::new(start + bw + gap, 7, bw, 30)),
             (Kind::Edit, Rect::new(start + (bw + gap) * 2, 7, bw, 30)),
+            (Kind::Store, Rect::new(start + (bw + gap) * 3, 7, bw, 30)),
         ]
     }
 
@@ -1083,13 +1288,14 @@ impl App {
         canvas.fill_rect(rect, BG_DARK);
         canvas.fill_rect(Rect::new(0, rect.y, w, 1), BORDER);
         let clip = Rect::new(0, rect.y, w, BOTTOM_HEIGHT);
+        let left_clip = Rect::new(0, rect.y, (w - 270).max(200), BOTTOM_HEIGHT);
         canvas.draw_text_clip(
             14,
             rect.y + 4,
-            "Click Terminal, Files or Edit. Network starts off; use the NET badge to turn it on.",
+            "Click a top-bar button. Network starts off; use the NET badge.",
             DIM,
             Font::Body,
-            clip,
+            left_clip,
         );
         canvas.draw_text_right(
             w - 14,
@@ -1117,109 +1323,186 @@ impl App {
         canvas.stroke_rect(rect, if active { ACCENT_DIM } else { BORDER });
         // Title bar.
         canvas.draw_mark(rect.x + 19, rect.y + 16, 9.0, 255);
-        canvas.draw_text_font(
+        let close = Self::close_rect(win);
+        let title_text = if kind == Kind::Terminal && !self.terminal.vt.title().trim().is_empty() {
+            format!("Terminal - {}", self.terminal.vt.title().trim())
+        } else {
+            kind.title().to_string()
+        };
+        let title_clip = if kind == Kind::Terminal {
+            Rect::new(rect.x + 34, rect.y, (close.x - rect.x - 158).max(40), TITLE_HEIGHT)
+        } else {
+            Rect::new(rect.x + 34, rect.y, (close.x - rect.x - 60).max(40), TITLE_HEIGHT)
+        };
+        canvas.draw_text_clip(
             rect.x + 34,
             rect.y + 6,
-            kind.title(),
+            &title_text,
             if active { TEXT } else { DIM },
             Font::Title,
+            title_clip,
         );
-        let close = Self::close_rect(win);
         canvas.fill_rect(close, CLOSE);
         canvas.draw_text_center(close.x + close.w / 2, close.y + 3, "x", TEXT, Font::Body, close);
-        // Header subtitle.
-        let subtitle = match kind {
-            Kind::Terminal => {
-                if Path::new("/bin/bash").is_file() {
-                    "real bash on a pty"
-                } else {
-                    "real /bin/sh on a pty"
-                }
+        if kind == Kind::Terminal {
+            // Copy/Paste menu actions in the Terminal title bar.
+            for (button, label) in [
+                (Self::paste_button_rect(win), "Paste"),
+                (Self::copy_button_rect(win), "Copy"),
+            ] {
+                canvas.fill_rect(button, PANEL);
+                canvas.stroke_rect(button, BORDER);
+                canvas.draw_text_center(
+                    button.x + button.w / 2,
+                    button.y + 1,
+                    label,
+                    if active { ACCENT } else { DIM },
+                    Font::Body,
+                    button,
+                );
             }
-            Kind::Files => "real files on the Linux disk",
-            Kind::Edit => "save real text files",
-        };
-        canvas.draw_text_right(
-            close.x - 10,
-            rect.y + 8,
-            subtitle,
-            FAINT,
-            Font::Body,
-            Rect::new(rect.x, rect.y, rect.w - 40, TITLE_HEIGHT),
-        );
+            // Resize grip at the bottom-right corner of the window.
+            let r = win.rect;
+            for i in 0..3 {
+                let off = i * 5;
+                let color = if active { ACCENT_DIM } else { BORDER };
+                canvas.fill_rect(Rect::new(r.right() - 7 - off, r.bottom() - 4, 5, 2), color);
+                canvas.fill_rect(Rect::new(r.right() - 4, r.bottom() - 7 - off, 2, 5), color);
+            }
+        } else {
+            // Header subtitle.
+            let subtitle = match kind {
+                Kind::Terminal => "",
+                Kind::Files => "real files on the Linux disk",
+                Kind::Edit => "save real text files",
+                Kind::Store => "curated apps, real pacman, no account",
+            };
+            canvas.draw_text_right(
+                close.x - 10,
+                rect.y + 8,
+                subtitle,
+                FAINT,
+                Font::Body,
+                Rect::new(rect.x, rect.y, rect.w - 40, TITLE_HEIGHT),
+            );
+        }
         match kind {
             Kind::Terminal => self.draw_terminal(canvas, win, active),
             Kind::Files => self.draw_files(canvas, win, active),
             Kind::Edit => self.draw_edit(canvas, win, active),
+            Kind::Store => self.store.draw(canvas, win.rect, active),
         }
     }
 
     fn draw_terminal(&self, canvas: &mut Canvas, win: &WindowState, active: bool) {
         let body = Self::body_of(win);
-        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), EDITOR_BG);
-        let inner = body.inset(10, 8);
-        let hint_h = 22;
-        let text_clip = Rect::new(inner.x, inner.y, inner.w, inner.h - hint_h);
-        canvas.fill_rect_clip(text_clip, body, 0x15181d);
-        canvas.stroke_rect_clip(text_clip, body, BORDER);
-        let cw = char_width(Font::Body);
-        let lh = line_height(Font::Body);
-        let cols = self.terminal.cols.max(10) as usize;
-        let visual = self.terminal.visual_lines();
-        let rows = ((text_clip.h - 10).max(lh) / lh) as usize;
-        let start = visual.len().saturating_sub(rows);
-        let clip = text_clip.inset(5, 4);
-        let mut y = clip.y;
-        for (i, line) in visual.iter().skip(start).enumerate() {
-            let is_prompt_line = line.starts_with("rigel:");
-            let color = if line.starts_with("Rigel ") || line.starts_with("a private") {
-                ACCENT
-            } else if is_prompt_line {
-                TEXT
-            } else {
-                DIM
-            };
-            // Prompt part in teal, rest in text. Prompts end in $ (user) or # (root).
-            let prompt_end = if is_prompt_line {
-                line.find('#').or_else(|| line.find('$'))
-            } else {
-                None
-            };
-            if let Some(pos) = prompt_end {
-                let (prompt, rest) = line.split_at(pos + 1);
-                canvas.draw_text_clip(clip.x, y, prompt, ACCENT, Font::Body, clip);
-                let offset = prompt.chars().count() as i32 * cw;
-                canvas.draw_text_clip(clip.x + offset, y, rest, TEXT, Font::Body, clip);
-                if i == rows - 1 && active {
-                    let cx = clip.x + line.chars().count() as i32 * cw;
-                    if cx < clip.right() - 2 {
-                        canvas.fill_rect_clip(Rect::new(cx + 1, y + 1, 8, 15), clip, ACCENT);
+        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), WINDOW);
+        let (inner, cw, lh) = Self::terminal_grid_layout(win);
+        let vt = &self.terminal.vt;
+        let cols = vt.cols();
+        let rows = vt.rows();
+        let grid_clip = Rect::new(
+            inner.x,
+            inner.y,
+            (cols as i32 * cw).min(body.w - 2),
+            (rows as i32 * lh).min(body.h - 2),
+        );
+        canvas.fill_rect_clip(grid_clip, body, vt::DEFAULT_BG);
+        canvas.stroke_rect_clip(Rect::new(grid_clip.x - 1, grid_clip.y - 1, grid_clip.w + 2, grid_clip.h + 2), body, BORDER);
+
+        let cursor = vt.cursor();
+        let show_cursor = active && vt.cursor_visible() && vt.scroll_offset() == 0;
+        for row in 0..rows {
+            let cells = vt.display_row(row);
+            let y = inner.y + row as i32 * lh;
+            for col in 0..cols {
+                let cell = cells.get(col).copied().unwrap_or_default();
+                if cell.width == 0 {
+                    continue; // right half of a wide glyph
+                }
+                let cell_w = cw * cell.width.max(1) as i32;
+                let x = inner.x + col as i32 * cw;
+                let rect = Rect::new(x, y, cell_w, lh);
+                if rect.x >= grid_clip.right() {
+                    continue;
+                }
+                let mut fg = resolve_terminal_color(cell.attr.fg, true, cell.attr.bold);
+                let mut bg = resolve_terminal_color(cell.attr.bg, false, false);
+                if cell.attr.dim {
+                    fg = dim_rgb(fg);
+                }
+                if cell.attr.reverse {
+                    std::mem::swap(&mut fg, &mut bg);
+                }
+                let mut cursor_here = show_cursor
+                    && row == cursor.y
+                    && col == cursor.x
+                    && cursor.x < cols
+                    && cursor.y < rows;
+                let selected = self.terminal.selection_contains(row, col);
+                if selected && !cursor_here {
+                    bg = SELECT;
+                }
+                if cursor_here {
+                    match vt.cursor_style() {
+                        CursorStyle::Block => {
+                            bg = ACCENT;
+                            fg = vt::DEFAULT_BG;
+                        }
+                        CursorStyle::Underline | CursorStyle::Bar => {
+                            cursor_here = true;
+                        }
                     }
                 }
-                y += lh;
-                continue;
+                canvas.fill_rect_clip(rect, grid_clip, bg);
+                let text_clip = rect.intersect(&grid_clip);
+                if cell.ch != ' ' && cell.width != 0 && cell.ch != '\0' {
+                    let drawn = draw_box_or_block(canvas, x, y, cell, fg, grid_clip, cw, lh);
+                    if !drawn {
+                        let ch = if cell.width == 2 && !is_printable_glyph(cell.ch) { '?' } else { cell.ch };
+                        if !canvas.draw_terminal_glyph(x, y, ch, fg, text_clip, cell.attr.bold, cell.attr.italic)
+                            && ch != ' '
+                        {
+                            canvas.draw_terminal_glyph(x, y, '?', fg, text_clip, cell.attr.bold, false);
+                        }
+                    }
+                    if cell.combining != '\0' {
+                        let _ = canvas.draw_terminal_glyph(
+                            x,
+                            y,
+                            cell.combining,
+                            fg,
+                            text_clip,
+                            false,
+                            false,
+                        );
+                    }
+                }
+                if cell.attr.underline || cell.attr.link.is_some() {
+                    canvas.fill_rect_clip(Rect::new(x, y + lh - 2, cell_w, 1), grid_clip, fg);
+                }
+                if cursor_here && active {
+                    match vt.cursor_style() {
+                        CursorStyle::Underline => {
+                            canvas.fill_rect_clip(Rect::new(x, y + lh - 2, cell_w, 2), grid_clip, ACCENT);
+                        }
+                        CursorStyle::Bar => {
+                            canvas.fill_rect_clip(Rect::new(x, y, 2, lh), grid_clip, ACCENT);
+                        }
+                        CursorStyle::Block => {}
+                    }
+                }
             }
-            canvas.draw_text_clip(clip.x, y, line, color, Font::Body, clip);
-            y += lh;
         }
-        if visual.len() == 0 || self.terminal.current.is_empty() && visual.len() <= 1 {
-            // Empty state hint.
+        if let Some(err) = &self.terminal.spawn_error {
+            canvas.draw_text_clip(inner.x + 4, inner.y + 4, err, ERROR, Font::Body, grid_clip);
         }
-        // Hint bar at the bottom of the terminal.
-        let hint_rect = Rect::new(body.x + 10, body.bottom() - 26, body.w - 20, 20);
-        let hint = if let Some(err) = &self.terminal.spawn_error {
-            err.as_str()
-        } else {
-            "Real commands: uname -a, ls, cat /etc/os-release."
-        };
-        canvas.draw_text_clip(
-            hint_rect.x,
-            hint_rect.y + 1,
-            hint,
-            if self.terminal.spawn_error.is_some() { ERROR } else { FAINT },
-            Font::Body,
-            hint_rect,
-        );
+        if vt.scroll_offset() > 0 {
+            let badge = Rect::new(grid_clip.right() - 92, grid_clip.y + 3, 88, 18);
+            canvas.fill_rect_clip(badge, grid_clip, GOLD_BG);
+            let label = format!("SCROLL -{}", vt.scroll_offset());
+            canvas.draw_text_clip(badge.x + 4, badge.y + 1, &label, GOLD, Font::Body, badge);
+        }
     }
 
     fn files_layout(win: &WindowState) -> (Rect, Rect, Rect, i32) {
@@ -1413,9 +1696,32 @@ impl App {
         if self.input.is_none() {
             return;
         }
+        // Mouse wheel: REL_WHEEL (evdev EV_REL code 8).
+        if event.kind == 2 && event.code == 8 {
+            let (x, y) = match self.input.as_ref() {
+                Some(input) => (input.mouse_x, input.mouse_y),
+                None => return,
+            };
+            self.terminal_wheel(x, y, event.value);
+            return;
+        }
         if event.kind == 2 || event.kind == 3 {
             if let Some(input) = self.input.as_mut() {
                 input.apply_pointer_event(event);
+            }
+            if let Some((kind, left, top)) = self.resizing {
+                if let Some(input) = self.input.as_ref() {
+                    let max_w = (self.width - left).max(320);
+                    let max_h = (self.height - top).max(160);
+                    let win = &mut self.windows[kind.index()];
+                    win.rect.w = (input.mouse_x - left + 1).clamp(300, max_w);
+                    win.rect.h = (input.mouse_y - top + 1).clamp(160, max_h);
+                    self.dirty = true;
+                }
+                if kind == Kind::Terminal {
+                    self.sync_terminal_size();
+                }
+                return;
             }
             if let Some((kind, off_x, off_y)) = self.dragging {
                 if let Some(input) = self.input.as_ref() {
@@ -1424,30 +1730,133 @@ impl App {
                     win.rect.y = (input.mouse_y - off_y).clamp(0, (self.height - 80).max(0));
                     self.dirty = true;
                 }
+                return;
+            }
+            if self.terminal.selecting {
+                if let Some(input) = self.input.as_ref() {
+                    let (x, y) = (input.mouse_x, input.mouse_y);
+                    let win = self.windows[Kind::Terminal.index()].clone();
+                    if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                        if let Some(sel) = self.terminal.selection.as_mut() {
+                            sel.end = (row, col);
+                        }
+                        self.dirty = true;
+                    }
+                }
+                return;
+            }
+            if self.terminal_mouse_down
+                && matches!(self.terminal.vt.mouse_mode(), MouseMode::Drag | MouseMode::Any)
+            {
+                if let Some(input) = self.input.as_ref() {
+                    let (x, y) = (input.mouse_x, input.mouse_y);
+                    let win = self.windows[Kind::Terminal.index()].clone();
+                    if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                        if let Some(seq) = self.terminal.vt.mouse_sequence(MouseAction::Motion(0), col, row) {
+                            self.terminal.write(&seq);
+                        }
+                    }
+                }
+                return;
             }
             return;
         }
-        if event.kind != 1 || (event.code != 0x110 && event.code != 0x111) {
+        if event.kind != 1 {
             return;
         }
-        if event.code == 0x111 {
+        // Mouse buttons: 0x110 left, 0x111 right, 0x112 middle.
+        if event.code != 0x110 && event.code != 0x111 && event.code != 0x112 {
             return;
         }
         let (x, y) = match self.input.as_ref() {
             Some(input) => (input.mouse_x, input.mouse_y),
             None => return,
         };
+        if event.code != 0x110 {
+            // Right/middle buttons are reported to terminal programs that ask
+            // for mouse reporting; otherwise they do nothing in the desktop.
+            let button = if event.code == 0x111 { 2 } else { 1 };
+            let win = self.windows[Kind::Terminal.index()].clone();
+            let in_terminal = win.open && self.focus == Kind::Terminal
+                && Self::body_of(&win).contains(x, y);
+            if in_terminal && self.terminal.vt.mouse_mode() != MouseMode::Off {
+                if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                    let action = if event.value == 1 {
+                        MouseAction::Down(button)
+                    } else if event.value == 0 {
+                        MouseAction::Up(button)
+                    } else {
+                        return;
+                    };
+                    if let Some(seq) = self.terminal.vt.mouse_sequence(action, col, row) {
+                        self.terminal.write(&seq);
+                    }
+                }
+            }
+            return;
+        }
         if event.value == 1 {
             self.mouse_press(x, y);
         } else if event.value == 0 {
+            if self.terminal.selecting {
+                self.terminal.selecting = false;
+            }
+            if self.terminal_mouse_down {
+                self.terminal_mouse_down = false;
+                let win = self.windows[Kind::Terminal.index()].clone();
+                if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                    if let Some(seq) = self.terminal.vt.mouse_sequence(MouseAction::Up(0), col, row) {
+                        self.terminal.write(&seq);
+                    }
+                }
+            }
             self.dragging = None;
+            self.resizing = None;
             if let Some(input) = self.input.as_mut() {
                 input.left_down = false;
             }
+            self.dirty = true;
         }
     }
 
+    fn terminal_wheel(&mut self, x: i32, y: i32, delta: i32) {
+        let win = self.windows[Kind::Terminal.index()].clone();
+        if !win.open || !Self::body_of(&win).contains(x, y) || self.focus != Kind::Terminal {
+            return;
+        }
+        if delta == 0 {
+            return;
+        }
+        if self.terminal.vt.mouse_mode() != MouseMode::Off {
+            if let Some((col, row)) = self.terminal_cell_at(&win, x, y) {
+                let action = if delta > 0 { MouseAction::WheelUp } else { MouseAction::WheelDown };
+                if let Some(seq) = self.terminal.vt.mouse_sequence(action, col, row) {
+                    self.terminal.write(&seq);
+                }
+            }
+            return;
+        }
+        let page = (self.terminal.rows.max(4) as usize).saturating_sub(2).max(1);
+        if delta > 0 {
+            self.terminal.vt.scroll_up(page);
+        } else {
+            self.terminal.vt.scroll_down(page);
+        }
+        self.dirty = true;
+    }
+
     fn mouse_press(&mut self, x: i32, y: i32) {
+        if self.installer.open {
+            self.installer.click(x, y);
+            self.dirty = true;
+            return;
+        }
+        if self.setup.open {
+            self.setup.click(x, y);
+            self.net_on = read_network_state();
+            self.dirty = true;
+            return;
+        }
         if y < TOP_HEIGHT {
             for (kind, rect) in self.top_buttons() {
                 if rect.contains(x, y) {
@@ -1471,6 +1880,20 @@ impl App {
                 self.close_kind(kind);
                 return;
             }
+            if Self::resize_grip_rect(&win).contains(x, y) {
+                self.resizing = Some((kind, win.rect.x, win.rect.y));
+                return;
+            }
+            if kind == Kind::Terminal {
+                if Self::copy_button_rect(&win).contains(x, y) {
+                    self.terminal_copy();
+                    return;
+                }
+                if Self::paste_button_rect(&win).contains(x, y) {
+                    self.terminal_paste();
+                    return;
+                }
+            }
             let body = Self::body_of(&win);
             if y < body.y {
                 // Title bar drag.
@@ -1478,11 +1901,26 @@ impl App {
                 return;
             }
             match kind {
-                Kind::Terminal => {}
+                Kind::Terminal => self.terminal_click(&win, x, y),
                 Kind::Files => self.files_click(kind, &win, x, y),
                 Kind::Edit => self.edit_click(&win, x, y),
+                Kind::Store => self.store.handle_click(x, y, win.rect),
             }
             return;
+        }
+    }
+
+    fn terminal_click(&mut self, win: &WindowState, x: i32, y: i32) {
+        let Some((col, row)) = self.terminal_cell_at(win, x, y) else { return };
+        if self.terminal.vt.mouse_mode() != MouseMode::Off {
+            if let Some(seq) = self.terminal.vt.mouse_sequence(MouseAction::Down(0), col, row) {
+                self.terminal.write(&seq);
+                self.terminal_mouse_down = true;
+            }
+        } else {
+            self.terminal.selection = Some(Selection { start: (row, col), end: (row, col) });
+            self.terminal.selecting = true;
+            self.dirty = true;
         }
     }
 
@@ -1603,6 +2041,17 @@ impl App {
         if !pressed {
             return;
         }
+        if self.installer.open {
+            self.installer.handle_key(code, self.shift, value);
+            self.dirty = true;
+            return;
+        }
+        if self.setup.open {
+            self.setup.handle_key(code, self.shift, self.ctrl, self.alt, value);
+            self.net_on = read_network_state();
+            self.dirty = true;
+            return;
+        }
         // Global shortcuts.
         if self.alt {
             match code {
@@ -1618,6 +2067,12 @@ impl App {
                     self.open_kind(Kind::Edit);
                     return;
                 }
+                // Alt+4 (key 5) and Alt+5 (key 6) both open Store. Alt+5 is
+                // the shortcut shown in the docs; Alt+4 is the next free slot.
+                5 | 6 => {
+                    self.open_kind(Kind::Store);
+                    return;
+                }
                 _ => {}
             }
         }
@@ -1628,6 +2083,30 @@ impl App {
         }
         match self.focus {
             Kind::Terminal => {
+                // Desktop Terminal shortcuts: Ctrl+Shift+C/V, Shift+Insert and
+                // scrollback PgUp/PgDn on the main screen.
+                if self.ctrl && self.shift && code == 46 {
+                    self.terminal_copy();
+                    return;
+                }
+                if (self.ctrl && self.shift && code == 47) || (self.shift && !self.ctrl && code == 110) {
+                    self.terminal_paste();
+                    return;
+                }
+                if code == 104 || code == 109 {
+                    let mouse = self.terminal.vt.mouse_mode() != MouseMode::Off;
+                    let program_wants_page = self.terminal.vt.alt_screen() || mouse;
+                    if self.shift || !program_wants_page {
+                        let page = (self.terminal.rows.max(4) as usize).saturating_sub(2).max(1);
+                        if code == 104 {
+                            self.terminal.vt.scroll_up(page);
+                        } else {
+                            self.terminal.vt.scroll_down(page);
+                        }
+                        self.dirty = true;
+                        return;
+                    }
+                }
                 if let Some(bytes) = self.terminal_key_bytes(code) {
                     if !bytes.is_empty() {
                         self.terminal.write(&bytes);
@@ -1660,46 +2139,81 @@ impl App {
                 self.edit_key(code);
                 self.dirty = true;
             }
+            Kind::Store => {
+                let rect = self.windows[Kind::Store.index()].rect;
+                if self.store.handle_key(code, self.shift, self.ctrl, rect) {
+                    self.dirty = true;
+                }
+            }
         }
     }
 
     fn terminal_key_bytes(&self, code: u16) -> Option<Vec<u8>> {
+        let app_cursor = self.terminal.vt.app_cursor_keys();
         let seq: &[u8] = match code {
+            1 => b"\x1b",
             28 => b"\r",
             14 => b"\x7f",
-            15 => b"\t",
-            103 => b"\x1b[A",
-            108 => b"\x1b[B",
-            106 => b"\x1b[C",
-            105 => b"\x1b[D",
-            102 => b"\x1b[H",
-            107 => b"\x1b[F",
+            15 => {
+                if self.shift {
+                    b"\x1b[Z"
+                } else {
+                    b"\t"
+                }
+            }
+            103 => if app_cursor { b"\x1bOA" } else { b"\x1b[A" },
+            108 => if app_cursor { b"\x1bOB" } else { b"\x1b[B" },
+            106 => if app_cursor { b"\x1bOC" } else { b"\x1b[C" },
+            105 => if app_cursor { b"\x1bOD" } else { b"\x1b[D" },
+            102 => if app_cursor { b"\x1bOH" } else { b"\x1b[H" },
+            107 => if app_cursor { b"\x1bOF" } else { b"\x1b[F" },
             104 => b"\x1b[5~",
             109 => b"\x1b[6~",
+            110 => b"\x1b[2~",
             111 => b"\x1b[3~",
             59 => b"\x1bOP",
             60 => b"\x1bOQ",
             61 => b"\x1bOR",
             62 => b"\x1bOS",
+            63 => b"\x1b[15~",
+            64 => b"\x1b[17~",
+            65 => b"\x1b[18~",
+            66 => b"\x1b[19~",
+            67 => b"\x1b[20~",
+            68 => b"\x1b[21~",
+            87 => b"\x1b[23~",
+            88 => b"\x1b[24~",
             _ => &[],
         };
         if !seq.is_empty() {
             return Some(seq.to_vec());
         }
-        if let Some(ch) = key_to_char(code, self.shift) {
-            if self.ctrl {
-                let lower = ch.to_ascii_lowercase();
-                if lower.is_ascii_lowercase() {
-                    return Some(vec![(lower as u8) & 0x1f]);
-                }
-                if ch == '[' {
-                    return Some(vec![0x1b]);
-                }
+        let ch = key_to_char(code, self.shift)?;
+        if self.ctrl {
+            let lower = ch.to_ascii_lowercase();
+            let ctrl_byte = match lower {
+                'a'..='z' => Some((lower as u8) & 0x1f),
+                ' ' | '@' | '2' => Some(0x00),
+                '[' | '3' => Some(0x1b),
+                '\\' | '4' => Some(0x1c),
+                ']' | '5' => Some(0x1d),
+                '^' | '6' => Some(0x1e),
+                '_' | '-' | '7' => Some(0x1f),
+                '?' | '8' => Some(0x7f),
+                _ => None,
+            };
+            if let Some(byte) = ctrl_byte {
+                return Some(vec![byte]);
             }
-            let mut buf = [0u8; 4];
-            return Some(ch.encode_utf8(&mut buf).as_bytes().to_vec());
         }
-        None
+        let mut buf = [0u8; 4];
+        let bytes = ch.encode_utf8(&mut buf).as_bytes();
+        if self.alt {
+            let mut out = vec![0x1b];
+            out.extend_from_slice(bytes);
+            return Some(out);
+        }
+        Some(bytes.to_vec())
     }
 
     fn edit_key(&mut self, code: u16) {
@@ -1770,6 +2284,270 @@ impl App {
             }
         }
     }
+}
+
+fn resolve_terminal_color(color: Color, is_fg: bool, bold: bool) -> u32 {
+    match color {
+        Color::Default => {
+            if is_fg {
+                vt::DEFAULT_FG
+            } else {
+                vt::DEFAULT_BG
+            }
+        }
+        Color::Indexed(index) => {
+            let index = if bold && is_fg && index < 8 { index + 8 } else { index };
+            vt::palette_color(index)
+        }
+        Color::Rgb(r, g, b) => ((r as u32) << 16) | ((g as u32) << 8) | b as u32,
+    }
+}
+
+fn dim_rgb(color: u32) -> u32 {
+    let r = ((color >> 16) & 0xff) * 55 / 100;
+    let g = ((color >> 8) & 0xff) * 55 / 100;
+    let b = (color & 0xff) * 55 / 100;
+    (r << 16) | (g << 8) | b
+}
+
+/// Characters the bitmap font does not cover but the terminal draws itself.
+fn is_printable_glyph(ch: char) -> bool {
+    !matches!(ch, '\u{2500}'..='\u{259f}')
+}
+
+fn draw_box_or_block(
+    canvas: &mut Canvas,
+    x: i32,
+    y: i32,
+    cell: Cell,
+    fg: u32,
+    clip: Rect,
+    cw: i32,
+    lh: i32,
+) -> bool {
+    let w = cw * cell.width.max(1) as i32;
+    let ch = cell.ch;
+    // Block elements: exact rectangles help colour tests and htop bars.
+    match ch {
+        '█' => {
+            canvas.fill_rect_clip(Rect::new(x, y, w, lh), clip, fg);
+            return true;
+        }
+        '▀' => {
+            canvas.fill_rect_clip(Rect::new(x, y, w, lh / 2), clip, fg);
+            return true;
+        }
+        '▄' => {
+            canvas.fill_rect_clip(Rect::new(x, y + lh / 2, w, lh - lh / 2), clip, fg);
+            return true;
+        }
+        '▌' => {
+            canvas.fill_rect_clip(Rect::new(x, y, w / 2, lh), clip, fg);
+            return true;
+        }
+        '▐' => {
+            canvas.fill_rect_clip(Rect::new(x + w / 2, y, w - w / 2, lh), clip, fg);
+            return true;
+        }
+        '░' | '▒' | '▓' => {
+            let step = if ch == '░' { 4 } else if ch == '▒' { 3 } else { 2 };
+            for py in (y..y + lh).step_by(step) {
+                for px in (x..x + w).step_by(step) {
+                    canvas.fill_rect_clip(Rect::new(px, py, 1, 1), clip, fg);
+                }
+            }
+            return true;
+        }
+        _ => {}
+    }
+    // Common TUI symbols the bitmap font does not cover: arrows, selection
+    // chevrons, check marks, small triangles and circles.
+    let cx = x + w / 2;
+    let cy = y + lh / 2;
+    match ch {
+        '↑' | '↓' => {
+            canvas.fill_rect_clip(Rect::new(cx - 1, y + 4, 2, lh - 8), clip, fg);
+            for i in 0..4 {
+                let yy = if ch == '↑' { y + 4 - i as i32 } else { y + lh - 5 + i as i32 };
+                let span = 1 + i as i32;
+                canvas.fill_rect_clip(Rect::new(cx - span, yy, span * 2, 2), clip, fg);
+            }
+            return true;
+        }
+        '←' | '→' => {
+            canvas.fill_rect_clip(Rect::new(x + 2, cy - 1, w - 4, 2), clip, fg);
+            for i in 0..3 {
+                let xx = if ch == '←' { x + 2 + i as i32 } else { x + w - 3 - i as i32 };
+                canvas.fill_rect_clip(Rect::new(xx, cy - 3 - i as i32, 2, 7 + i as i32 * 2), clip, fg);
+            }
+            return true;
+        }
+        '↔' => {
+            canvas.fill_rect_clip(Rect::new(x + 2, cy - 1, w - 4, 2), clip, fg);
+            for i in 0..3 {
+                canvas.fill_rect_clip(Rect::new(x + 2 + i as i32, cy - 3 - i as i32, 2, 7 + i as i32 * 2), clip, fg);
+                canvas.fill_rect_clip(Rect::new(x + w - 3 - i as i32, cy - 3 - i as i32, 2, 7 + i as i32 * 2), clip, fg);
+            }
+            return true;
+        }
+        '↕' => {
+            canvas.fill_rect_clip(Rect::new(cx - 1, y + 4, 2, lh - 8), clip, fg);
+            for i in 0..3 {
+                let span = 1 + i as i32;
+                canvas.fill_rect_clip(Rect::new(cx - span, y + 3 - i as i32, span * 2, 2), clip, fg);
+                canvas.fill_rect_clip(Rect::new(cx - span, y + lh - 5 + i as i32, span * 2, 2), clip, fg);
+            }
+            return true;
+        }
+        '❯' | '›' => {
+            for i in 0..5 {
+                let d = i as i32;
+                canvas.fill_rect_clip(Rect::new(x + 3 + d, y + 4 + d, 2, 2), clip, fg);
+                canvas.fill_rect_clip(Rect::new(x + 3 + d, y + lh - 5 - d, 2, 2), clip, fg);
+            }
+            return true;
+        }
+        '❮' | '‹' => {
+            for i in 0..5 {
+                let d = i as i32;
+                canvas.fill_rect_clip(Rect::new(x + w - 5 - d, y + 4 + d, 2, 2), clip, fg);
+                canvas.fill_rect_clip(Rect::new(x + w - 5 - d, y + lh - 5 - d, 2, 2), clip, fg);
+            }
+            return true;
+        }
+        '✔' | '✓' => {
+            for i in 0..4 {
+                let d = i as i32;
+                canvas.fill_rect_clip(Rect::new(x + 2 + d, y + 9 + d, 2, 2), clip, fg);
+                canvas.fill_rect_clip(Rect::new(x + 5 + d, y + 12 - d, 2, 2), clip, fg);
+            }
+            return true;
+        }
+        '✗' | '✕' | '×' => {
+            for i in 0..7 {
+                let d = i as i32;
+                canvas.fill_rect_clip(Rect::new(x + 2 + d, y + 5 + d, 2, 2), clip, fg);
+                canvas.fill_rect_clip(Rect::new(x + w - 3 - d, y + 5 + d, 2, 2), clip, fg);
+            }
+            return true;
+        }
+        '•' => {
+            canvas.fill_rect_clip(Rect::new(cx - 2, cy - 2, 4, 4), clip, fg);
+            return true;
+        }
+        '●' => {
+            canvas.fill_rect_clip(Rect::new(cx - 3, cy - 3, 6, 6), clip, fg);
+            canvas.fill_rect_clip(Rect::new(cx - 2, cy - 4, 4, 8), clip, fg);
+            canvas.fill_rect_clip(Rect::new(cx - 4, cy - 2, 8, 4), clip, fg);
+            return true;
+        }
+        '○' => {
+            canvas.fill_rect_clip(Rect::new(cx - 3, cy - 3, 6, 1), clip, fg);
+            canvas.fill_rect_clip(Rect::new(cx - 3, cy + 2, 6, 1), clip, fg);
+            canvas.fill_rect_clip(Rect::new(cx - 3, cy - 3, 1, 6), clip, fg);
+            canvas.fill_rect_clip(Rect::new(cx + 2, cy - 3, 1, 6), clip, fg);
+            return true;
+        }
+        '▶' | '▸' | '►' => {
+            for row in 0..9 {
+                let dist = (row as i32 - 4).abs();
+                let width = (9 - dist * 2).max(1) / 2 + 1;
+                canvas.fill_rect_clip(Rect::new(x + 3, y + 5 + row as i32, width, 1), clip, fg);
+            }
+            return true;
+        }
+        '◀' | '◂' | '◄' => {
+            for row in 0..9 {
+                let dist = (row as i32 - 4).abs();
+                let width = (9 - dist * 2).max(1) / 2 + 1;
+                canvas.fill_rect_clip(Rect::new(x + w - 3 - width, y + 5 + row as i32, width, 1), clip, fg);
+            }
+            return true;
+        }
+        '▾' | '▼' => {
+            for row in 0..5 {
+                canvas.fill_rect_clip(Rect::new(x + 2 + row as i32, y + 7 + row as i32 * 2, w - 4 - row as i32 * 2, 2), clip, fg);
+            }
+            return true;
+        }
+        '▴' | '▲' => {
+            for row in 0..5 {
+                canvas.fill_rect_clip(Rect::new(x + 2 + (4 - row as i32), y + 5 + row as i32 * 2, w - 4 - (4 - row as i32) * 2, 2), clip, fg);
+            }
+            return true;
+        }
+        _ => {}
+    }
+    // Dashed horizontal and vertical box drawing: draw short dashes.
+    let dash: Option<(bool, u8)> = match ch {
+        '╌' | '╍' => Some((true, 2)),
+        '┄' | '┅' => Some((true, 3)),
+        '┈' | '┉' => Some((true, 4)),
+        '╎' | '╏' => Some((false, 2)),
+        '┆' | '┇' => Some((false, 3)),
+        '┊' | '┋' => Some((false, 4)),
+        _ => None,
+    };
+    if let Some((horizontal, dashes)) = dash {
+        let count = dashes as i32;
+        let t = if ('\u{2550}'..='\u{256c}').contains(&ch) || ch == '╍' || ch == '┅' || ch == '┉' || ch == '╏' || ch == '┇' || ch == '┋' { 2 } else { 1 };
+        if horizontal {
+            let gap = if count >= 3 { 1 } else { 2 };
+            let total = w - 2;
+            let seg = ((total - (count - 1) * gap) / count).max(1);
+            for idx in 0..count {
+                let sx = x + 1 + idx * (seg + gap);
+                canvas.fill_rect_clip(Rect::new(sx, cy - t / 2, seg, t), clip, fg);
+            }
+        } else {
+            let gap = if count >= 3 { 1 } else { 2 };
+            let total = lh - 4;
+            let seg = ((total - (count - 1) * gap) / count).max(1);
+            for idx in 0..count {
+                let sy = y + 2 + idx * (seg + gap);
+                canvas.fill_rect_clip(Rect::new(cx - t / 2, sy, t, seg), clip, fg);
+            }
+        }
+        return true;
+    }
+    // Box-drawing characters: choose arms (left, right, up, down).
+    let arms: Option<(bool, bool, bool, bool)> = match ch {
+        '─' | '━' | '═' | '╴' | '╶' | '╸' | '╺' => Some((true, true, false, false)),
+        '│' | '┃' | '║' | '╵' | '╷' | '╹' | '╻' => Some((false, false, true, true)),
+        '┌' | '┏' | '╔' | '╭' => Some((false, true, false, true)),
+        '┐' | '┓' | '╗' | '╮' => Some((true, false, false, true)),
+        '└' | '┗' | '╚' | '╰' => Some((false, true, true, false)),
+        '┘' | '┛' | '╝' | '╯' => Some((true, false, true, false)),
+        '├' | '┣' | '╠' | '╟' => Some((false, true, true, true)),
+        '┤' | '┫' | '╣' | '╢' => Some((true, false, true, true)),
+        '┬' | '┳' | '╦' | '╤' => Some((true, true, false, true)),
+        '┴' | '┻' | '╩' | '╧' => Some((true, true, true, false)),
+        '┼' | '╋' | '╬' | '╪' | '╫' => Some((true, true, true, true)),
+        _ => None,
+    };
+    let Some((left, right, up, down)) = arms else { return false };
+    let t = if ('\u{2550}'..='\u{256c}').contains(&ch)
+        || matches!(ch, '━' | '┃' | '┏' | '┓' | '┗' | '┛' | '┣' | '┫' | '┳' | '┻' | '╋')
+    {
+        2
+    } else {
+        1
+    };
+    let cx = x + w / 2;
+    let cy = y + lh / 2;
+    if left {
+        canvas.fill_rect_clip(Rect::new(x, cy - t / 2, w / 2 + 1, t), clip, fg);
+    }
+    if right {
+        canvas.fill_rect_clip(Rect::new(cx, cy - t / 2, w - w / 2, t), clip, fg);
+    }
+    if up {
+        canvas.fill_rect_clip(Rect::new(cx - t / 2, y, t, lh / 2 + 1), clip, fg);
+    }
+    if down {
+        canvas.fill_rect_clip(Rect::new(cx - t / 2, cy, t, lh - lh / 2), clip, fg);
+    }
+    true
 }
 
 fn char_to_key(ch: char) -> u16 {

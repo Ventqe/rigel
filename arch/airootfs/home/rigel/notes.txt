@@ -1,4 +1,6 @@
-Welcome to Rigel 0.17!
+Welcome to Rigel 0.21!
 This is the Edit app. Type here and press Ctrl+S to save.
-The Terminal runs real bash in a pty.
+The Terminal is a real terminal emulator: run vim, htop, less, fzf, tmux, nano and full-screen Claude Code or Codex.
 Network is OFF by default. Use the NET OFF badge or run: rigel-net on
+Run rigel-setup to reopen the first-boot setup wizard.
+Run rigel-install to install Rigel to a disk with an encrypted home.

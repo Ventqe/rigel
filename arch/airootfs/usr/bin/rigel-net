@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rigel 0.17 network helper: networking is OFF at boot and only turns on when
+# Rigel 0.21 network helper: networking is OFF at boot and only turns on when
 # the user asks for it. No NetworkManager and no automatic DHCP client run at
 # boot; this script calls dhcpcd only for the "on" action.
 #
