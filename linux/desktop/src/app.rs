@@ -21,6 +21,7 @@ use crate::input::{Event, Input, key_to_char};
 use crate::pty::PtyShell;
 use crate::vt::{self, Cell, Color, CursorStyle, MouseAction, MouseMode, Vt};
 use crate::install::Installer;
+use crate::laptop::{Laptop, TouchpadOut};
 use crate::setup::SetupWizard;
 use crate::store::Store;
 
@@ -68,9 +69,9 @@ fn distro_info() -> &'static DistroInfo {
         let name = os_release_value(&text, "NAME").unwrap_or_default();
         let is_rigel = name == "Rigel";
         let version = if is_rigel {
-            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.21".to_string())
+            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.22".to_string())
         } else {
-            "0.21".to_string()
+            "0.22".to_string()
         };
         // Never borrow an edition name from a non-Rigel host's os-release
         // (for example Ubuntu's "noble" during --render-test).
@@ -86,7 +87,8 @@ fn distro_info() -> &'static DistroInfo {
                 "0.18" => "Ready to Code".to_string(),
                 "0.19" => "Your Own Machine".to_string(),
                 "0.20" => "Real Terminal".to_string(),
-                _ => "Store and Browser".to_string(),
+                "0.21" => "Store and Browser".to_string(),
+                _ => "Laptop Hardware Pass".to_string(),
             }
         });
         DistroInfo { is_rigel, version, codename }
@@ -123,6 +125,7 @@ pub enum Kind {
     Files,
     Edit,
     Store,
+    Settings,
 }
 
 impl Kind {
@@ -132,6 +135,7 @@ impl Kind {
             Kind::Files => "Files",
             Kind::Edit => "Edit",
             Kind::Store => "Store",
+            Kind::Settings => "Settings",
         }
     }
 
@@ -141,10 +145,11 @@ impl Kind {
             Kind::Files => 1,
             Kind::Edit => 2,
             Kind::Store => 3,
+            Kind::Settings => 4,
         }
     }
 
-    pub const ALL: [Kind; 4] = [Kind::Terminal, Kind::Files, Kind::Edit, Kind::Store];
+    pub const ALL: [Kind; 5] = [Kind::Terminal, Kind::Files, Kind::Edit, Kind::Store, Kind::Settings];
 }
 
 // ---------------------------------------------------------------------------
@@ -639,7 +644,7 @@ struct WindowState {
 pub struct App {
     pub width: i32,
     pub height: i32,
-    windows: [WindowState; 4],
+    windows: [WindowState; 5],
     z: Vec<Kind>,
     focus: Kind,
     dragging: Option<(Kind, i32, i32)>,
@@ -664,8 +669,11 @@ pub struct App {
     pub setup: SetupWizard,
     pub installer: Installer,
     pub store: Store,
+    pub laptop: Laptop,
+    lid_closed: bool,
     terminal_dump_seen: Option<String>,
     terminal_state_seen: Option<String>,
+    laptop_state_seen: Option<String>,
 }
 
 fn store_rect(width: i32, height: i32) -> Rect {
@@ -678,7 +686,7 @@ fn store_rect(width: i32, height: i32) -> Rect {
     }
 }
 
-fn layout_for(width: i32, height: i32) -> [Rect; 4] {
+fn layout_for(width: i32, height: i32) -> [Rect; 5] {
     let store = store_rect(width, height);
     if width >= 1200 && height <= 760 {
         [
@@ -686,12 +694,14 @@ fn layout_for(width: i32, height: i32) -> [Rect; 4] {
             Rect::new(670, 76, 574, 366),
             Rect::new(160, 470, 960, 220),
             store,
+            store,
         ]
     } else if width >= 1100 {
         [
             Rect::new(32, 72, 590, 370),
             Rect::new(640, 72, 600, 370),
             Rect::new(120, 466, 1000, 240),
+            store,
             store,
         ]
     } else {
@@ -703,12 +713,14 @@ fn layout_for(width: i32, height: i32) -> [Rect; 4] {
                 Rect::new(12, 296, (width - 24).max(320), 200),
                 Rect::new(12, 510, (width - 24).max(320), (height - 548).max(120)),
                 store,
+                store,
             ]
         } else {
             [
                 Rect::new(24, 66, 560, 336),
                 Rect::new(604, 66, width - 628, 336),
                 Rect::new(80, 420, width - 160, (height - 470).max(140)),
+                store,
                 store,
             ]
         }
@@ -876,11 +888,13 @@ impl App {
         let setup = SetupWizard::new(&home);
         let installer = Installer::new(&home);
         let store = Store::new(&home);
+        let laptop = Laptop::new(&home);
         let windows = [
             WindowState { rect: rects[0], open: true },
             WindowState { rect: rects[1], open: true },
             WindowState { rect: rects[2], open: true },
             WindowState { rect: rects[3], open: false },
+            WindowState { rect: rects[4], open: false },
         ];
         let default_path = home.join("notes.txt");
         Self {
@@ -911,8 +925,11 @@ impl App {
             setup,
             installer,
             store,
+            laptop,
+            lid_closed: false,
             terminal_dump_seen: None,
             terminal_state_seen: None,
+            laptop_state_seen: None,
         }
     }
 
@@ -949,6 +966,9 @@ impl App {
         if !installer_was_open && self.installer.open && self.setup.open {
             self.setup.open = false;
             log_line("Rigel Setup: closed (installer opened)");
+            changed = true;
+        }
+        if self.laptop.tick() {
             changed = true;
         }
         let net = read_network_state();
@@ -1000,6 +1020,23 @@ impl App {
                 self.terminal_state_seen = Some(content);
             }
         }
+        let laptop_request = Path::new("/tmp/rigel-laptop-state.request");
+        if laptop_request.exists() {
+            let content = fs::read_to_string(laptop_request).unwrap_or_default();
+            let already = self.laptop_state_seen.as_deref() == Some(content.as_str());
+            if !already {
+                let text = self.laptop.state_text();
+                if fs::write("/tmp/rigel-laptop-state.txt", text).is_ok() {
+                    log_line("Rigel laptop: state written");
+                }
+                changed = true;
+            }
+            if fs::remove_file(laptop_request).is_ok() {
+                self.laptop_state_seen = None;
+            } else {
+                self.laptop_state_seen = Some(content);
+            }
+        }
         changed
     }
 
@@ -1029,6 +1066,11 @@ impl App {
         if kind == Kind::Store {
             self.store.set_network(self.net_on);
             self.store.on_open();
+        }
+        if kind == Kind::Settings {
+            self.laptop.open_settings();
+            self.net_on = read_network_state();
+            self.store.set_network(self.net_on);
         }
         self.dirty = true;
     }
@@ -1190,6 +1232,92 @@ impl App {
         self.dirty = true;
     }
 
+    /// Notice a touchpad discovered by input hotplug and log it once.
+    pub fn sync_input_state(&mut self) {
+        let found = self.input.as_ref().and_then(|input| {
+            if input.touchpad_found {
+                Some(input.touchpad_name.clone().unwrap_or_else(|| "Touchpad".to_string()))
+            } else {
+                None
+            }
+        });
+        if let Some(name) = found {
+            if !self.laptop.touchpad_found || self.laptop.touchpad_name.as_deref() != Some(name.as_str()) {
+                self.laptop.touchpad_found = true;
+                self.laptop.touchpad_name = Some(name.clone());
+                log_line(&format!("Rigel touchpad: detected {name}"));
+                self.dirty = true;
+            }
+        }
+    }
+
+    pub fn handle_touchpad_event(&mut self, event: &Event) {
+        if self.laptop.locked {
+            return;
+        }
+        if event.kind == 1 && (event.code == 0x110 || event.code == 0x111 || event.code == 0x112) {
+            self.handle_pointer_event(event);
+            return;
+        }
+        let cfg = self.laptop.touchpad.clone();
+        let outs = if let Some(input) = self.input.as_mut() {
+            self.laptop.gestures.handle(
+                event,
+                &cfg,
+                &mut input.mouse_x,
+                &mut input.mouse_y,
+                self.width,
+                self.height,
+            )
+        } else {
+            Vec::new()
+        };
+        let (mx, my) = self
+            .input
+            .as_ref()
+            .map(|input| (input.mouse_x, input.mouse_y))
+            .unwrap_or((0, 0));
+        for out in outs {
+            match out {
+                TouchpadOut::Tap(x, y) => {
+                    log_line(&format!("Rigel touchpad: tap click at {x},{y}"));
+                    let down = Event { kind: 1, code: 0x110, value: 1 };
+                    self.handle_pointer_event(&down);
+                    let up = Event { kind: 1, code: 0x110, value: 0 };
+                    self.handle_pointer_event(&up);
+                }
+                TouchpadOut::Scroll(delta) => {
+                    log_line(&format!(
+                        "Rigel touchpad: two-finger scroll delta={delta} natural={}",
+                        if cfg.natural_scroll { 1 } else { 0 }
+                    ));
+                    self.terminal_wheel(mx, my, delta);
+                    self.dirty = true;
+                }
+            }
+        }
+    }
+
+    pub fn handle_switch_event(&mut self, code: u16, value: i32) {
+        // EV_SW code 0 = SW_LID. 1 means the lid is closed.
+        if code != 0 {
+            return;
+        }
+        if value == 1 {
+            if self.lid_closed {
+                return;
+            }
+            self.lid_closed = true;
+            log_line("Rigel power: lid closed");
+            self.laptop.suspend();
+            log_line("Rigel power: resumed; screen locked");
+            self.net_on = read_network_state();
+            self.dirty = true;
+        } else if value == 0 {
+            self.lid_closed = false;
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Drawing
     // -----------------------------------------------------------------------
@@ -1208,6 +1336,10 @@ impl App {
         }
         self.setup.draw(&mut canvas);
         self.installer.draw(&mut canvas);
+        self.laptop.draw_osd(&mut canvas);
+        if self.laptop.locked {
+            self.laptop.draw_lock(&mut canvas);
+        }
         canvas
     }
 
@@ -1231,7 +1363,7 @@ impl App {
         );
     }
 
-    fn top_buttons(&self) -> [(Kind, Rect); 4] {
+    fn top_buttons(&self) -> [(Kind, Rect); 5] {
         let start = 196;
         let bw = 92;
         let gap = 8;
@@ -1240,6 +1372,7 @@ impl App {
             (Kind::Files, Rect::new(start + bw + gap, 7, bw, 30)),
             (Kind::Edit, Rect::new(start + (bw + gap) * 2, 7, bw, 30)),
             (Kind::Store, Rect::new(start + (bw + gap) * 3, 7, bw, 30)),
+            (Kind::Settings, Rect::new(start + (bw + gap) * 4, 7, bw, 30)),
         ]
     }
 
@@ -1278,6 +1411,10 @@ impl App {
         canvas.stroke_rect(badge, border);
         canvas.draw_text_center(badge.x + badge.w / 2, badge.y + 6, label, fg, Font::Body, full);
         let clock = self.clock_string();
+        let clock_w = text_width(&clock, Font::Body);
+        let clock_start = badge.x - 14 - clock_w;
+        let battery_rect = Rect::new((clock_start - 152).max(704), 8, 142, 28);
+        self.laptop.draw_battery(canvas, battery_rect, full);
         canvas.draw_text_right(badge.x - 14, 14, &clock, DIM, Font::Body, full);
     }
 
@@ -1376,6 +1513,7 @@ impl App {
                 Kind::Files => "real files on the Linux disk",
                 Kind::Edit => "save real text files",
                 Kind::Store => "curated apps, real pacman, no account",
+                Kind::Settings => "Wi-Fi picker and touchpad",
             };
             canvas.draw_text_right(
                 close.x - 10,
@@ -1391,6 +1529,7 @@ impl App {
             Kind::Files => self.draw_files(canvas, win, active),
             Kind::Edit => self.draw_edit(canvas, win, active),
             Kind::Store => self.store.draw(canvas, win.rect, active),
+            Kind::Settings => self.laptop.draw_settings(canvas, win.rect, active),
         }
     }
 
@@ -1693,7 +1832,7 @@ impl App {
     // -----------------------------------------------------------------------
 
     pub fn handle_pointer_event(&mut self, event: &Event) {
-        if self.input.is_none() {
+        if self.input.is_none() || self.laptop.locked {
             return;
         }
         // Mouse wheel: REL_WHEEL (evdev EV_REL code 8).
@@ -1905,6 +2044,11 @@ impl App {
                 Kind::Files => self.files_click(kind, &win, x, y),
                 Kind::Edit => self.edit_click(&win, x, y),
                 Kind::Store => self.store.handle_click(x, y, win.rect),
+                Kind::Settings => {
+                    if self.laptop.settings_click(x, y, win.rect, true) {
+                        self.net_on = read_network_state();
+                    }
+                }
             }
             return;
         }
@@ -2041,6 +2185,15 @@ impl App {
         if !pressed {
             return;
         }
+        if self.laptop.locked {
+            self.laptop.handle_lock_key(code, self.shift);
+            self.dirty = true;
+            return;
+        }
+        if matches!(code, 224 | 225 | 113 | 114 | 115) && self.laptop.handle_hotkey(code) {
+            self.dirty = true;
+            return;
+        }
         if self.installer.open {
             self.installer.handle_key(code, self.shift, value);
             self.dirty = true;
@@ -2071,6 +2224,11 @@ impl App {
                 // the shortcut shown in the docs; Alt+4 is the next free slot.
                 5 | 6 => {
                     self.open_kind(Kind::Store);
+                    return;
+                }
+                // Alt+6 opens Settings (Wi-Fi picker + touchpad toggles).
+                7 => {
+                    self.open_kind(Kind::Settings);
                     return;
                 }
                 _ => {}
@@ -2144,6 +2302,12 @@ impl App {
                 if self.store.handle_key(code, self.shift, self.ctrl, rect) {
                     self.dirty = true;
                 }
+            }
+            Kind::Settings => {
+                self.laptop.settings_key(code, self.shift);
+                self.net_on = read_network_state();
+                self.store.set_network(self.net_on);
+                self.dirty = true;
             }
         }
     }

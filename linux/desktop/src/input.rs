@@ -1,17 +1,22 @@
-//! Linux evdev keyboard and mouse input for the Rigel desktop.
+//! Linux evdev keyboard, mouse, touchpad and lid-switch input for Rigel.
 
+use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
 use std::io::Read;
 use std::os::fd::AsRawFd;
 use std::os::raw::{c_int, c_ulong, c_void};
 use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+use std::time::{Duration, Instant};
 
 const O_NONBLOCK: i32 = 0x800;
-const EVIOCGBIT_EV: c_ulong = 0x8008_4520; // _IOC(_IOC_READ, 'E', 0x20, 8)
 const EV_SYN: u16 = 0;
 const EV_KEY: u16 = 1;
 const EV_REL: u16 = 2;
 const EV_ABS: u16 = 3;
+const EV_SW: u16 = 5;
+const KEY_MAX_BYTES: usize = 96; // (KEY_MAX 0x2ff + 8) / 8
+const SMALL_BITS_BYTES: usize = 8;
 
 unsafe extern "C" {
     fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
@@ -24,10 +29,18 @@ pub struct Event {
     pub value: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceKind {
+    Keyboard,
+    Mouse,
+    Touchpad,
+    Switch,
+}
+
 pub struct InputDevice {
     file: File,
-    pub is_keyboard: bool,
-    pub is_mouse: bool,
+    pub path: String,
+    pub kind: DeviceKind,
     pub name: String,
 }
 
@@ -35,6 +48,8 @@ pub struct Input {
     pub devices: Vec<InputDevice>,
     pub has_keyboard: bool,
     pub has_mouse: bool,
+    pub touchpad_found: bool,
+    pub touchpad_name: Option<String>,
     pub mouse_x: i32,
     pub mouse_y: i32,
     pub screen_w: i32,
@@ -42,56 +57,49 @@ pub struct Input {
     pub left_down: bool,
     pub dragging: bool,
     pub drag_start: (i32, i32),
+    last_rescan: Instant,
+}
+
+/// EVIOCGBIT(ev, len): _IOC(_IOC_READ, 'E', 0x20 + ev, len)
+fn eviocgbit(ev: u16, len: usize) -> c_ulong {
+    ((2u64 << 30) | ((len as u64) << 16) | ((b'E' as u64) << 8) | (0x20 + ev as u64)) as c_ulong
+}
+
+fn evdev_bits(file: &File, ev: u16, len: usize) -> Vec<u8> {
+    let mut bits = vec![0u8; len];
+    let ok = unsafe { ioctl(file.as_raw_fd(), eviocgbit(ev, len), bits.as_mut_ptr() as *mut c_void) >= 0 };
+    if ok { bits } else { Vec::new() }
+}
+
+fn any_bit(bits: &[u8]) -> bool {
+    bits.iter().any(|b| *b != 0)
+}
+
+fn input_name(path: &Path) -> String {
+    let sys = format!(
+        "/sys/class/input/{}/device/name",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("")
+    );
+    std::fs::read_to_string(sys)
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
+fn is_touchpad_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    ["touchpad", "trackpad", "synaptics", "elan", "alps", "cypress", "goodix"]
+        .iter()
+        .any(|needle| lower.contains(needle))
 }
 
 impl Input {
     pub fn open(screen_w: i32, screen_h: i32) -> Self {
-        let mut devices = Vec::new();
-        let mut has_keyboard = false;
-        let mut has_mouse = false;
-        if let Ok(entries) = std::fs::read_dir("/dev/input") {
-            let mut paths: Vec<_> = entries
-                .filter_map(|e| e.ok())
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.file_name()
-                        .and_then(|n| n.to_str())
-                        .map(|n| n.starts_with("event"))
-                        .unwrap_or(false)
-                })
-                .collect();
-            paths.sort();
-            for path in paths {
-                let file = match OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(&path) {
-                    Ok(f) => f,
-                    Err(_) => continue,
-                };
-                let mut bits = [0u8; 8];
-                let ok = unsafe {
-                    ioctl(file.as_raw_fd(), EVIOCGBIT_EV, bits.as_mut_ptr() as *mut c_void) >= 0
-                };
-                let has_key = ok && (bits[0] & (1 << EV_KEY)) != 0;
-                let has_rel = ok && (bits[0] & (1 << EV_REL)) != 0;
-                let has_abs = ok && (bits[0] & (1 << EV_ABS)) != 0;
-                let is_mouse = has_rel || has_abs;
-                let is_keyboard = has_key && !has_rel && !has_abs;
-                if !is_keyboard && !is_mouse {
-                    continue;
-                }
-                has_keyboard |= is_keyboard;
-                has_mouse |= is_mouse;
-                devices.push(InputDevice {
-                    file,
-                    is_keyboard,
-                    is_mouse,
-                    name: path.display().to_string(),
-                });
-            }
-        }
-        Self {
-            devices,
-            has_keyboard,
-            has_mouse,
+        let mut input = Self {
+            devices: Vec::new(),
+            has_keyboard: false,
+            has_mouse: false,
+            touchpad_found: false,
+            touchpad_name: None,
             mouse_x: screen_w / 2,
             mouse_y: screen_h / 2,
             screen_w,
@@ -99,11 +107,79 @@ impl Input {
             left_down: false,
             dragging: false,
             drag_start: (0, 0),
-        }
+            last_rescan: Instant::now() - Duration::from_secs(5),
+        };
+        input.rescan();
+        input
     }
 
-    /// Reads all pending evdev events. Returns events tagged with device type.
-    pub fn poll_events(&mut self) -> Vec<(bool, bool, Event)> {
+    /// Open new /dev/input/event* devices and drop ones that disappeared.
+    /// Real laptops enumerate devices at boot; QEMU tests hotplug uinput
+    /// touchpads/keyboards/lid switches after the desktop starts.
+    pub fn rescan(&mut self) {
+        self.last_rescan = Instant::now();
+        self.devices.retain(|d| Path::new(&d.path).exists());
+        let existing: HashSet<String> = self.devices.iter().map(|d| d.path.clone()).collect();
+        let mut paths: Vec<_> = Vec::new();
+        if let Ok(entries) = std::fs::read_dir("/dev/input") {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let is_event = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.starts_with("event"))
+                    .unwrap_or(false);
+                if is_event {
+                    paths.push(path);
+                }
+            }
+        }
+        paths.sort();
+        for path in paths {
+            let path_str = path.display().to_string();
+            if existing.contains(&path_str) {
+                continue;
+            }
+            let file = match OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(&path) {
+                Ok(f) => f,
+                Err(_) => continue,
+            };
+            let key_bits = evdev_bits(&file, EV_KEY, KEY_MAX_BYTES);
+            let rel_bits = evdev_bits(&file, EV_REL, SMALL_BITS_BYTES);
+            let abs_bits = evdev_bits(&file, EV_ABS, SMALL_BITS_BYTES);
+            let sw_bits = evdev_bits(&file, EV_SW, SMALL_BITS_BYTES);
+            let has_key = any_bit(&key_bits);
+            let has_rel = any_bit(&rel_bits);
+            let has_abs = any_bit(&abs_bits);
+            let has_sw = any_bit(&sw_bits);
+            let name = input_name(&path);
+            let touchpad = has_abs && is_touchpad_name(&name);
+            let kind = if touchpad {
+                DeviceKind::Touchpad
+            } else if has_rel || has_abs {
+                DeviceKind::Mouse
+            } else if has_sw && !has_key && !has_rel && !has_abs {
+                DeviceKind::Switch
+            } else if has_key {
+                DeviceKind::Keyboard
+            } else {
+                continue;
+            };
+            if kind == DeviceKind::Touchpad {
+                self.touchpad_found = true;
+                self.touchpad_name = Some(if name.is_empty() { "Touchpad".to_string() } else { name.clone() });
+            }
+            self.devices.push(InputDevice { file, path: path_str, kind, name });
+        }
+        self.has_keyboard = self.devices.iter().any(|d| d.kind == DeviceKind::Keyboard);
+        self.has_mouse = self.devices.iter().any(|d| matches!(d.kind, DeviceKind::Mouse | DeviceKind::Touchpad));
+    }
+
+    /// Reads all pending evdev events. Returns events tagged with device kind.
+    pub fn poll_events(&mut self) -> Vec<(DeviceKind, Event)> {
+        if self.last_rescan.elapsed() >= Duration::from_millis(300) {
+            self.rescan();
+        }
         let mut out = Vec::new();
         let mut buf = [0u8; 24 * 64];
         for device in &mut self.devices {
@@ -119,7 +195,7 @@ impl Input {
                             let value = i32::from_ne_bytes([
                                 chunk[20], chunk[21], chunk[22], chunk[23],
                             ]);
-                            out.push((device.is_keyboard, device.is_mouse, Event { kind, code, value }));
+                            out.push((device.kind, Event { kind, code, value }));
                             offset += 24;
                         }
                         if n < buf.len() {

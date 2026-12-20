@@ -1,4 +1,4 @@
-Welcome to Rigel 0.21!
+Welcome to Rigel 0.22!
 This is the Edit app. Type here and press Ctrl+S to save.
 The Terminal is a real terminal emulator: run vim, htop, less, fzf, tmux, nano and full-screen Claude Code or Codex.
 Network is OFF by default. Use the NET OFF badge or run: rigel-net on

@@ -69,7 +69,7 @@ fi
 echo "==> Running archiso mkarchiso ($(mkarchiso -h 2>&1 | head -1 || true))"
 mkarchiso -v -w "$WORK" -o "$OUT" "$PROFILE"
 
-ISO="$OUT/rigel-arch-0.21-x86_64.iso"
+ISO="$OUT/rigel-arch-0.22-x86_64.iso"
 if [[ ! -f "$ISO" ]]; then
     ISO="$(find "$OUT" -maxdepth 1 -name '*.iso' -print -quit)"
 fi

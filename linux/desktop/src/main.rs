@@ -11,6 +11,7 @@ mod app;
 mod gfx;
 mod input;
 mod install;
+mod laptop;
 mod pty;
 mod setup;
 mod store;
@@ -25,6 +26,7 @@ use std::time::{Duration, Instant};
 
 use app::{App, EditBuffer, Kind, log_line, version};
 use gfx::{Canvas, Framebuffer, Rect, find_framebuffer, write_ppm};
+use input::DeviceKind;
 use pty::PtyShell;
 
 const F_GETFL: c_int = 3;
@@ -342,13 +344,23 @@ fn run_desktop(fb_arg: Option<&str>, serial_input: bool, force_setup: bool, forc
             log_line("Rigel desktop: exit requested");
             return 0;
         }
-        // Keyboard and mouse evdev events.
+        // Keyboard, mouse, touchpad and lid-switch evdev events.
         let events = app.input.as_mut().map(|i| i.poll_events()).unwrap_or_default();
-        for (is_keyboard, is_mouse, event) in events {
-            if is_mouse {
-                app.handle_pointer_event(&event);
-            } else if is_keyboard && event.kind == 1 {
-                app.handle_key_event(event.code, event.value);
+        app.sync_input_state();
+        for (kind, event) in events {
+            match kind {
+                DeviceKind::Mouse => app.handle_pointer_event(&event),
+                DeviceKind::Touchpad => app.handle_touchpad_event(&event),
+                DeviceKind::Keyboard => {
+                    if event.kind == 1 {
+                        app.handle_key_event(event.code, event.value);
+                    }
+                }
+                DeviceKind::Switch => {
+                    if event.kind == 5 {
+                        app.handle_switch_event(event.code, event.value);
+                    }
+                }
             }
         }
         // Serial fallback input.

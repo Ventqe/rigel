@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Headless QEMU acceptance test for the Rigel 0.21 "Store and Browser" installer.
+# Headless QEMU acceptance test for the Rigel 0.22 "Laptop Hardware Pass" installer.
 #
 # Usage:
 #   scripts/install_test.sh                         # test build/rigel-arch.iso (build if missing)
@@ -31,7 +31,7 @@ if [[ "${RIGEL_REBUILD_ARCH:-0}" == "1" ]]; then
         echo "FAIL: missing executable scripts/build_arch_iso.sh" >&2
         exit 1
     fi
-    echo "==> Rebuilding Rigel 0.21 Arch ISO"
+    echo "==> Rebuilding Rigel 0.22 Arch ISO"
     if ! "$ROOT/scripts/build_arch_iso.sh"; then
         echo "FAIL: scripts/build_arch_iso.sh failed" >&2
         exit 1
@@ -45,7 +45,7 @@ elif [[ ! -f "$ISO" ]]; then
         echo "FAIL: missing $ISO and scripts/build_arch_iso.sh is not executable" >&2
         exit 1
     fi
-    echo "==> Missing $ISO; building Rigel 0.21 Arch ISO"
+    echo "==> Missing $ISO; building Rigel 0.22 Arch ISO"
     if ! "$ROOT/scripts/build_arch_iso.sh"; then
         echo "FAIL: scripts/build_arch_iso.sh failed" >&2
         exit 1
@@ -57,11 +57,11 @@ if [[ ! -f "$ISO" ]]; then
     exit 1
 fi
 
-echo "==> Running headless Rigel 0.21 install/reboot QEMU acceptance test (SeaBIOS + UEFI)"
+echo "==> Running headless Rigel 0.22 install/reboot QEMU acceptance test (SeaBIOS + UEFI)"
 python3 "$ROOT/tests/arch_install_test.py"
 status=$?
 if [[ $status -eq 0 ]]; then
-    echo "PASS: Rigel 0.21 installed to disk images under SeaBIOS and UEFI, booted from disk twice per mode, encrypted home and persistence verified"
+    echo "PASS: Rigel 0.22 installed to disk images under SeaBIOS and UEFI, booted from disk twice per mode, encrypted home and persistence verified"
 else
     echo "FAIL: Rigel install QEMU test exited with status $status" >&2
 fi

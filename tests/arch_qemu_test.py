@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless QEMU acceptance test for the Rigel 0.21 "Store and Browser" live ISO.
+"""Headless QEMU acceptance test for the Rigel 0.22 "Laptop Hardware Pass" live ISO.
 
 The real ISO (build/rigel-arch.iso) is booted twice from CD-ROM with no
 writable hard disk:
@@ -750,7 +750,7 @@ def wait_for_desktop_screenshot(
 
 
 # ---------------------------------------------------------------------------
-# Rigel 0.21 setup wizard and Terminal helpers (real QEMU monitor/evdev input + test hooks)
+# Rigel 0.22 setup wizard and Terminal helpers (real QEMU monitor/evdev input + test hooks)
 # ---------------------------------------------------------------------------
 
 def send_monitor_key(monitor: QemuMonitor, key: str, delay: float = 0.28) -> None:
@@ -1449,7 +1449,7 @@ def run_wizard_checks(
     )
     capture_screen(monitor, workdir, wiz("terminal"))
 
-    # F2. Real interactive Terminal checks (Rigel 0.21 "Store and Browser"):
+    # F2. Real interactive Terminal checks (Rigel 0.22 "Laptop Hardware Pass"):
     #     full-screen programs, raw keys, colours, scrollback, copy/paste,
     #     bracketed paste, mouse reporting, agent TUIs and resize.
     run_terminal_checks(serial, monitor, state, checks, workdir, mode)
@@ -1496,12 +1496,12 @@ def run_wizard_checks(
         hash_a + "\n---\n" + hash_b,
     )
 
-    # Fresh 0.21 desktop screenshot after the second session (wizard skipped).
+    # Fresh 0.22 desktop screenshot after the second session (wizard skipped).
     wait_for_desktop_screenshot(monitor, workdir, checks, mode, desktop_png)
     _, _, desktop_rgb = parse_ppm((workdir / "desktop.ppm").read_bytes())
     diff = image_diff_fraction(welcome["rgb"], desktop_rgb)
     checks.require(
-        f"fresh 0.21 desktop screenshot is normal desktop without wizard overlay (pixel diff {diff:.2%} from Welcome)",
+        f"fresh 0.22 desktop screenshot is normal desktop without wizard overlay (pixel diff {diff:.2%} from Welcome)",
         diff > 0.05,
     )
 
@@ -2320,25 +2320,25 @@ def run_mode(
         os_text = strip_terminal_noise(os_chunk)
         os_ok = (
             re.search(r'(?m)^NAME="Rigel"$', os_text) is not None
-            and re.search(r'(?m)^PRETTY_NAME="Rigel 0\.21"$', os_text) is not None
+            and re.search(r'(?m)^PRETTY_NAME="Rigel 0\.22"$', os_text) is not None
             and re.search(r"(?m)^ID=rigel$", os_text) is not None
             and re.search(r'(?m)^ID_LIKE="?arch"?$', os_text) is not None
-            and re.search(r'(?m)^VERSION_ID="0\.21"$', os_text) is not None
-            and re.search(r'(?m)^VERSION="0\.21', os_text) is not None
+            and re.search(r'(?m)^VERSION_ID="0\.22"$', os_text) is not None
+            and re.search(r'(?m)^VERSION="0\.22', os_text) is not None
         )
         missing_os = [
             needle
             for needle in (
                 'NAME="Rigel"',
-                'PRETTY_NAME="Rigel 0.21"',
+                'PRETTY_NAME="Rigel 0.22"',
                 "ID=rigel",
                 "ID_LIKE=arch",
-                'VERSION_ID="0.21"',
+                'VERSION_ID="0.22"',
             )
             if needle not in os_text
         ]
         checks.require(
-            'os-release is NAME="Rigel", PRETTY_NAME="Rigel 0.21", ID=rigel, ID_LIKE=arch, VERSION_ID="0.21"',
+            'os-release is NAME="Rigel", PRETTY_NAME="Rigel 0.22", ID=rigel, ID_LIKE=arch, VERSION_ID="0.22"',
             os_ok,
             f"missing: {missing_os}\n{os_text}",
         )
@@ -2523,7 +2523,7 @@ def run_mode(
             version_text,
         )
 
-        # 7b. Rigel 0.21 installer commands exist and the disk list excludes the live CD.
+        # 7b. Rigel 0.22 installer commands exist and the disk list excludes the live CD.
         chunk = serial.run_command(
             "printf 'INSTALL_HELP_RC=%s\\n' \"$(/usr/bin/rigel-install --help >/dev/null 2>&1; echo $?)\"; "
             "printf 'APPLY_HELP_RC=%s\\n' \"$(/usr/bin/rigel-install-apply --help >/dev/null 2>&1; echo $?)\"; "
@@ -2750,7 +2750,7 @@ def main() -> int:
         print("FAIL: failed checks: " + "; ".join(failed), file=sys.stderr)
         return 1
     print(
-        f"\nPASS: Rigel 0.21 Store and Browser ISO booted under SeaBIOS and UEFI in headless QEMU; "
+        f"\nPASS: Rigel 0.22 Laptop Hardware Pass ISO booted under SeaBIOS and UEFI in headless QEMU; "
         f"{passed} checks passed across BIOS and UEFI, desktop screenshots saved"
     )
     return 0

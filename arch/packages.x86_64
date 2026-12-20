@@ -1,4 +1,4 @@
-# Rigel 0.21 "Store and Browser" live image packages.
+# Rigel 0.22 "Laptop Hardware Pass" live image packages.
 # One package name per line. The build script installs these into the live
 # root filesystem with pacman from the standard Arch repositories.
 #
@@ -28,13 +28,31 @@ npm
 python
 openssh
 sudo
-# Network: interface management and the on-demand DHCP client.
-# No NetworkManager and no automatically started network daemon.
+# Network: interface management, Wi-Fi and the on-demand DHCP client.
+# No NetworkManager and no automatically started network daemon: iwd is only
+# started by the desktop Wi-Fi picker via rigel-wifi, and the network stays OFF
+# at boot.
 iproute2
 dhcpcd
+iwd
+iw
+# Wi-Fi picker QEMU test: simulated access point on mac80211_hwsim.
+hostapd
+# Hardware keys and brightness/volume OSD helpers.
+brightnessctl
+alsa-utils
+# Laptop hardware firmware: Intel, AMD and common Broadcom/Realtek/MediaTek
+# Wi-Fi, Bluetooth and graphics firmware.
+linux-firmware
+linux-firmware-intel
+linux-firmware-amdgpu
+linux-firmware-radeon
+linux-firmware-nvidia
+linux-firmware-atheros
+linux-firmware-broadcom
+linux-firmware-realtek
+linux-firmware-mediatek
 # The Rigel Setup wizard installs coding profiles and agents on demand.
-# linux-firmware is left out of the live image for now to keep it small.
-# Wi-Fi and laptop firmware support is tracked for a later milestone.
 
 # Rigel Browser: our Rust browser on the WebKitGTK 4.1 engine (GTK 3).
 # Firefox stays in the image as the fallback browser for sites that fail.

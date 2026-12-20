@@ -29,10 +29,16 @@ install -m 644 /usr/share/rigel/mirrorlist /etc/pacman.d/mirrorlist
 printf 'uninitialized\n' > /etc/machine-id
 chmod 444 /etc/machine-id
 
-chmod 755 /usr/bin/rigel-net /usr/bin/rigel-desktop /usr/bin/rigel-browser /usr/bin/rigel-setup /usr/bin/rigel-setup-apply /usr/bin/rigel-install /usr/bin/rigel-install-apply /usr/bin/rigel-store /home/rigel/hello.sh 2>/dev/null || true
+chmod 755 /usr/bin/rigel-net /usr/bin/rigel-wifi /usr/bin/rigel-hw /usr/bin/rigel-desktop /usr/bin/rigel-browser /usr/bin/rigel-setup /usr/bin/rigel-setup-apply /usr/bin/rigel-install /usr/bin/rigel-install-apply /usr/bin/rigel-store /home/rigel/hello.sh 2>/dev/null || true
+# Saved Wi-Fi credentials live here (iwd writes them mode 0600); iwd is NOT
+# enabled at boot and the network stays OFF until the Wi-Fi picker starts it.
+mkdir -p /var/lib/iwd
+chmod 700 /var/lib/iwd
 chmod 440 /etc/sudoers.d/10-rigel-live
 chmod 600 /etc/shadow /etc/gshadow
 chmod 644 /etc/passwd /etc/group
+chmod 644 /etc/iwd/main.conf /etc/udev/rules.d/70-rigel-wakeup.rules 2>/dev/null || true
+chmod 440 /etc/sudoers.d/10-rigel-helpers 2>/dev/null || true
 chmod 755 /root 2>/dev/null || true
 
 # Make sure the live desktop and serial rescue gettys are enabled.

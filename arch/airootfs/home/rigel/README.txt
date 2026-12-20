@@ -1,4 +1,4 @@
-Rigel 0.21 - "Store and Browser"
+Rigel 0.22 - "Laptop Hardware Pass"
 a private OS for people who code.
 
 This is a live Arch Linux system with the Rigel desktop.

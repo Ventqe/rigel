@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless QEMU acceptance test for Rigel Browser in the Rigel 0.21 Arch ISO.
+"""Headless QEMU acceptance test for Rigel Browser in the Rigel 0.22 Arch ISO.
 
 Boots the real ISO (build/rigel-arch.iso) under SeaBIOS only, with QEMU user
 networking attached but Rigel networking OFF at boot, then drives the root
