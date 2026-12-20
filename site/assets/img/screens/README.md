@@ -1,16 +1,20 @@
 # Real screenshots
 
-All captures on the site are real QEMU captures copied from the Rigel repository, branch `main`, commit `822ad81`. Each is 1280 x 800 PNG.
+All 10 captures on the site are real QEMU captures copied from the Rigel repository, branch `mono`, commit `a9021c816e65942527ab98923c22be5297ca7105`, folder `docs/assets`. Each is a 1280 x 800 PNG. They show the monochrome black and white GUI restyle on branch `mono`; `main` is still Rigel 0.21.
 
-| File | Source on `main` | Used by | Note |
-| --- | --- | --- | --- |
-| `rigel-desktop.png` | `docs/assets/rigel-desktop.png` | Hero, FIG. 01. Rigel 0.18 desktop. | Top bar reads 0.18. |
-| `rigel-terminal-vim.png` | `docs/assets/rigel-terminal-vim.png` | Real Terminal, FIG. 05. | Top bar reads 0.20. Current in 0.21. |
-| `rigel-terminal-htop.png` | `docs/assets/rigel-terminal-htop.png` | Real Terminal, FIG. 06. | Top bar reads 0.20. Current in 0.21. |
-| `rigel-setup.png` | `docs/assets/rigel-setup.png` | Setup and install, FIG. 07. Rigel Setup step 1 of 6. | 0.18 capture, kept in 0.21. |
-| `rigel-store.png` | `docs/assets/rigel-store.png` | Store, FIG. 08. Store window after installing ripgrep. | Top bar in the image reads 0.18. Store ships in 0.21. |
-| `rigel-browser.png` | `docs/assets/rigel-browser.png` | Browser, FIG. 09. Browser on https://example.com. | QEMU under Xvfb, because the current desktop has no display server. |
+| File | Source on `mono` | What it shows |
+| --- | --- | --- |
+| `rigel-desktop.png` | `docs/assets/rigel-desktop.png` | Rigel 0.21 desktop, top bar with NET OFF, Terminal, Files and Edit. |
+| `rigel-terminal-vim.png` | `docs/assets/rigel-terminal-vim.png` | vim in the Rigel Terminal, top bar shows NET ON. |
+| `rigel-terminal-htop.png` | `docs/assets/rigel-terminal-htop.png` | htop in the Rigel Terminal, top bar shows NET ON. |
+| `rigel-setup-welcome.png` | `docs/assets/rigel-setup-welcome.png` | Rigel Setup, step 1 of 6, Welcome to Rigel 0.21 Ready to Code. |
+| `rigel-setup.png` | `docs/assets/rigel-setup.png` | Rigel Setup, step 2 of 6, Network choice, Keep it offline selected. |
+| `rigel-installer.png` | `docs/assets/rigel-installer.png` | Rigel Install, step 4 of 5, Ready to install, encrypted home summary. |
+| `rigel-store.png` | `docs/assets/rigel-store.png` | Rigel Store after installing ripgrep, 54 apps, Written in Rust and Installed. |
+| `rigel-browser-start.png` | `docs/assets/rigel-browser-start.png` | Rigel Browser start page: Private by default. |
+| `rigel-browser-offline.png` | `docs/assets/rigel-browser-offline.png` | Rigel Browser Network is off page for https://example.com. |
+| `rigel-browser.png` | `docs/assets/rigel-browser.png` | Rigel Browser on https://example.com, under Xvfb. |
 
-The top bar sketch, command sheet and example output panes are HTML, CSS or labelled example output, not screenshots.
+The command sheet and example output panes are HTML, CSS or labelled example output, not screenshots.
 
-To refresh a capture, copy the newer file from `docs/assets/` on `main` over the matching PNG and update the alt text and caption if the visible version changes.
+To refresh a capture, copy the newer file from `docs/assets/` on the matching branch over the matching PNG, then update the alt text and caption if the visible version changes.
