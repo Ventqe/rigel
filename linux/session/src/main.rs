@@ -1,6 +1,6 @@
 //! Rigel display session components.
 //!
-//!   rigel-shell app --app terminal|files|edit|store|setup|install [--file PATH] [--force]
+//!   rigel-shell app --app terminal|files|edit|store|settings|setup|install [--file PATH] [--force]
 //!   rigel-shell panel          persistent top bar, launcher menu and toasts
 //!   rigel-shell lock           lock screen (ext-session-lock + PAM)
 //!   rigel-shell menu           ask the running panel to toggle the app menu
@@ -26,6 +26,8 @@ mod setup;
 mod install;
 #[path = "../../desktop/src/app.rs"]
 mod app;
+#[path = "../../desktop/src/laptop.rs"]
+mod laptop;
 
 mod activate;
 mod appwindow;
@@ -50,7 +52,7 @@ fn usage() {
     println!("Usage:");
     println!("  rigel-shell panel");
     println!("  rigel-shell activate APP_ID");
-    println!("  rigel-shell app --app terminal|files|edit|store|setup|install [--file PATH] [--force]");
+    println!("  rigel-shell app --app terminal|files|edit|store|settings|setup|install [--file PATH] [--force]");
     println!("  rigel-shell lock");
     println!("  rigel-shell menu");
     println!("  rigel-shell notify TEXT");

@@ -384,11 +384,48 @@ level with battery status shown.
 
 ---
 
-## M23: Agent hub and signed packs
+## M23: Real display session (Wayland + labwc) (complete in 0.23)
+
+**Size:** Medium
+
+**Status:** complete in 0.23 and verified in QEMU under SeaBIOS and UEFI;
+physical GPU/input/multi-monitor/suspend/audio checks are still needed. See
+`docs/ROUND23.md` and `docs/ROUND-DISPLAY.md` for the stack, test counts, ISO
+values and real-hardware gaps.
+
+**Goal:** Replace the single framebuffer `rigel-desktop` program as the normal
+boot target with a real Wayland graphics session while keeping the 0.22 laptop
+features inside it.
+
+- Done in 0.23: **labwc 0.20** (wlroots) compositor on DRM/KMS with GPU GLES2
+  or Mesa software rendering (`kms_swrast`/pixman fallback), and safe fallback
+  to the framebuffer desktop when no usable `/dev/dri` node exists.
+- Done in 0.23: the Rigel apps (Terminal, Files, Edit, Store, Setup, Installer,
+  Settings) and Rigel Browser run as real Wayland toplevel windows; move,
+  resize, minimise, close, focus, Alt+Tab, Alt+1..6, Win+D, Win+L and
+  Ctrl+Alt+L work.
+- Done in 0.23: persistent top bar with Rigel wordmark/version, Menu, Terminal,
+  Files, Edit, Store, Settings and Browser buttons, clock, NET OFF/ON badge,
+  battery badge, launcher and toasts. Square corners, graphite/teal palette.
+- Done in 0.23: ext-session-lock screen lock (`rigel-lock` → `rigel-shell
+  lock`) with PAM password check; system-sleep hook locks before and after
+  suspend; lid close suspends through logind (`rigel-lid.conf`).
+- Done in 0.23: 0.22 features kept in the real session: Settings window
+  (Wi-Fi picker + Touchpad toggles via `Alt+6` / top bar), touchpad settings
+  applied to the labwc/libinput config and reloaded with SIGHUP, battery badge
+  from `/sys/class/power_supply`, brightness/volume OSD from the real keys,
+  laptop state hook, and lock state.
+- Limits: QEMU virtio-gpu uses software rendering; real GPU GLES2/DMA-BUF,
+  physical keyboards/touchpads, multiple monitors, real suspend/resume,
+  battery hardware and audio output are untested; no XWayland is installed.
+
+---
+
+## M24: Agent hub and signed packs
 
 **Size:** Large
 
-**Status: planned after the 0.22 laptop hardware pass and its physical-laptop
+**Status: planned after the 0.23 display session and physical-laptop
 verification, before 1.0.**
 
 **Goal:** Make coding agents and tool packs easy to discover and update

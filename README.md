@@ -14,23 +14,26 @@ graphite-and-teal top bar, launcher, toasts and lock screen, and the Rigel
 apps (a real VT/xterm-compatible Terminal, a real file browser, a real text
 editor, Store, Setup, Installer and Rigel Browser) as real windows. The old
 single-program framebuffer desktop remains as a safe fallback. See
-[docs/ROUND-DISPLAY.md](docs/ROUND-DISPLAY.md) for the stack and limits.
+[docs/ROUND23.md](docs/ROUND23.md) and [docs/ROUND-DISPLAY.md](docs/ROUND-DISPLAY.md) for the stack and limits.
 
 Rigel is an early hobby OS. It installs to a disk and boots in QEMU under BIOS
 and UEFI today; it is not a daily-driver or hardened system yet.
 
-**Current release: Rigel 0.22 "Laptop Hardware Pass"** - built on 0.21
-"Store and Browser" (`main` at `822ad81`). Rigel 0.22 adds the laptop hardware
-pass: `linux-firmware` and common Intel, AMD, NVIDIA, Atheros, Broadcom,
-Realtek and MediaTek Wi-Fi/Bluetooth/graphics firmware packages; a desktop
-**Wi-Fi picker** in the new **Settings** window (`Alt+6`) built on **iwd** for
-WPA/L2 with `dhcpcd` for IPv4/DNS (networking stays OFF at boot until the
-picker or `rigel-net` turns it on); touchpad support with tap-to-click,
-two-finger scroll and Natural scroll on by default plus persisted toggles;
-brightness and volume on-screen indicators; lid-close suspend with a password
-lock screen after resume; and a top-bar battery/power indicator with percent
-and charging state. QEMU tests cover all of it; physical-laptop verification
+**Current release: Rigel 0.23 "Real Display Session"** - built on 0.22
+"Laptop Hardware Pass" (`97908cb`). Rigel 0.23 lands the real Wayland display
+session on `main`: the normal boot target is **labwc 0.20** (wlroots) on
+DRM/KMS with GPU or software rendering, a persistent graphite/teal top bar
+(Menu, Terminal, Files, Edit, Store, Settings, Browser, clock, NET badge,
+battery), launcher, toasts and ext-session-lock lock screen, with the Rigel
+apps and Rigel Browser as real Wayland windows. The single-program framebuffer
+desktop remains as a safe fallback when no usable `/dev/dri` node exists. All
+0.22 laptop features work inside the real session: the Settings window
+(`Alt+6`) with Wi-Fi picker and touchpad toggles applied to labwc/libinput,
+top-bar battery indicator, brightness/volume on-screen indicators, lid-close
+suspend with lock, and the laptop state hook. QEMU tests cover it under BIOS
+and UEFI; physical GPU, input, multi-monitor, suspend and audio verification
 is still listed plainly below.
+
 
 The 0.21 **Rigel Store** (a private 54-app store window and `rigel-store` CLI
 with real `pacman` install/remove), **Rigel Browser** (a separate Rust browser
@@ -65,6 +68,30 @@ redrawn without flicker.*
 
 *Fresh Rigel desktop: Terminal on a real bash pty, Files, Edit and the NET OFF
 badge.*
+
+## What Rigel 0.23 "Real Display Session" is
+
+- **Real Wayland session:** `rigel-session` starts labwc on DRM/KMS with a
+  writable copy of `/etc/rigel/labwc`, retries with Mesa software rendering
+  (`kms_swrast`/pixman), and falls back to `rigel-desktop` without DRM.
+- **Real windows:** Rigel Terminal, Files, Edit, Store, Settings, Setup,
+  Installer and Browser are GTK/WebKitGTK toplevels with Rigel-drawn title
+  bars, focus, minimise, move/resize and labwc keybindings (`Alt+Tab`,
+  `Alt+F4`, `Alt+1..6`, `Win+D`, `Win+L`, `Ctrl+Alt+L`).
+- **Top bar, launcher and lock:** square-corner monochrome/graphite-teal top
+  bar with wordmark/version and Settings/Browser buttons, launcher, toasts and
+  ext-session-lock password lock (`rigel-lock` → `rigel-shell lock`).
+- **0.22 inside the session:** Settings Wi-Fi picker (networking still OFF at
+  boot; opening Settings starts the scan), touchpad tap/two-finger/Natural
+  toggles rewritten into the runtime labwc touchpad category and reloaded with
+  SIGHUP, battery badge, brightness/volume OSD from the real keys, lid-close
+  suspend through logind and system-sleep lock hook.
+- **Honest limits:** QEMU uses software rendering only; real GPU GLES2/DMA-BUF,
+  physical keyboards/touchpads, multiple monitors, real suspend/resume,
+  battery hardware and audio output are untested; no XWayland is installed.
+
+Detailed release notes, test counts and ISO values:
+[docs/ROUND23.md](docs/ROUND23.md).
 
 ## What Rigel 0.22 "Laptop Hardware Pass" is
 
@@ -561,7 +588,8 @@ you can also run `sudo mkarchiso -v -w work -o out arch`; that direct
 root-host path was not tested here.
 
 Exact version, build details, package changes and ISO details: see
-[docs/ROUND22.md](docs/ROUND22.md). The 0.22 ISO is built to
+[docs/ROUND23.md](docs/ROUND23.md) (0.22 details: [docs/ROUND22.md](docs/ROUND22.md)).
+The 0.23 ISO is built to
 `build/rigel-arch.iso`; ISO files are never committed (`.gitignore` excludes
 `*.iso`). The local ISO size and SHA-256 are printed by the build script and
 can be checked with `sha256sum build/rigel-arch.iso`; the verified values are
@@ -584,7 +612,7 @@ work:
 
 See [docs/ROUND16.md](docs/ROUND16.md). The shared Rust desktop reads the
 version from `/etc/os-release`; the setup wizard and installer are disabled
-when the version is not 0.18, 0.19, 0.20, 0.21 or 0.22, so a rebuilt 0.16 image
+when the version is not 0.18, 0.19, 0.20, 0.21, 0.22 or 0.23, so a rebuilt 0.16 image
 still identifies as Rigel 0.16 and does not show them.
 
 ### Research prototype: own-kernel Aegis (milestones 1 to 15)
@@ -607,7 +635,7 @@ cargo test -p aegis --test heap_alloc --offline
 
 ## Tests
 
-### Desktop, Terminal, Store and Laptop unit tests (0.22)
+### Desktop, Terminal, Store and Laptop unit tests (0.23)
 
 The VT parser and screen model in `linux/desktop/src/vt.rs` has **28** host
 unit tests that run without QEMU. They cover cursor movement and addressing,
@@ -626,8 +654,9 @@ power-supply rule and helper key/value parsing.
 cargo test --manifest-path linux/desktop/Cargo.toml
 ```
 
-Result on the 0.22 tree: **44 passed; 0 failed** (28 Terminal/VT + 10 Store +
-6 Laptop), exit 0. Full details are in [docs/ROUND22.md](docs/ROUND22.md).
+Result on the 0.23 merged tree: **44 passed; 0 failed** (28 Terminal/VT + 10 Store +
+6 Laptop), exit 0. Browser unit tests: **32 passed; 0 failed**. See
+[docs/ROUND23.md](docs/ROUND23.md).
 
 ### Live ISO test
 

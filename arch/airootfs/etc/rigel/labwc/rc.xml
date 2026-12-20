@@ -47,6 +47,9 @@
     <keybind key="A-5">
       <action name="Execute" command="/usr/bin/rigel-shell app --app store" />
     </keybind>
+    <keybind key="A-6">
+      <action name="Execute" command="/usr/bin/rigel-shell app --app settings" />
+    </keybind>
     <keybind key="W-Return">
       <action name="Execute" command="/usr/bin/rigel-shell app --app terminal" />
     </keybind>
@@ -71,6 +74,12 @@
     <keybind key="XF86AudioMute">
       <action name="Execute" command="/usr/bin/rigel-volume mute" />
     </keybind>
+    <keybind key="XF86MonBrightnessUp">
+      <action name="Execute" command="/usr/bin/rigel-brightness up" />
+    </keybind>
+    <keybind key="XF86MonBrightnessDown">
+      <action name="Execute" command="/usr/bin/rigel-brightness down" />
+    </keybind>
   </keyboard>
   <mouse>
     <default />
@@ -82,8 +91,14 @@
     <device category="default">
       <accelProfile>flat</accelProfile>
       <pointerSpeed>0.0</pointerSpeed>
-      <naturalScroll>no</naturalScroll>
+    </device>
+    <!-- Touchpad defaults match the 0.22 Settings defaults. rigel-input-apply
+         rewrites these values from ~/.config/rigel/input.conf and reloads
+         labwc with SIGHUP when a toggle is changed in Settings. -->
+    <device category="touchpad">
       <tap>yes</tap>
+      <naturalScroll>yes</naturalScroll>
+      <scrollMethod>twofinger</scrollMethod>
     </device>
   </libinput>
   <windowRules>
@@ -95,6 +110,7 @@
     <windowRule identifier="rigel-files" serverDecoration="no" />
     <windowRule identifier="rigel-edit" serverDecoration="no" />
     <windowRule identifier="rigel-store" serverDecoration="no" />
+    <windowRule identifier="rigel-settings" serverDecoration="no" />
     <!-- Initial geometry keeps the classic Rigel desktop layout at 1280x800. -->
     <windowRule identifier="rigel-terminal" matchOnce="true">
       <action name="ResizeTo" width="590" height="370" />
@@ -111,6 +127,10 @@
     <windowRule identifier="rigel-store" matchOnce="true">
       <action name="ResizeTo" width="1216" height="696" />
       <action name="MoveTo" x="32" y="58" />
+    </windowRule>
+    <windowRule identifier="rigel-settings" matchOnce="true">
+      <action name="ResizeTo" width="1000" height="640" />
+      <action name="MoveTo" x="140" y="100" />
     </windowRule>
     <windowRule identifier="rigel-setup" matchOnce="true">
       <action name="ResizeTo" width="1120" height="720" />

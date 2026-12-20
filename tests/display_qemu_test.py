@@ -207,6 +207,25 @@ def terminal_dump_has(serial: aqt.UnixSerial, state: dict, needle: str, timeout:
     return ok
 
 
+def read_laptop_state(serial: aqt.UnixSerial, state: dict, token: str, timeout: float = 8.0) -> str:
+    serial.run_command(
+        f"rm -f /tmp/rigel-laptop-state.txt; printf '{token}\\n' > /tmp/rigel-laptop-state.request",
+        state["next"],
+    )
+    state["next"] += 1
+    deadline = time.time() + timeout
+    text = ""
+    while time.time() < deadline:
+        time.sleep(0.3)
+        text = aqt.clean_text(
+            serial.run_command("cat /tmp/rigel-laptop-state.txt 2>/dev/null || true", state["next"], timeout=6.0)
+        )
+        state["next"] += 1
+        if "LOCKED=" in text and "TOUCHPAD_FOUND=" in text:
+            return text
+    return text
+
+
 def dismiss_setup(monitor: aqt.QemuMonitor, serial: aqt.UnixSerial, state: dict, checks: aqt.Checks) -> None:
     opened = wait_log(serial, state, "Rigel Setup: opened", 15.0)
     skipped = log_count(serial, state, "Rigel Setup: skipped")
@@ -525,6 +544,90 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
             f"toast_diff={toast_diff}",
         )
 
+        # 4b. 0.22 laptop features inside the real Wayland session: Settings
+        # window (Wi-Fi picker + touchpad), laptop state hook, brightness OSD
+        # and touchpad settings applied to labwc/libinput.
+        volume_osd = wait_log(serial, state, "Rigel OSD: volume", 5.0)
+        checks.require(
+            "the volume key drives the 0.22 on-screen volume indicator through rigel-hw",
+            volume_osd,
+            aqt.desktop_log_tail(serial, state, 25),
+        )
+        serial.run_command(
+            "su - rigel -c '/usr/bin/rigel-brightness up' >/dev/null 2>&1; true", state["next"]
+        )
+        state["next"] += 1
+        brightness_osd = wait_log(serial, state, "Rigel OSD: brightness", 8.0)
+        checks.require(
+            "the brightness key path shows the 0.22 on-screen brightness indicator",
+            brightness_osd,
+            aqt.desktop_log_tail(serial, state, 25),
+        )
+        aqt.send_monitor_key(monitor, "alt-6", 1.0)
+        settings_open = wait_log(serial, state, "Rigel Settings: opened", 10.0)
+        settings_focus = wait_focus(serial, state, "rigel-settings", 8.0)
+        time.sleep(2.5)
+        settings_rgb, w, h, settings_shot = grab(
+            monitor, workdir, "settings", ASSETS / "rigel-session-settings.png"
+        )
+        settings_diff = region_diff(toast_rgb, settings_rgb, w, h, 0, 44, 1280, 800)
+        checks.require(
+            f"Alt+6 opens the Rigel Settings window (Wi-Fi picker + Touchpad) in the real session ({settings_diff} pixels drawn)",
+            settings_open
+            and settings_focus == "rigel-settings"
+            and settings_diff > 15000
+            and settings_shot.exists(),
+            f"opened={settings_open} focus={settings_focus} diff={settings_diff}\n"
+            + aqt.desktop_log_tail(serial, state, 25),
+        )
+        state_text = read_laptop_state(serial, state, "disp23-a")
+        checks.require(
+            "the laptop state hook reports battery, touchpad defaults (tap/two-finger/natural on), OSD and no Wi-Fi from the panel",
+            "LOCKED=0" in state_text
+            and "TOUCHPAD_FOUND=" in state_text
+            and "TAP_TO_CLICK=1" in state_text
+            and "TWO_FINGER_SCROLL=1" in state_text
+            and "NATURAL_SCROLL=1" in state_text
+            and "WIFI_CONNECTED=" in state_text
+            and "OSD_VISIBLE=" in state_text,
+            state_text,
+        )
+        # In Settings: Tab -> Touchpad pane, Down x2 -> Natural scroll, Space toggles it off.
+        aqt.send_monitor_key(monitor, "tab", 0.4)
+        aqt.send_monitor_key(monitor, "down", 0.3)
+        aqt.send_monitor_key(monitor, "down", 0.3)
+        aqt.send_monitor_key(monitor, "spc", 0.8)
+        toggle_log = wait_log(
+            serial, state, "Rigel touchpad: setting tap_to_click=1 two_finger_scroll=1 natural_scroll=0", 8.0
+        )
+        chunk = serial.run_command(
+            "printf 'CONF=%s\\n' \"$(grep natural_scroll /home/rigel/.config/rigel/input.conf 2>/dev/null)\"; "
+            "printf 'LABWC_ALIVE=%s\\n' \"$(pgrep -x labwc | head -n1)\"; "
+            "printf 'RCVAL=%s\\n' \"$(grep -A4 'category=\"touchpad\"' /run/user/1000/rigel/labwc/rc.xml 2>/dev/null | grep -m1 naturalScroll | tr -d ' ')\"",
+            state["next"],
+            timeout=8.0,
+        )
+        state["next"] += 1
+        chunk_text = aqt.clean_text(chunk)
+        checks.require(
+            "a touchpad toggle in Settings saves input.conf, updates the labwc/libinput config and reloads labwc",
+            toggle_log
+            and "natural_scroll=0" in chunk_text
+            and "LABWC_ALIVE=" in chunk_text
+            and aqt.parse_value(chunk, "LABWC_ALIVE") != ""
+            and "<naturalScroll>no</naturalScroll>" in chunk_text.replace(" ", ""),
+            chunk_text + "\n" + aqt.desktop_log_tail(serial, state, 20),
+        )
+        state_after = read_laptop_state(serial, state, "disp23-b")
+        checks.require(
+            "the laptop state hook reflects the new touchpad setting (NATURAL_SCROLL=0)",
+            "NATURAL_SCROLL=0" in state_after,
+            state_after,
+        )
+        # Close Settings so later steps start from the normal desktop.
+        aqt.send_monitor_key(monitor, "alt-f4", 0.8)
+        time.sleep(0.5)
+
         # 5. Lock screen: password required, wrong password rejected, unlock.
         serial.run_command("echo 'rigel:rigelpass' | chpasswd; printf 'PW_RC=%s\\n' $?", state["next"])
         state["next"] += 1
@@ -550,6 +653,12 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
             lock_diff > 20000 and dark_ok > 800 and lock_shot.exists() and lock_shot.stat().st_size > 5000,
             f"lock_diff={lock_diff} dark={dark_ok}",
         )
+        locked_state = read_laptop_state(serial, state, "disp23-lock")
+        checks.require(
+            "the laptop state hook reports LOCKED=1 while the ext-session-lock screen is active",
+            "LOCKED=1" in locked_state,
+            locked_state,
+        )
         aqt.type_monitor_text(monitor, "wrongpass", 0.12)
         aqt.send_monitor_key(monitor, "ret", 1.2)
         rejected = wait_log(serial, state, "Rigel lock: authentication failed", 8.0)
@@ -574,6 +683,13 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
             f"the login password unlocks the session and the desktop returns ({back_diff} pixels restored)",
             unlocked and back_diff > 20000,
             f"unlocked={unlocked} back_diff={back_diff}\n{aqt.desktop_log_tail(serial, state, 25)}",
+        )
+
+        unlocked_state = read_laptop_state(serial, state, "disp23-unlock")
+        checks.require(
+            "the laptop state hook reports LOCKED=0 after unlocking",
+            "LOCKED=0" in unlocked_state,
+            unlocked_state,
         )
 
         # 6. Second session: a completed setup file skips the wizard.

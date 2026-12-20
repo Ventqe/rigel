@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Rigel 0.22 "Laptop Hardware Pass" live ISO: build/rigel-arch.iso.
+# Build the Rigel 0.23 "Real Display Session" live ISO: build/rigel-arch.iso.
 #
 # The profile in arch/ is a standard archiso profile (bios.syslinux +
 # uefi.systemd-boot). On a normal Arch Linux host with root you can run:
@@ -180,7 +180,7 @@ export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 chroot "$R" /usr/bin/env PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" bash "$inner" /mnt/rigel
 ' _ "$ROOT"
 
-SRC_ISO="$ROOT/build/arch-out/rigel-arch-0.22-x86_64.iso"
+SRC_ISO="$ROOT/build/arch-out/rigel-arch-0.23-x86_64.iso"
 if [[ ! -f "$SRC_ISO" ]]; then
     SRC_ISO="$(find "$ROOT/build/arch-out" -maxdepth 1 -name '*.iso' -print -quit)"
 fi

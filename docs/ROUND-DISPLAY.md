@@ -194,3 +194,32 @@ is unchanged (`Rigel desktop ready`, `Rigel Setup: opened/skipped/step=*/closed/
 - **XWayland** is not installed; X11 apps (for example Firefox) need
   `xorg-xwayland` to show inside the session. Firefox remains in the menu
   and packages but was not run in this session.
+
+## 0.23 update: merged into main with the 0.22 laptop pass
+
+Rigel 0.23 "Real Display Session" is the release that lands this session on
+`main` on top of 0.22 "Laptop Hardware Pass". The Wayland stack above is
+unchanged in look and behaviour, with these additions:
+
+- Settings is a real Wayland window (`rigel-shell app --app settings`,
+  `Alt+6`, top bar or launcher) hosting the 0.22 Wi-Fi picker and Touchpad
+  pane. Opening Settings starts the Wi-Fi scan on a background thread; the
+  session still boots with networking OFF.
+- The persistent top bar keeps the 0.22 battery badge (hidden without a
+  battery/AC), and `rigel-brightness`/`rigel-volume` post OSD requests that the
+  panel turns into the 0.22 brightness/volume/mute on-screen indicator through
+  `rigel-hw`.
+- Touchpad toggles are written into the runtime labwc `<device
+  category="touchpad">` config by `rigel-input-apply` and reloaded with
+  SIGHUP.
+- `/etc/systemd/logind.conf.d/rigel-lid.conf` suspends on lid close and the
+  existing system-sleep hook locks before suspend and after resume;
+  `rigel-shell lock` answers the laptop state hook with `LOCKED=1`.
+- Each app process handles only its own helper files (Store, Setup, Install,
+  Terminal, panel), so helper files cannot be consumed by the wrong window.
+
+The updated test counts, ISO size/SHA-256, screenshots and remaining
+real-hardware limits are recorded in [ROUND23.md](ROUND23.md). In particular,
+`tests/display_qemu_test.py` now also checks the real-session Settings window,
+volume/brightness OSD logs, touchpad apply/reload, laptop state hook and lock
+state, and saves `docs/assets/rigel-session-settings.png`.

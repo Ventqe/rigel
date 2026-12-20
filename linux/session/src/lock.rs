@@ -10,6 +10,7 @@ use std::ffi::CString;
 use std::os::raw::{c_char, c_int, c_void};
 use std::process::Command;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gtk::glib;
 use gtk::glib::translate::{FromGlibPtrNone, ToGlibPtr};
@@ -272,6 +273,11 @@ fn build_lock_window(monitor_index: i32, lock_ptr: *mut c_void, unlocked: Rc<Ref
             let password = entry.text().to_string();
             if pam_authenticate_password(&user_c, &password) {
                 *unlocked_c.borrow_mut() = true;
+                if let Ok(home) = std::env::var("HOME") {
+                    let _ = std::fs::remove_file(
+                        std::path::PathBuf::from(home).join(".config/rigel/locked"),
+                    );
+                }
                 println!("Rigel lock: unlocked");
                 unsafe {
                     gtk_session_lock_lock_unlock_and_destroy(lock_addr as *mut c_void);
@@ -279,6 +285,7 @@ fn build_lock_window(monitor_index: i32, lock_ptr: *mut c_void, unlocked: Rc<Ref
                 gtk::main_quit();
             } else {
                 println!("Rigel lock: authentication failed");
+                println!("Rigel lock: wrong password");
                 *err_c.borrow_mut() = "Wrong password. Try again.".to_string();
                 entry.set_text("");
                 let _ = area_c.queue_draw();
@@ -316,6 +323,9 @@ pub fn run_lock() -> i32 {
     if lock_ptr.is_null() {
         return swaylock_fallback();
     }
+    let cfg = common::ensure_config_dir();
+    let lock_marker = cfg.join("locked");
+    let _ = std::fs::write(&lock_marker, "1\n");
     let unlocked = Rc::new(RefCell::new(false));
     // The "finished" signal fires when the compositor refuses or ends the lock
     // (for example, another locker is already active).
@@ -336,6 +346,7 @@ pub fn run_lock() -> i32 {
     let display = gtk::gdk::Display::default();
     let monitors = display.map(|d| d.n_monitors()).unwrap_or(0);
     if monitors == 0 {
+        let _ = std::fs::remove_file(&lock_marker);
         unsafe {
             gtk_session_lock_lock_unlock_and_destroy(lock_ptr);
         }
@@ -344,7 +355,50 @@ pub fn run_lock() -> i32 {
     for i in 0..monitors {
         build_lock_window(i, lock_ptr, unlocked.clone());
     }
+    // While locked, answer the laptop state hook with LOCKED=1 so suspend and
+    // lock checks see the lock state even if the panel is frozen by the
+    // ext-session-lock protocol.
+    {
+        let base_path = cfg.join("laptop-state.base");
+        let home = std::env::var("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::path::PathBuf::from("/home/rigel"));
+        let mut seen: Option<String> = None;
+        gtk::glib::timeout_add_local(Duration::from_millis(100), move || {
+            let request = std::path::Path::new("/tmp/rigel-laptop-state.request");
+            if !request.exists() {
+                return gtk::glib::ControlFlow::Continue;
+            }
+            let content = std::fs::read_to_string(request).unwrap_or_default();
+            if seen.as_deref() != Some(content.as_str()) {
+                let base = std::fs::read_to_string(&base_path).unwrap_or_else(|_| {
+                    let mut laptop = crate::laptop::Laptop::new(&home);
+                    laptop.locked = true;
+                    laptop.state_text()
+                });
+                let mut text = String::new();
+                for line in base.lines() {
+                    if line.starts_with("LOCKED=") {
+                        text.push_str("LOCKED=1\n");
+                    } else {
+                        text.push_str(line);
+                        text.push('\n');
+                    }
+                }
+                if std::fs::write("/tmp/rigel-laptop-state.txt", &text).is_ok() {
+                    println!("Rigel laptop: state written");
+                }
+            }
+            if std::fs::remove_file(request).is_ok() {
+                seen = None;
+            } else {
+                seen = Some(content);
+            }
+            gtk::glib::ControlFlow::Continue
+        });
+    }
     gtk::main();
+    let _ = std::fs::remove_file(&lock_marker);
     if *unlocked.borrow() {
         0
     } else {

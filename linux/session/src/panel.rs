@@ -5,6 +5,7 @@ use std::fs;
 use std::io::Read;
 use std::os::fd::AsRawFd;
 use std::os::raw::{c_char, c_int};
+use std::path::PathBuf;
 use std::process::Command;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -16,9 +17,10 @@ use gtk::glib::translate::ToGlibPtr;
 use crate::app::{version, Kind};
 use crate::common;
 use crate::gfx::{
-    self, Canvas, Font, Rect, ACCENT, ACCENT_DIM, BG_DARK, BORDER, CLOSE, DIM, GOLD, GOLD_BG,
-    PANEL, SELECT, TEXT, TOP, TOP_LINE, WINDOW, text_width,
+    self, Canvas, Font, Rect, ACCENT, ACCENT_DIM, BG_DARK, BORDER, CLOSE, DIM, EDITOR_BG, GOLD,
+    GOLD_BG, PANEL, SELECT, TEXT, TOP, TOP_LINE, WINDOW, text_width,
 };
+use crate::laptop::{Laptop, OsdKind, TouchpadConfig};
 
 const BAR_H: i32 = 44;
 const LAYER_TOP: c_int = 2;
@@ -66,7 +68,7 @@ fn layer_keyboard(window: &gtk::Window, mode: c_int) {
     unsafe { gtk_layer_set_keyboard_mode(ptr, mode) };
 }
 
-pub const LAUNCHER_ITEMS: [(&str, &str); 9] = [
+pub const LAUNCHER_ITEMS: [(&str, &str); 10] = [
     ("Terminal", "terminal"),
     ("Files", "files"),
     ("Edit", "edit"),
@@ -76,6 +78,7 @@ pub const LAUNCHER_ITEMS: [(&str, &str); 9] = [
     ("Rigel Setup", "setup"),
     ("Rigel Installer", "install"),
     ("Lock Screen", "lock"),
+    ("Settings", "settings"),
 ];
 
 fn menu_rect() -> Rect {
@@ -83,14 +86,15 @@ fn menu_rect() -> Rect {
 }
 
 fn browser_rect() -> Rect {
-    Rect::new(676, 7, 92, 30)
+    Rect::new(776, 7, 92, 30)
 }
 
-const APP_BUTTONS: [(&str, &str, i32); 4] = [
+const APP_BUTTONS: [(&str, &str, i32); 5] = [
     ("Terminal", "terminal", 276),
     ("Files", "files", 376),
     ("Edit", "edit", 476),
     ("Store", "store", 576),
+    ("Settings", "settings", 676),
 ];
 
 fn net_rect(width: i32) -> Rect {
@@ -115,7 +119,7 @@ fn draw_button(canvas: &mut Canvas, rect: Rect, label: &str, active: bool, clip:
 }
 
 /// Draws the persistent Rigel top bar at `width` pixels.
-pub fn draw_bar(width: i32, net_on: bool, battery: &str, clock: &str, launcher_open: bool) -> Canvas {
+pub fn draw_bar(width: i32, net_on: bool, laptop: &Laptop, clock: &str, launcher_open: bool) -> Canvas {
     let mut canvas = Canvas::new(width.max(640) as usize, BAR_H as usize);
     let w = canvas.width as i32;
     let full = Rect::new(0, 0, w, BAR_H);
@@ -146,11 +150,12 @@ pub fn draw_bar(width: i32, net_on: bool, battery: &str, clock: &str, launcher_o
     canvas.stroke_rect(net, border);
     canvas.draw_text_center(net.x + net.w / 2, net.y + 6, label, fg, Font::Body, full);
 
+    // 0.22 battery badge: battery glyph + percent + charge state; hidden
+    // when the machine has no battery and no AC adapter.
     let bat = bat_rect(w);
-    let bat_color = if battery.starts_with("BAT --") { DIM } else { ACCENT };
     canvas.fill_rect(bat, PANEL);
     canvas.stroke_rect(bat, BORDER);
-    canvas.draw_text_center(bat.x + bat.w / 2, bat.y + 6, battery, bat_color, Font::Body, full);
+    laptop.draw_battery(&mut canvas, bat, full);
 
     canvas.draw_text_right(bat.x - 12, 14, clock, TEXT, Font::Body, full);
     canvas
@@ -186,6 +191,58 @@ fn draw_launcher(width: i32, height: i32, hover: Option<usize>) -> Canvas {
         full,
     );
     canvas
+}
+
+fn draw_osd_panel(laptop: &Laptop) -> Canvas {
+    let w = 300i32;
+    let h = 72i32;
+    let mut canvas = Canvas::new(w as usize, h as usize);
+    let full = Rect::new(0, 0, w, h);
+    canvas.fill_rect(full, BG_DARK);
+    canvas.fill_rect(Rect::new(0, 0, w, h), PANEL);
+    canvas.stroke_rect(full, ACCENT);
+    let label = match laptop.osd_kind {
+        OsdKind::Brightness => "Brightness",
+        OsdKind::Volume => "Volume",
+        OsdKind::None => "",
+    };
+    if label.is_empty() {
+        return canvas;
+    }
+    let title = format!("{} {}%", label, laptop.osd_value.clamp(0, 100));
+    canvas.draw_text_center(w / 2, 10, &title, TEXT, Font::Title, full);
+    let bar = Rect::new(24, 46, w - 48, 10);
+    canvas.fill_rect(bar, EDITOR_BG);
+    let fill = ((laptop.osd_value.clamp(0, 100) * bar.w) / 100).max(2);
+    canvas.fill_rect(Rect::new(bar.x, bar.y, fill, bar.h), ACCENT);
+    canvas.stroke_rect(bar, BORDER);
+    canvas
+}
+
+fn detect_touchpad() -> Option<String> {
+    let Ok(entries) = fs::read_dir("/sys/class/input") else {
+        return None;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !name.starts_with("input") {
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(entry.path().join("name")) else {
+            continue;
+        };
+        let lower = text.to_lowercase();
+        if lower.contains("touchpad")
+            || lower.contains("trackpad")
+            || lower.contains("synaptics")
+            || lower.contains("glidepoint")
+            || lower.contains("alps")
+            || lower.contains("elan")
+        {
+            return Some(text.trim().to_string());
+        }
+    }
+    None
 }
 
 fn draw_toast(text: &str) -> Canvas {
@@ -247,7 +304,7 @@ fn toggle_network() {
 struct PanelState {
     width: i32,
     net_on: bool,
-    battery: String,
+    laptop: Laptop,
     clock: String,
     launcher_open: bool,
     hover: Option<usize>,
@@ -255,6 +312,10 @@ struct PanelState {
     toast_until: Option<Instant>,
     last_second: String,
     net_was: bool,
+    touchpad_logged: Option<String>,
+    last_touchpad_scan: Option<Instant>,
+    laptop_state_seen: Option<String>,
+    last_wifi_state: String,
 }
 
 pub fn run_panel() -> i32 {
@@ -269,10 +330,19 @@ pub fn run_panel() -> i32 {
     let menu_request = cfg.join("menu-request");
     let _ = fs::remove_file(&menu_request);
 
+    let home = std::env::var("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("/home/rigel"));
+    let mut laptop = Laptop::new(&home);
+    laptop.touchpad = TouchpadConfig::load(&home);
+    if let Some(name) = detect_touchpad() {
+        laptop.touchpad_found = true;
+        laptop.touchpad_name = Some(name);
+    }
     let state = Rc::new(RefCell::new(PanelState {
         width: 1280,
         net_on: common::network_on(),
-        battery: common::battery_label(),
+        laptop,
         clock: common::clock_hhmm(),
         launcher_open: false,
         hover: None,
@@ -280,6 +350,10 @@ pub fn run_panel() -> i32 {
         toast_until: None,
         last_second: String::new(),
         net_was: common::network_on(),
+        touchpad_logged: None,
+        last_touchpad_scan: None,
+        laptop_state_seen: None,
+        last_wifi_state: String::new(),
     }));
 
     // --- Top bar window -----------------------------------------------------
@@ -336,6 +410,29 @@ pub fn run_panel() -> i32 {
     toast_area.set_size_request(380, 56);
     toast.add(&toast_area);
 
+    // --- Brightness/volume OSD window --------------------------------------
+    let osd = gtk::Window::new(gtk::WindowType::Toplevel);
+    osd.set_decorated(false);
+    osd.set_resizable(false);
+    osd.set_title("Rigel OSD");
+    osd.set_default_size(300, 72);
+    layer_init(&osd, "rigel-osd", LAYER_OVERLAY);
+    layer_anchor(&osd, EDGE_BOTTOM);
+    layer_margin(&osd, EDGE_BOTTOM, 56);
+    layer_keyboard(&osd, KEYBOARD_NONE);
+    let osd_area = gtk::DrawingArea::new();
+    osd_area.set_size_request(300, 72);
+    osd.add(&osd_area);
+    {
+        let st = state.clone();
+        osd_area.connect_draw(move |_area, cr| {
+            let canvas = draw_osd_panel(&st.borrow().laptop);
+            common::paint_canvas(cr, &canvas);
+            glib::Propagation::Proceed
+        });
+    }
+    let osd_visible = Rc::new(RefCell::new(false));
+
     // --- Bar drawing --------------------------------------------------------
     {
         let st = state.clone();
@@ -346,7 +443,7 @@ pub fn run_panel() -> i32 {
             let canvas = draw_bar(
                 w,
                 s.net_on,
-                &s.battery,
+                &s.laptop,
                 &s.clock,
                 s.launcher_open,
             );
@@ -519,11 +616,100 @@ pub fn run_panel() -> i32 {
         let toast_c = toast.clone();
         let toast_area_c = toast_area.clone();
         let toast_visible_c = toast_visible.clone();
+        let osd_c = osd.clone();
+        let osd_area_c = osd_area.clone();
+        let osd_visible_c = osd_visible.clone();
+        let osd_request = cfg.join("osd-request");
+        let wifi_state_path = cfg.join("wifi-state");
+        let lock_marker = cfg.join("locked");
+        let laptop_base_path = cfg.join("laptop-state.base");
+        let home_c = home.clone();
         let fifo_path = runtime.join("rigel").join("toast.fifo");
         let mut fifo_file: Option<fs::File> = None;
         glib::timeout_add_local(Duration::from_millis(100), move || {
             let mut redraw_bar = false;
+            let mut redraw_osd = false;
             let mut s = st.borrow_mut();
+            // Brightness / volume OSD request from the key helpers.
+            if osd_request.exists() {
+                if let Ok(text) = fs::read_to_string(&osd_request) {
+                    let _ = fs::remove_file(&osd_request);
+                    if let Ok(code) = text.trim().parse::<u16>() {
+                        if s.laptop.handle_hotkey(code) {
+                            redraw_osd = true;
+                        }
+                    }
+                }
+            }
+            if s.laptop.tick() {
+                redraw_bar = true;
+                redraw_osd = true;
+            }
+            // Touchpad settings saved by the Settings window apply to labwc
+            // through rigel-input-apply; pick up changes for the state hook.
+            let tp = TouchpadConfig::load(&home_c);
+            if tp != s.laptop.touchpad {
+                s.laptop.touchpad = tp;
+            }
+            let scan_due = s
+                .last_touchpad_scan
+                .map(|t| t.elapsed() >= Duration::from_millis(600))
+                .unwrap_or(true);
+            if scan_due {
+                s.last_touchpad_scan = Some(Instant::now());
+                if let Some(name) = detect_touchpad() {
+                    if !s.laptop.touchpad_found || s.laptop.touchpad_name.as_deref() != Some(name.as_str()) {
+                        s.laptop.touchpad_found = true;
+                        s.laptop.touchpad_name = Some(name.clone());
+                        if s.touchpad_logged.as_deref() != Some(name.as_str()) {
+                            s.touchpad_logged = Some(name.clone());
+                            println!("Rigel touchpad: detected {name}");
+                        }
+                    }
+                }
+            }
+            // Wi-Fi connection state written by the Settings process.
+            if let Ok(w) = fs::read_to_string(&wifi_state_path) {
+                if w != s.last_wifi_state {
+                    s.last_wifi_state = w.clone();
+                    let mut parts = w.trim().splitn(3, '\t');
+                    s.laptop.wifi.connected_ssid = parts.next().unwrap_or("").to_string();
+                    s.laptop.wifi.connected_ip = parts.next().unwrap_or("").to_string();
+                }
+            }
+            // Lock marker written by rigel-shell lock.
+            s.laptop.locked = lock_marker.exists();
+            // 0.22 laptop state hook (settings, Wi-Fi, OSD, battery, lock).
+            let laptop_request = std::path::Path::new("/tmp/rigel-laptop-state.request");
+            if laptop_request.exists() {
+                let content = fs::read_to_string(laptop_request).unwrap_or_default();
+                let already = s.laptop_state_seen.as_deref() == Some(content.as_str());
+                if !already {
+                    let text = s.laptop.state_text();
+                    let _ = fs::write(&laptop_base_path, &text);
+                    if fs::write("/tmp/rigel-laptop-state.txt", &text).is_ok() {
+                        println!("Rigel laptop: state written");
+                    }
+                }
+                if fs::remove_file(laptop_request).is_ok() {
+                    s.laptop_state_seen = None;
+                } else {
+                    s.laptop_state_seen = Some(content);
+                }
+            }
+            let show_osd = s.laptop.osd_visible();
+            if show_osd != *osd_visible_c.borrow() {
+                if show_osd {
+                    osd_c.show_all();
+                    osd_c.present();
+                } else {
+                    osd_c.hide();
+                }
+                *osd_visible_c.borrow_mut() = show_osd;
+            }
+            if show_osd || redraw_osd {
+                let _ = osd_area_c.queue_draw();
+            }
             // Menu request file from `rigel-shell menu` or labwc keybind.
             if menu_request.exists() {
                 let _ = fs::remove_file(&menu_request);
@@ -592,11 +778,6 @@ pub fn run_panel() -> i32 {
                 s.net_on = net;
                 redraw_bar = true;
             }
-            let battery = common::battery_label();
-            if battery != s.battery {
-                s.battery = battery;
-                redraw_bar = true;
-            }
             if redraw_bar {
                 let _ = bar_area_c.queue_draw();
             }
@@ -607,6 +788,7 @@ pub fn run_panel() -> i32 {
     bar.show_all();
     launcher.hide();
     toast.hide();
+    osd.hide();
     gtk::main();
     0
 }

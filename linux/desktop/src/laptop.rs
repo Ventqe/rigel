@@ -8,6 +8,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use crate::app::log_line;
@@ -494,9 +495,20 @@ impl WifiUi {
     pub fn scan(&mut self) {
         self.status = "Scanning...".to_string();
         self.error = false;
-        match run_helper(WIFI_HELPER, &["list"], None) {
-            Ok((true, stdout, _)) => {
-                let networks = parse_wifi_networks(&stdout);
+        let result = match run_helper(WIFI_HELPER, &["list"], None) {
+            Ok((true, stdout, _)) => Ok(parse_wifi_networks(&stdout)),
+            Ok((false, stdout, stderr)) => {
+                let detail = if !stdout.trim().is_empty() { stdout } else { stderr };
+                Err(detail.trim().lines().last().unwrap_or("scan failed").to_string())
+            }
+            Err(err) => Err(err),
+        };
+        self.apply_scan_result(result);
+    }
+
+    fn apply_scan_result(&mut self, result: Result<Vec<WifiNetwork>, String>) {
+        match result {
+            Ok(networks) => {
                 let previous = self.networks.get(self.selected).map(|n| n.ssid.clone());
                 self.networks = networks;
                 self.selected = previous
@@ -510,19 +522,13 @@ impl WifiUi {
                 } else {
                     format!("{} network(s) found", self.networks.len())
                 };
+                self.error = false;
                 log_line(&format!("Rigel Wi-Fi: networks={}", self.networks.len()));
             }
-            Ok((false, stdout, stderr)) => {
-                let detail = if !stdout.trim().is_empty() { stdout } else { stderr };
-                let detail = detail.trim().lines().last().unwrap_or("scan failed").to_string();
+            Err(detail) => {
                 self.status = format!("Wi-Fi scan failed: {detail}");
                 self.error = true;
                 log_line(&format!("Rigel Wi-Fi: error {detail}"));
-            }
-            Err(err) => {
-                self.status = format!("Wi-Fi helper unavailable: {err}");
-                self.error = true;
-                log_line(&format!("Rigel Wi-Fi: error {err}"));
             }
         }
     }
@@ -607,6 +613,10 @@ pub struct Laptop {
     pub touchpad_found: bool,
     pub touchpad_name: Option<String>,
     pub battery: BatteryState,
+    /// When true (Wayland session), opening Settings or pressing R starts the
+    /// Wi-Fi scan on a background thread so the window stays responsive.
+    pub async_wifi: bool,
+    scan_rx: Option<mpsc::Receiver<Result<Vec<WifiNetwork>, String>>>,
     last_battery_poll: Instant,
     pub osd_kind: OsdKind,
     pub osd_value: i32,
@@ -634,6 +644,8 @@ impl Laptop {
             touchpad_found: false,
             touchpad_name: None,
             battery: read_battery_from(Path::new("/sys/class/power_supply")),
+            async_wifi: false,
+            scan_rx: None,
             last_battery_poll: Instant::now(),
             osd_kind: OsdKind::None,
             osd_value: 50,
@@ -652,7 +664,30 @@ impl Laptop {
         self.wifi.password_ssid = None;
         self.wifi.password_input.clear();
         log_line("Rigel Settings: opened");
-        self.wifi.scan();
+        if self.async_wifi {
+            self.start_scan_async();
+        } else {
+            self.wifi.scan();
+        }
+        self.write_wifi_state();
+    }
+
+    pub fn start_scan_async(&mut self) {
+        self.wifi.status = "Scanning...".to_string();
+        self.wifi.error = false;
+        let (tx, rx) = mpsc::channel();
+        self.scan_rx = Some(rx);
+        std::thread::spawn(move || {
+            let result = match run_helper(WIFI_HELPER, &["list"], None) {
+                Ok((true, stdout, _)) => Ok(parse_wifi_networks(&stdout)),
+                Ok((false, stdout, stderr)) => {
+                    let detail = if !stdout.trim().is_empty() { stdout } else { stderr };
+                    Err(detail.trim().lines().last().unwrap_or("scan failed").to_string())
+                }
+                Err(err) => Err(err),
+            };
+            let _ = tx.send(result);
+        });
     }
 
     pub fn osd_visible(&self) -> bool {
@@ -662,6 +697,22 @@ impl Laptop {
     /// Poll battery state and expire the OSD. Returns true when a redraw is needed.
     pub fn tick(&mut self) -> bool {
         let mut changed = false;
+        if let Some(rx) = self.scan_rx.take() {
+            match rx.try_recv() {
+                Ok(result) => {
+                    self.wifi.apply_scan_result(result);
+                    changed = true;
+                }
+                Err(mpsc::TryRecvError::Empty) => {
+                    self.scan_rx = Some(rx);
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.wifi.error = true;
+                    self.wifi.status = "Wi-Fi scan failed: helper stopped".to_string();
+                    changed = true;
+                }
+            }
+        }
         if self.last_battery_poll.elapsed() >= Duration::from_millis(400) {
             self.last_battery_poll = Instant::now();
             let battery = read_battery_from(Path::new("/sys/class/power_supply"));
@@ -843,6 +894,7 @@ impl Laptop {
         };
         if net.security == "open" || net.security.is_empty() {
             self.wifi.connect(&net.ssid, "");
+            self.write_wifi_state();
         } else {
             self.wifi.password_ssid = Some(net.ssid.clone());
             self.wifi.password_input.clear();
@@ -851,10 +903,33 @@ impl Laptop {
         }
     }
 
+    fn write_wifi_state(&self) {
+        let dir = self.home.join(".config/rigel");
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join("wifi-state");
+        if self.wifi.connected_ssid.is_empty() {
+            let _ = fs::remove_file(path);
+        } else {
+            let clean: String = format!(
+                "{}\t{}\n",
+                self.wifi.connected_ssid.replace(['\n', '\r', '\t'], " "),
+                self.wifi.connected_ip.replace(['\n', '\r', '\t'], " ")
+            );
+            let _ = fs::write(path, clean);
+        }
+    }
+
     fn toggle_selected_touchpad(&mut self) {
         self.touchpad.toggle(self.touchpad_selected);
         if let Err(err) = self.touchpad.save(&self.home) {
             log_line(&format!("Rigel touchpad: could not save settings: {err}"));
+        }
+        // In the Wayland session, apply the saved values to the labwc +
+        // libinput config and reload it (SIGHUP). Ignored when the helper is
+        // not installed (framebuffer desktop or unit tests).
+        let helper = "/usr/bin/rigel-input-apply";
+        if Path::new(helper).exists() {
+            let _ = Command::new(helper).stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
         log_line(&format!(
             "Rigel touchpad: setting tap_to_click={} two_finger_scroll={} natural_scroll={}",
@@ -879,6 +954,7 @@ impl Laptop {
                     let ssid = self.wifi.password_ssid.take().unwrap_or_default();
                     let password = std::mem::take(&mut self.wifi.password_input);
                     self.wifi.connect(&ssid, &password);
+                    self.write_wifi_state();
                 }
                 _ => {
                     if let Some(ch) = key_to_char(code, shift) {
@@ -909,7 +985,13 @@ impl Laptop {
                         self.wifi.selected += 1;
                     }
                 }
-                19 => self.wifi.scan(),
+                19 => {
+                    if self.async_wifi {
+                        self.start_scan_async();
+                    } else {
+                        self.wifi.scan();
+                    }
+                }
                 28 => self.activate_selected_network(),
                 _ => {}
             },

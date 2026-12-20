@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless QEMU acceptance test for the Rigel 0.22 "Laptop Hardware Pass" live ISO.
+"""Headless QEMU acceptance test for the Rigel 0.23 "Real Display Session" live ISO.
 
 The real ISO (build/rigel-arch.iso) is booted twice from CD-ROM with no
 writable hard disk:
@@ -2361,25 +2361,25 @@ def run_mode(
         os_text = strip_terminal_noise(os_chunk)
         os_ok = (
             re.search(r'(?m)^NAME="Rigel"$', os_text) is not None
-            and re.search(r'(?m)^PRETTY_NAME="Rigel 0\.22"$', os_text) is not None
+            and re.search(r'(?m)^PRETTY_NAME="Rigel 0\.23"$', os_text) is not None
             and re.search(r"(?m)^ID=rigel$", os_text) is not None
             and re.search(r'(?m)^ID_LIKE="?arch"?$', os_text) is not None
-            and re.search(r'(?m)^VERSION_ID="0\.22"$', os_text) is not None
-            and re.search(r'(?m)^VERSION="0\.22', os_text) is not None
+            and re.search(r'(?m)^VERSION_ID="0\.23"$', os_text) is not None
+            and re.search(r'(?m)^VERSION="0\.23', os_text) is not None
         )
         missing_os = [
             needle
             for needle in (
                 'NAME="Rigel"',
-                'PRETTY_NAME="Rigel 0.22"',
+                'PRETTY_NAME="Rigel 0.23"',
                 "ID=rigel",
                 "ID_LIKE=arch",
-                'VERSION_ID="0.22"',
+                'VERSION_ID="0.23"',
             )
             if needle not in os_text
         ]
         checks.require(
-            'os-release is NAME="Rigel", PRETTY_NAME="Rigel 0.22", ID=rigel, ID_LIKE=arch, VERSION_ID="0.22"',
+            'os-release is NAME="Rigel", PRETTY_NAME="Rigel 0.23", ID=rigel, ID_LIKE=arch, VERSION_ID="0.23"',
             os_ok,
             f"missing: {missing_os}\n{os_text}",
         )
@@ -2791,7 +2791,7 @@ def main() -> int:
         print("FAIL: failed checks: " + "; ".join(failed), file=sys.stderr)
         return 1
     print(
-        f"\nPASS: Rigel 0.22 Laptop Hardware Pass ISO booted under SeaBIOS and UEFI in headless QEMU; "
+        f"\nPASS: Rigel 0.23 Real Display Session ISO booted under SeaBIOS and UEFI in headless QEMU; "
         f"{passed} checks passed across BIOS and UEFI, desktop screenshots saved"
     )
     return 0

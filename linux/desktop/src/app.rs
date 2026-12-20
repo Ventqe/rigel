@@ -69,9 +69,9 @@ fn distro_info() -> &'static DistroInfo {
         let name = os_release_value(&text, "NAME").unwrap_or_default();
         let is_rigel = name == "Rigel";
         let version = if is_rigel {
-            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.22".to_string())
+            os_release_value(&text, "VERSION_ID").unwrap_or_else(|| "0.23".to_string())
         } else {
-            "0.22".to_string()
+            "0.23".to_string()
         };
         // Never borrow an edition name from a non-Rigel host's os-release
         // (for example Ubuntu's "noble" during --render-test).
@@ -88,7 +88,9 @@ fn distro_info() -> &'static DistroInfo {
                 "0.19" => "Your Own Machine".to_string(),
                 "0.20" => "Real Terminal".to_string(),
                 "0.21" => "Store and Browser".to_string(),
-                _ => "Laptop Hardware Pass".to_string(),
+                "0.22" => "Laptop Hardware Pass".to_string(),
+                "0.23" => "Real Display Session".to_string(),
+                _ => "Real Display Session".to_string(),
             }
         });
         DistroInfo { is_rigel, version, codename }
@@ -1021,7 +1023,7 @@ impl App {
             "Network: off (no DHCP, no traffic)".into()
         };
         app.solo = Some(mode);
-        for k in [Kind::Terminal, Kind::Files, Kind::Edit, Kind::Store] {
+        for k in Kind::ALL {
             app.windows[k.index()].open = false;
         }
         if let SoloMode::App(kind) = mode {
@@ -1208,6 +1210,7 @@ impl App {
             } else {
                 self.terminal_state_seen = Some(content);
             }
+        }
         }
         // In the framebuffer desktop the single App answers the laptop state
         // hook; in the Wayland session the panel process does it (see panel.rs).

@@ -2,10 +2,10 @@
 
 [package]
 name = "rigel-desktop"
-version = "0.22.0"
+version = "0.23.0"
 edition = "2024"
 license = "MIT"
-description = "Rigel 0.22 Laptop Hardware Pass desktop (framebuffer, evdev, Wi-Fi picker, touchpad, battery, lock)"
+description = "Rigel 0.23 Real Display Session desktop (framebuffer, evdev, Wi-Fi picker, touchpad, battery, lock)"
 publish = false
 
 [dependencies]

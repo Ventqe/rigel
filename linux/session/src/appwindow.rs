@@ -53,6 +53,13 @@ pub fn spec_for(name: &str) -> Option<AppSpec> {
             width: 1216,
             height: 696,
         },
+        "settings" => AppSpec {
+            mode: SoloMode::App(Kind::Settings),
+            app_id: "rigel-settings",
+            title: "Rigel Settings",
+            width: 1000,
+            height: 640,
+        },
         "setup" => AppSpec {
             mode: SoloMode::Setup,
             app_id: "rigel-setup",
@@ -86,6 +93,10 @@ pub fn run_app(spec: AppSpec, file: Option<PathBuf>, force: bool) -> i32 {
     let app = Rc::new(RefCell::new(App::new_solo(mode, spec.width, spec.height)));
     {
         let mut a = app.borrow_mut();
+        if kind == Some(Kind::Settings) {
+            // Keep the Settings window responsive while rigel-wifi scans.
+            a.laptop.async_wifi = true;
+        }
         match kind {
             Some(Kind::Terminal) => a.start_terminal(),
             Some(Kind::Store) => {
@@ -99,6 +110,7 @@ pub fn run_app(spec: AppSpec, file: Option<PathBuf>, force: bool) -> i32 {
                 }
             }
             Some(Kind::Files) => {}
+            Some(Kind::Settings) => {}
             None => match mode {
                 SoloMode::Setup => a.init_setup(force),
                 SoloMode::Install => a.open_installer(),
@@ -349,17 +361,30 @@ pub fn run_app(spec: AppSpec, file: Option<PathBuf>, force: bool) -> i32 {
         });
     }
 
+    // Settings starts its Wi-Fi scan only after the window is mapped, so a
+    // slow scan never delays the window appearing. This explicit open is the
+    // action that starts Wi-Fi scanning; the session still boots NET OFF.
+    if kind == Some(Kind::Settings) {
+        let app_c = app.clone();
+        glib::timeout_add_local(Duration::from_millis(200), move || {
+            app_c.borrow_mut().open_kind(Kind::Settings);
+            glib::ControlFlow::Break
+        });
+    }
+
     let cfg = common::ensure_config_dir();
     let req_reopen = match kind {
         Some(Kind::Terminal) => Some(cfg.join("terminal-reopen")),
         Some(Kind::Files) => Some(cfg.join("files-reopen")),
         Some(Kind::Edit) => Some(cfg.join("edit-reopen")),
+        Some(Kind::Settings) => Some(cfg.join("settings-reopen")),
         _ => None,
     };
     let confirm_file = match kind {
         Some(Kind::Terminal) => Some(cfg.join("terminal-confirm")),
         Some(Kind::Files) => Some(cfg.join("files-confirm")),
         Some(Kind::Edit) => Some(cfg.join("edit-confirm")),
+        Some(Kind::Settings) => Some(cfg.join("settings-confirm")),
         _ => None,
     };
     let edit_open = cfg.join("edit-open");
@@ -437,6 +462,9 @@ pub fn run_app(spec: AppSpec, file: Option<PathBuf>, force: bool) -> i32 {
                         let _ = fs::remove_file(req);
                         if let Some(cfm) = confirm_c.as_ref() {
                             let _ = fs::write(cfm, "focused\n");
+                        }
+                        if kind == Some(Kind::Settings) {
+                            a.open_kind(Kind::Settings);
                         }
                         focus = true;
                         advanced = true;

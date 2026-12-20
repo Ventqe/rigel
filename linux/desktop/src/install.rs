@@ -1,4 +1,4 @@
-//! Rigel 0.22 "Laptop Hardware Pass" disk installer UI (also used by 0.18/0.19).
+//! Rigel 0.23 "Real Display Session" disk installer UI (also used by 0.18/0.19).
 //!
 //! The installer is drawn by the same software renderer as the rest of the
 //! desktop and driven by the same evdev mouse/keyboard input. It talks to
@@ -270,7 +270,7 @@ impl Installer {
     }
 
     fn supported() -> bool {
-        version() == "0.18" || version() == "0.19" || version() == "0.20" || version() == "0.21" || version() == "0.22"
+        version() == "0.18" || version() == "0.19" || version() == "0.20" || version() == "0.21" || version() == "0.22" || version() == "0.23"
     }
 
     fn set_step(&mut self, step: Step) {
