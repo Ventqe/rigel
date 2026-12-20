@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-banner.svg" alt="Rigel: a private OS for people who code. A graphite star atlas banner with a teal four-point star and keyhole." width="100%">
+  <img src="https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-banner.svg" alt="Rigel: a private OS for people who code. A graphite star atlas banner with a white and grey four-point star and keyhole." width="100%">
 </p>
 
 <p align="center"><strong>Arch underneath. A Rust desktop on top. The network stays off until you say so.</strong></p>
@@ -8,29 +8,29 @@
 - **Who it is for.** Developers who want a clean machine, not a platform.
 - **Why it is different.** Offline at boot. No accounts, no telemetry. Your home locked with the password you already type.
 
-New in 0.21: [release notes](docs/ROUND21.md). [Website](https://rigel-1539b2.freebuff.site): real captures, the desktop layout and a 0.21 quick reference.
+New in 0.21: [release notes](docs/ROUND21.md). The black and white restyle is on branch `mono`. [Website](https://rigel-1539b2.freebuff.site): real captures, the desktop layout and a 0.21 quick reference.
 
 ## See it
 
-Real captures from QEMU, not mockups. Each caption says which release it came from.
+Real captures from branch `mono`, not mockups; that black and white restyle is not in 0.21 yet.
 
-![Rigel Terminal running htop, with Files and Edit open](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-terminal-htop.png)
-*0.20 capture. `htop` in Rigel Terminal, with Files and Edit.*
+![Black and white Rigel desktop with Terminal, Files and Edit](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-desktop.png)
+*The desktop at rest: top bar, Terminal, Files, Edit and the `NET OFF` badge.*
+
+![htop running in Rigel Terminal beside Files and Edit](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-terminal-htop.png)
+*`htop` in Rigel Terminal, a real terminal emulator on a pty, with `NET ON`.*
 
 ![Rigel Store with ripgrep installed](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-store.png)
-*0.18 capture. Rigel Store installing `ripgrep` through `pacman`; the window shipped in 0.21.*
+*Rigel Store: 54 curated apps, installed through real `pacman`, no account and no telemetry.*
 
-![Rigel Browser showing example.com](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-browser.png)
-*0.21 capture. Rigel Browser on `example.com`, rendered with WebKitGTK 4.1.*
+![Rigel Setup on the Network choice step](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-setup.png)
+*First-boot setup asks about the network first, with Keep it offline selected.*
 
-![Rigel Setup first-boot wizard](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-setup.png)
-*0.18 capture. Rigel Setup: network choice, coding profile, agents and privacy on first boot.*
+![Rigel Browser start page that reads Private by default](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-browser-start.png)
+*Rigel Browser start page: nothing goes on the network until you open a page.*
 
-![Vim running in Rigel Terminal](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-terminal-vim.png)
-*0.20 capture. Vim in Rigel Terminal, on the live Arch image.*
-
-![Rigel desktop at rest](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-desktop.png)
-*0.18 capture. The Rigel desktop at rest: top bar, Terminal, Files, Edit and the network badge.*
+![Rigel Browser showing the Network is off page](https://raw.githubusercontent.com/Ventqe/rigel/readme/docs/assets/rigel-browser-offline.png)
+*With the network off, Rigel Browser shows this page and sends no request.*
 
 ## What it feels like to use it
 
@@ -139,7 +139,7 @@ Test entry points: `cargo test --offline --manifest-path linux/desktop/Cargo.tom
 
 ## Status, limits and roadmap
 
-0.21 is real: Arch, a real terminal, a Store that installs through `pacman`, a WebKit browser. Not a daily driver yet.
+`main` is 0.21: Arch, a real terminal, a Store that installs through `pacman`, a WebKit browser. Not a daily driver yet.
 
 - **Tested in QEMU only.** No physical laptop pass yet. Wi-Fi, touchpad, suspend, brightness and firmware are untested, and `linux-firmware` is not in the image.
 - **No public ISO download yet.** Build it from source with `./scripts/build_arch_iso.sh`.
@@ -153,7 +153,7 @@ Test entry points: `cargo test --offline --manifest-path linux/desktop/Cargo.tom
 | M23 | Agent hub and signed packs, network panel, lock screen, terminal polish, external security review | Planned |
 | 1.0 | Signed release, recovery key, optional encrypted root, dual boot, reproducible build and stable docs | Planned |
 
-The laptop pass and the display session are in progress on their own branches and are not in 0.21. The full milestone list is in [docs/ROADMAP.md](docs/ROADMAP.md).
+The 0.22 laptop pass and the real display session are in progress and not released. The black and white restyle is on branch `mono`, not in 0.21. The full milestone list is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## FAQ
 
