@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="rigel-mark-title">
   <title id="rigel-mark-title">Rigel beacon star</title>
-    <polygon fill="#2fe3d6" points="32 1.5 24 24 32 32"/>
-    <polygon fill="#f4f6f8" points="32 1.5 40 24 32 32"/>
-    <polygon fill="#2fe3d6" points="62.5 32 40 24 32 32"/>
-    <polygon fill="#f4f6f8" points="62.5 32 40 40 32 32"/>
-    <polygon fill="#2fe3d6" points="32 62.5 40 40 32 32"/>
-    <polygon fill="#f4f6f8" points="32 62.5 24 40 32 32"/>
-    <polygon fill="#2fe3d6" points="1.5 32 24 40 32 32"/>
-    <polygon fill="#f4f6f8" points="1.5 32 24 24 32 32"/>
-    <path class="mark__keyhole" d="M34.45 36.1 A5.3 5.3 0 1 0 29.55 36.1 L28.65 39.9 L35.35 39.9 L34.45 36.1 Z" fill="#2e3137" stroke="#f4f6f8" stroke-width="1.5" stroke-linejoin="round"/>
+    <polygon fill="#ffffff" points="32 1.5 24 24 32 32"/>
+    <polygon fill="#a3a3a3" points="32 1.5 40 24 32 32"/>
+    <polygon fill="#ffffff" points="62.5 32 40 24 32 32"/>
+    <polygon fill="#a3a3a3" points="62.5 32 40 40 32 32"/>
+    <polygon fill="#ffffff" points="32 62.5 40 40 32 32"/>
+    <polygon fill="#a3a3a3" points="32 62.5 24 40 32 32"/>
+    <polygon fill="#ffffff" points="1.5 32 24 40 32 32"/>
+    <polygon fill="#a3a3a3" points="1.5 32 24 24 32 32"/>
+    <path class="mark__keyhole" d="M34.45 36.1 A5.3 5.3 0 1 0 29.55 36.1 L28.65 39.9 L35.35 39.9 L34.45 36.1 Z" fill="#050505" stroke="#f2f2f2" stroke-width="1.5" stroke-linejoin="round"/>
 </svg>

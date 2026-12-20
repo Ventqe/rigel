@@ -1,20 +1,21 @@
 /*
  * Rigel interactive terminal preview.
  * Matches site.css: flat off-black paper, hairline rules, square corners,
- * one teal accent. Tokens fall back so the demo can render on its own.
+ * monochrome only. Tokens fall back so the demo can render on its own.
  */
 
 .term-demo {
-  --td-paper: var(--paper, #070808);
-  --td-paper-2: var(--paper-2, #0b0d0d);
-  --td-ink: var(--ink, #edf1ee);
-  --td-soft: var(--soft, #c5cdc9);
-  --td-muted: var(--muted, #a3aea9);
-  --td-faint: var(--faint, #85918c);
-  --td-rule: var(--rule, #1c2221);
-  --td-rule-strong: var(--rule-strong, #313a37);
-  --td-accent: var(--accent, #2fe3d6);
-  --td-accent-ink: var(--accent-ink, #03110f);
+  --td-paper: var(--paper, #050505);
+  --td-paper-2: var(--paper-2, #0a0a0a);
+  --td-field: var(--field, #070707);
+  --td-ink: var(--ink, #f2f2f2);
+  --td-soft: var(--soft, #c9c9c9);
+  --td-muted: var(--muted, #a3a3a3);
+  --td-faint: var(--faint, #909090);
+  --td-rule: var(--rule, #2b2b2b);
+  --td-rule-strong: var(--rule-strong, #4a4a4a);
+  --td-accent: var(--white, #ffffff);
+  --td-accent-ink: var(--accent-ink, #050505);
   --td-mono: var(--mono, ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace);
   border-top: 1px solid var(--td-rule);
   background: var(--td-paper);
@@ -59,7 +60,7 @@
 
 .term-window {
   border: 1px solid var(--td-rule-strong);
-  background: #090b0b;
+  background: var(--td-field);
   transition: border-color 0.14s ease;
 }
 
@@ -127,7 +128,7 @@
   gap: 7px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--td-rule);
-  background: #080a0a;
+  background: #0a0a0a;
 }
 
 .term-demo__picker-label {
@@ -172,7 +173,7 @@
   overflow-x: hidden;
   padding: 18px 18px 16px;
   outline: none;
-  background: #090b0b;
+  background: var(--td-field);
   color: var(--td-soft);
   font-family: var(--td-mono);
   font-size: 13px;
@@ -244,10 +245,13 @@
 
 .term-line--add {
   color: var(--td-accent);
+  font-weight: 600;
 }
 
 .term-line--del {
   color: var(--td-faint);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
 }
 
 .term-caret {

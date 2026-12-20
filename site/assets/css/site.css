@@ -3,22 +3,26 @@
 /*
  * Rigel site.
  * Direction: field manual / star atlas. Off-black paper, one monospace,
- * hairline rules, sharp corners, one teal accent.
+ * hairline rules, sharp corners, monochrome only.
  * No web fonts, no shadows, no rounded cards, no glow.
  */
 
 :root {
-  --paper: #070808;
-  --paper-2: #0b0d0d;
-  --ink: #edf1ee;
-  --soft: #c5cdc9;
-  --muted: #a3aea9;
-  --faint: #85918c;
-  --rule: #1c2221;
-  --rule-strong: #313a37;
-  --accent: #2fe3d6;
-  --accent-hi: #7bf0e6;
-  --accent-ink: #03110f;
+  --paper: #050505;
+  --paper-2: #0a0a0a;
+  --surface: #0f0f0f;
+  --field: #070707;
+  --ink: #f2f2f2;
+  --soft: #c9c9c9;
+  --muted: #a3a3a3;
+  --faint: #909090;
+  --rule: #2b2b2b;
+  --rule-strong: #4a4a4a;
+  --white: #ffffff;
+  /* Neutral aliases kept so older selectors stay monochrome. */
+  --accent: #ffffff;
+  --accent-hi: #ffffff;
+  --accent-ink: #050505;
   --wrap: 1360px;
   --pad: clamp(16px, 3vw, 39px);
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
@@ -31,7 +35,7 @@
 }
 
 html {
-  background: #040505;
+  background: #050505;
   color-scheme: dark;
   scroll-behavior: smooth;
   scroll-padding-top: 70px;
@@ -671,7 +675,7 @@ html:not(.js) .site-header {
 .shot__frame {
   border: 1px solid var(--rule-strong);
   border-top: 0;
-  background: #050606;
+  background: #070707;
 }
 
 .shot__frame img {
@@ -745,7 +749,7 @@ html:not(.js) .site-header {
 }
 
 .sec__num {
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .sec__name {
@@ -787,7 +791,7 @@ html:not(.js) .site-header {
 
 .claims__n {
   padding-top: 3px;
-  color: var(--accent);
+  color: var(--muted);
   font-size: 10.5px;
   letter-spacing: 0.08em;
 }

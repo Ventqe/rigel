@@ -1,6 +1,6 @@
 /* Rigel site: 0.21 field manual refresh.
  * Same direction as site.css: graphite paper, hairline rules, monospace,
- * square corners, one teal accent. No shadows, no rounded boxes, no glow.
+ * square corners, monochrome only. No shadows, no rounded boxes, no glow.
  */
 
 /* ------------------------------------------------------------------ Hero */
@@ -221,7 +221,7 @@
 .v2-what__n {
   display: block;
   margin-bottom: 12px;
-  color: var(--accent);
+  color: var(--muted);
   font-size: 10px;
   letter-spacing: 0.12em;
 }
