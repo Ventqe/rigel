@@ -117,6 +117,58 @@
     update();
   }
 
+  function initCopyButtons() {
+    var buttons = $$('[data-copy]');
+    if (!buttons.length) return;
+    var live = $('[data-copy-live]');
+
+    function fallbackCopy(text) {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', 'readonly');
+      area.style.position = 'fixed';
+      area.style.top = '-1000px';
+      area.style.left = '-1000px';
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      document.body.removeChild(area);
+      return ok;
+    }
+
+    function announceCopy(button, text, ok) {
+      button.textContent = ok ? 'Copied' : 'Copy failed';
+      button.classList.toggle('is-copied', ok);
+      if (live) {
+        live.textContent = '';
+        window.setTimeout(function () {
+          live.textContent = ok ? 'Copied: ' + text : 'Copy failed: ' + text;
+        }, 40);
+      }
+      window.setTimeout(function () {
+        button.textContent = 'Copy';
+        button.classList.remove('is-copied');
+      }, 1600);
+    }
+
+    buttons.forEach(function (button) {
+      on(button, 'click', function () {
+        var text = button.getAttribute('data-copy') || '';
+        if (!text) return;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text).then(function () {
+            announceCopy(button, text, true);
+          }).catch(function () {
+            announceCopy(button, text, fallbackCopy(text));
+          });
+        } else {
+          announceCopy(button, text, fallbackCopy(text));
+        }
+      });
+    });
+  }
+
   function initActiveSection() {
     var nav = $('#site-nav');
     if (!nav) return;
@@ -190,5 +242,6 @@
     try { initNav(); } catch (err) { /* noop */ }
     try { initHeaderState(); } catch (err) { /* noop */ }
     try { initActiveSection(); } catch (err) { /* noop */ }
+    try { initCopyButtons(); } catch (err) { /* noop */ }
   });
 })();
