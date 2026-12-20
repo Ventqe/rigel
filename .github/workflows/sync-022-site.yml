@@ -1,0 +1,43 @@
+name: Sync 0.22 site pages
+
+on:
+  push:
+    branches:
+      - website
+    paths:
+      - .github/workflows/sync-022-site.yml
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out website branch
+        uses: actions/checkout@v4
+        with:
+          ref: website
+          fetch-depth: 0
+      - name: Sync 0.22 release pages from the live build
+        run: |
+          set -euo pipefail
+          base="https://rigel-1539b2.freebuff.site"
+          get() { curl -fsSL --retry 3 --max-time 60 "$base$1" -o "$2"; }
+          get "/" site/index.html
+          get "/desktop" site/desktop.html
+          get "/terminal" site/terminal.html
+          get "/apps" site/apps.html
+          get "/reference" site/reference.html
+          get "/assets/css/site-022.css" site/assets/css/site-022.css
+          get "/assets/js/terminal.js" site/assets/js/terminal.js
+          rm -f .github/workflows/sync-022-site.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site .github/workflows/sync-022-site.yml
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Site: update release status, tests and ISO facts for Rigel 0.22"
+            git push origin HEAD:website
+          fi
