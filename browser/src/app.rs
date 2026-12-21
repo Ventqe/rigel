@@ -45,121 +45,134 @@ fn theme_hex(color: u32) -> String {
     format!("#{color:06x}")
 }
 
-/// GTK chrome for Rigel Browser. Every colour comes from the shared theme;
-/// there are no literal colour values here. Flat, square, 1 px hairlines.
+/// GTK chrome for Rigel Browser. Every colour, radius and font comes from the
+/// shared theme; there are no literal colour values here. Windows 11-like:
+/// dark grey surfaces, rounded controls, accent focus and selection.
 fn browser_css() -> String {
-    let bg = theme_hex(theme::DESKTOP);
-    let surface = theme_hex(theme::SURFACE);
-    let title_bar = theme_hex(theme::TITLE_BAR);
-    let panel = theme_hex(theme::PANEL);
-    let field = theme_hex(theme::FIELD);
-    let hairline = theme_hex(theme::HAIRLINE);
-    let hairline_strong = theme_hex(theme::HAIRLINE_STRONG);
-    let white = theme_hex(theme::WHITE);
-    let text = theme_hex(theme::TEXT);
-    let muted = theme_hex(theme::MUTED);
-    let disabled = theme_hex(theme::DISABLED);
-    let ink = theme_hex(theme::INK);
-    let mono = "\"Liberation Mono\", \"DejaVu Sans Mono\", monospace";
+    let bg = theme_hex(theme::SURFACE());
+    let surface = theme_hex(theme::SURFACE());
+    let title_bar = theme_hex(theme::TITLE_BAR());
+    let panel = theme_hex(theme::PANEL());
+    let field = theme_hex(theme::FIELD());
+    let hairline = theme_hex(theme::HAIRLINE());
+    let hairline_strong = theme_hex(theme::HAIRLINE_STRONG());
+    let text = theme_hex(theme::TEXT());
+    let muted = theme_hex(theme::MUTED());
+    let disabled = theme_hex(theme::DISABLED());
+    let ink = theme_hex(theme::INK());
+    let accent = theme_hex(theme::ACCENT());
+    let hover = theme_hex(theme::HOVER());
+    let row_selected = theme_hex(theme::ROW_SELECTED());
+    let font = theme::UI_FONT_CSS();
+    let radius = theme::RADIUS().clamp(0, 16);
+    let br = if radius > 0 { radius.min(8) } else { 0 };
+    let tab_r = if radius > 0 { radius.min(10) } else { 0 };
     format!(
         r#"
-* {{ border-radius: 0; text-shadow: none; -gtk-icon-shadow: none; box-shadow: none; background-image: none; outline: none; outline-style: none; outline-width: 0; }}
-window, .rb-root {{ background-color: {bg}; color: {text}; font-family: {mono}; font-size: 14px; }}
+* {{ text-shadow: none; -gtk-icon-shadow: none; box-shadow: none; outline: none; outline-style: none; outline-width: 0; }}
+window, .rb-root {{ background-color: {bg}; color: {text}; font-family: {font}; font-size: 14px; }}
 button {{
-  background-image: none;
+  background-image: linear-gradient(to bottom, {panel}, {title_bar});
   background-color: {panel};
   color: {text};
   border: 1px solid {hairline};
-  border-radius: 0;
+  border-radius: {br}px;
   padding: 6px 12px;
   min-height: 0;
   min-width: 0;
   box-shadow: none;
   text-shadow: none;
-  font-family: {mono};
+  font-family: {font};
   font-size: 14px;
   font-weight: normal;
 }}
-button:hover {{ background-color: {white}; color: {ink}; border-color: {white}; }}
-button:active, button:checked {{ background-color: {white}; color: {ink}; border-color: {white}; }}
-button:disabled {{ color: {disabled}; border-color: {hairline}; background-color: {surface}; }}
-button:focus, button:focus-visible {{ border-color: {white}; box-shadow: none; outline: none; outline-style: none; outline-width: 0; }}
+button:hover {{ background-image: none; background-color: {hover}; border-color: {hairline_strong}; color: {text}; }}
+button:active, button:checked {{ background-image: none; background-color: {accent}; color: {ink}; border-color: {accent}; }}
+button:disabled {{ color: {disabled}; border-color: {hairline}; background-image: none; background-color: {surface}; }}
+button:focus {{ border-color: {accent}; box-shadow: inset 0 0 0 1px {accent}; outline: none; outline-style: none; outline-width: 0; }}
 entry {{
   background-image: none;
   background-color: {field};
   color: {text};
   border: 1px solid {hairline};
-  border-radius: 0;
+  border-radius: {br}px;
   padding: 6px 10px;
   min-height: 0;
   box-shadow: none;
   text-shadow: none;
-  caret-color: {white};
+  caret-color: {text};
   outline: none;
   outline-style: none;
   outline-width: 0;
-  font-family: {mono};
+  font-family: {font};
   font-size: 14px;
 }}
-entry:focus, entry:focus-within {{ border-color: {white}; box-shadow: none; outline: none; outline-style: none; outline-width: 0; }}
-entry:hover, entry:active {{ border-color: {white}; box-shadow: none; outline: none; }}
-selection, entry selection {{ background-color: {white}; color: {ink}; }}
+entry:focus {{ border-color: {accent}; box-shadow: inset 0 0 0 1px {accent}; outline: none; outline-style: none; outline-width: 0; }}
+entry:hover, entry:active {{ border-color: {hairline_strong}; box-shadow: none; outline: none; }}
+selection, entry selection {{ background-color: {accent}; color: {ink}; }}
 
-.rb-tabs {{ background-color: {field}; border-bottom: 1px solid {hairline}; padding: 0 8px; }}
+.rb-tabs {{ background-image: linear-gradient(to bottom, {title_bar}, {surface}); background-color: {title_bar}; border-bottom: 1px solid {hairline}; padding: 4px 8px 0 8px; }}
 .rb-tab {{
-  background-color: {bg};
-  border: 1px solid {hairline};
+  background-color: transparent;
+  border: 1px solid transparent;
   border-bottom: none;
-  border-top: 2px solid {bg};
-  margin: 6px 0 0 0;
+  border-top: 2px solid transparent;
+  border-radius: {tab_r}px {tab_r}px 0 0;
+  margin: 4px 2px 0 2px;
 }}
-.rb-tab-active {{ background-color: {surface}; border-top: 2px solid {white}; }}
+.rb-tab-active {{ background-color: {surface}; border-color: {hairline}; border-top: 2px solid {accent}; }}
 .rb-tab-title {{
   background-color: transparent;
   border: none;
   color: {muted};
   padding: 7px 12px;
   font-weight: normal;
+  border-radius: 0;
 }}
-.rb-tab-title:hover {{ background-color: {white}; color: {ink}; border: none; }}
-.rb-tab-title:focus, .rb-tab-close:focus, .rb-tab-new:focus, .rb-menu-item:focus, scrollbar slider:focus {{ border-color: {white}; box-shadow: none; outline: none; outline-style: none; outline-width: 0; }}
+.rb-tab-title:hover {{ background-color: {hover}; color: {text}; border: none; }}
+.rb-tab-title:focus, .rb-tab-close:focus, .rb-tab-new:focus, .rb-menu-item:focus, scrollbar slider:focus {{ border-color: {accent}; box-shadow: inset 0 0 0 1px {accent}; outline: none; outline-style: none; outline-width: 0; }}
 .rb-tab-active .rb-tab-title {{ color: {text}; font-weight: bold; }}
-.rb-tab-active .rb-tab-title:hover {{ background-color: {white}; color: {ink}; }}
+.rb-tab-active .rb-tab-title:hover {{ background-color: {hover}; color: {text}; }}
 .rb-tab-close {{
   background-color: transparent;
   border: none;
   color: {muted};
   padding: 7px 10px;
   font-weight: normal;
+  border-radius: {br}px;
 }}
-.rb-tab-close:hover {{ color: {ink}; background-color: {white}; border-color: {white}; }}
+.rb-tab-close:hover {{ color: {ink}; background-color: {accent}; border-color: {accent}; }}
 .rb-tab-new {{
+  background-image: none;
   background-color: {panel};
   border: 1px solid {hairline};
   color: {text};
   padding: 5px 12px;
   margin: 6px 0 6px 6px;
   font-weight: bold;
+  border-radius: {br}px;
 }}
-.rb-tab-new:hover {{ background-color: {white}; color: {ink}; border-color: {white}; }}
+.rb-tab-new:hover {{ background-color: {accent}; color: {ink}; border-color: {accent}; }}
 
-.rb-toolbar {{ background-color: {surface}; padding: 8px 12px; border-bottom: 1px solid {hairline}; }}
-.rb-address {{ background-color: {field}; color: {text}; border: 1px solid {hairline}; padding: 6px 10px; box-shadow: none; caret-color: {white}; outline: none; outline-style: none; outline-width: 0; }}
-.rb-address:focus, .rb-address:focus-within {{ border-color: {white}; box-shadow: none; outline: none; outline-style: none; outline-width: 0; }}
+.rb-toolbar {{ background-image: linear-gradient(to bottom, {title_bar}, {surface}); background-color: {surface}; padding: 8px 12px; border-bottom: 1px solid {hairline}; }}
+.rb-address {{ background-color: {field}; color: {text}; border: 1px solid {hairline}; border-radius: {br}px; padding: 6px 10px; box-shadow: none; caret-color: {text}; outline: none; outline-style: none; outline-width: 0; }}
+.rb-address:focus {{ border-color: {accent}; box-shadow: inset 0 0 0 1px {accent}; outline: none; outline-style: none; outline-width: 0; }}
 .rb-find {{ background-color: {title_bar}; padding: 8px 12px; border-bottom: 1px solid {hairline}; }}
 .rb-status {{ background-color: {field}; color: {muted}; border-top: 1px solid {hairline}; padding: 6px 12px; font-size: 12px; }}
 
-popover, .popover, popover.background {{ background-color: {panel}; border: 1px solid {hairline_strong}; box-shadow: none; }}
+popover, .popover, popover.background {{ background-color: {panel}; border: 1px solid {hairline_strong}; border-radius: {tab_r}px; box-shadow: none; }}
 popover > arrow {{ background-color: {panel}; border: 1px solid {hairline_strong}; }}
 .rb-menu-item {{
   background-color: transparent;
   border: none;
-  border-bottom: 1px solid {hairline};
+  border-radius: {br}px;
+  margin: 2px 4px;
   padding: 8px 12px;
   color: {text};
   font-weight: normal;
 }}
-.rb-menu-item:hover {{ background-color: {white}; color: {ink}; border-color: {white}; }}
+.rb-menu-item:hover {{ background-color: {row_selected}; color: {text}; border-color: {row_selected}; }}
+.rb-menu-item:active {{ background-color: {accent}; color: {ink}; }}
 .rb-menu-title {{ color: {muted}; padding: 10px 12px; font-size: 12px; }}
 
 scrollbar {{ background-color: {field}; border: none; }}
@@ -167,12 +180,12 @@ scrollbar trough {{ background-color: {field}; border: none; }}
 scrollbar slider {{
   background-color: {hairline_strong};
   border: none;
-  border-radius: 0;
+  border-radius: {br}px;
   min-width: 8px;
   min-height: 8px;
 }}
-scrollbar slider:hover {{ background-color: {white}; }}
-tooltip {{ background-color: {panel}; color: {text}; border: 1px solid {hairline_strong}; border-radius: 0; }}
+scrollbar slider:hover {{ background-color: {accent}; }}
+tooltip {{ background-color: {panel}; color: {text}; border: 1px solid {hairline_strong}; border-radius: {br}px; }}
 "#,
         bg = bg,
         surface = surface,
@@ -181,31 +194,44 @@ tooltip {{ background-color: {panel}; color: {text}; border: 1px solid {hairline
         field = field,
         hairline = hairline,
         hairline_strong = hairline_strong,
-        white = white,
         text = text,
         muted = muted,
         disabled = disabled,
         ink = ink,
-        mono = mono,
+        accent = accent,
+        hover = hover,
+        row_selected = row_selected,
+        font = font,
+        br = br,
+        tab_r = tab_r,
     )
 }
 
 /// Replace palette tokens in the local pages from the one shared theme file.
 fn themed_page(template: &str) -> String {
+    let radius = theme::RADIUS().clamp(0, 24);
     template
-        .replace("__BG__", &theme_hex(theme::DESKTOP))
-        .replace("__SURFACE__", &theme_hex(theme::SURFACE))
-        .replace("__TITLE_BAR__", &theme_hex(theme::TITLE_BAR))
-        .replace("__PANEL__", &theme_hex(theme::PANEL))
-        .replace("__FIELD__", &theme_hex(theme::FIELD))
-        .replace("__HAIRLINE_STRONG__", &theme_hex(theme::HAIRLINE_STRONG))
-        .replace("__HAIRLINE__", &theme_hex(theme::HAIRLINE))
-        .replace("__WHITE__", &theme_hex(theme::WHITE))
-        .replace("__TEXT__", &theme_hex(theme::TEXT))
-        .replace("__MUTED__", &theme_hex(theme::MUTED))
-        .replace("__FAINT__", &theme_hex(theme::FAINT))
-        .replace("__DISABLED__", &theme_hex(theme::DISABLED))
-        .replace("__INK__", &theme_hex(theme::INK))
+        .replace("__BG__", &theme_hex(theme::DESKTOP()))
+        .replace("__SURFACE__", &theme_hex(theme::SURFACE()))
+        .replace("__TITLE_BAR__", &theme_hex(theme::TITLE_BAR()))
+        .replace("__PANEL__", &theme_hex(theme::PANEL()))
+        .replace("__FIELD__", &theme_hex(theme::FIELD()))
+        .replace("__HAIRLINE_STRONG__", &theme_hex(theme::HAIRLINE_STRONG()))
+        .replace("__HAIRLINE__", &theme_hex(theme::HAIRLINE()))
+        .replace("__WHITE__", &theme_hex(theme::WHITE()))
+        .replace("__TEXT__", &theme_hex(theme::TEXT()))
+        .replace("__MUTED__", &theme_hex(theme::MUTED()))
+        .replace("__FAINT__", &theme_hex(theme::FAINT()))
+        .replace("__DISABLED__", &theme_hex(theme::DISABLED()))
+        .replace("__INK__", &theme_hex(theme::INK()))
+        .replace("__ACCENT__", &theme_hex(theme::ACCENT()))
+        .replace("__ACCENT_DIM__", &theme_hex(theme::ACCENT_DIM()))
+        .replace("__HOVER__", &theme_hex(theme::HOVER()))
+        .replace("__ROW_SELECTED__", &theme_hex(theme::ROW_SELECTED()))
+        .replace("__ERROR__", &theme_hex(theme::ERROR()))
+        .replace("__RADIUS__", &radius.to_string())
+        .replace("__FONT__", theme::UI_FONT_CSS())
+        .replace("__MONO__", theme::MONO_FONT_CSS())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -371,17 +397,17 @@ fn error_page(message: &str) -> String {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rigel Browser - Could not load page</title>
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; background: __BG__; color: __TEXT__; }
+  html, body { margin: 0; padding: 0; height: 100%; background: linear-gradient(160deg, __SURFACE__, __BG__); color: __TEXT__; }
   * { box-sizing: border-box; }
-  ::selection { background: __WHITE__; color: __INK__; }
-  body { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; font-size: 14px; line-height: 1.6; }
+  ::selection { background: __ACCENT__; color: __INK__; }
+  body { font-family: __FONT__; font-size: 14px; line-height: 1.6; }
   .wrap { max-width: 820px; margin: 0 auto; padding: 72px 40px 48px 40px; }
-  .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid __WHITE__; padding-bottom: 16px; margin-bottom: 40px; }
-  .mark { color: __WHITE__; font-size: 14px; letter-spacing: 0.24em; font-weight: 700; }
-  .meta { color: __FAINT__; font-size: 12px; letter-spacing: 0.12em; }
-  h1 { font-size: 32px; line-height: 1.2; font-weight: 700; margin: 0 0 24px 0; color: __TEXT__; }
+  .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid __HAIRLINE__; padding-bottom: 16px; margin-bottom: 32px; }
+  .mark { color: __ACCENT__; font-size: 13px; letter-spacing: 0.18em; font-weight: 700; }
+  .meta { color: __FAINT__; font-size: 12px; letter-spacing: 0.08em; }
+  h1 { font-size: 32px; line-height: 1.2; font-weight: 700; margin: 0 0 20px 0; color: __TEXT__; letter-spacing: -0.02em; }
   p { color: __MUTED__; font-size: 14px; line-height: 1.65; margin: 0 0 16px 0; max-width: 66ch; }
-  code { background: __PANEL__; color: __TEXT__; padding: 2px 6px; font-family: inherit; font-size: 0.92em; }
+  code { background: __FIELD__; color: __TEXT__; padding: 2px 7px; border-radius: 5px; font-family: __MONO__; font-size: 0.92em; }
   .foot { color: __FAINT__; font-size: 12px; border-top: 1px solid __HAIRLINE__; padding-top: 16px; margin-top: 32px; }
   @media (max-width: 640px) {
     .wrap { padding: 40px 24px 32px 24px; }
@@ -402,19 +428,31 @@ fn error_page(message: &str) -> String {
     themed_page(template).replace("__MESSAGE__", &escaped)
 }
 
+thread_local! {
+    static CSS_PROVIDER: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
+}
+
 fn load_css() {
-    let provider = gtk::CssProvider::new();
     let css = browser_css();
-    if let Err(err) = provider.load_from_data(css.as_bytes()) {
-        eprintln!("rigel-browser: CSS warning: {err}");
-    }
-    if let Some(screen) = gdk::Screen::default() {
-        gtk::StyleContext::add_provider_for_screen(
-            &screen,
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
-    }
+    CSS_PROVIDER.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if slot.is_none() {
+            let provider = gtk::CssProvider::new();
+            if let Some(screen) = gdk::Screen::default() {
+                gtk::StyleContext::add_provider_for_screen(
+                    &screen,
+                    &provider,
+                    gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+                );
+            }
+            *slot = Some(provider);
+        }
+        if let Some(provider) = slot.as_ref() {
+            if let Err(err) = provider.load_from_data(css.as_bytes()) {
+                eprintln!("rigel-browser: CSS warning: {err}");
+            }
+        }
+    });
 }
 
 pub fn run(opts: Options) -> i32 {
@@ -434,7 +472,16 @@ pub fn run(opts: Options) -> i32 {
         );
         return 3;
     }
+    theme::init();
     load_css();
+    // Live ricing: Settings > Appearance writes theme.conf; reload the chrome
+    // CSS when it changes (open pages keep their content).
+    gtk::glib::timeout_add_local(std::time::Duration::from_millis(500), || {
+        if theme::refresh() {
+            load_css();
+        }
+        gtk::glib::ControlFlow::Continue
+    });
 
     let context = WebContext::with_website_data_manager(&WebsiteDataManager::new_ephemeral());
 

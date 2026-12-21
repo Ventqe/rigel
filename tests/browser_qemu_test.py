@@ -187,7 +187,8 @@ def read_guest_file_b64(serial: aqt.UnixSerial, state: dict, path: str) -> bytes
 def parse_and_check_png(data: bytes) -> tuple[int, int, int, int, int, int, int, int]:
     """Return width, height, bytes, distinct colours, light page pixels,
     plus light, dark and chromatic pixel counts in the top chrome band
-    (the first 136 rows, above the web page, must be monochrome chrome)."""
+    (the first 136 rows, above the web page: Windows 11 grey chrome with a
+    strong accent colour)."""
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise aqt.TestFailure("screenshot is not a PNG")
     pos = 8
@@ -236,8 +237,8 @@ def parse_and_check_png(data: bytes) -> tuple[int, int, int, int, int, int, int,
         prev = row
     # Count distinct RGB colours (sampled) and light page pixels in the content
     # area below the browser chrome (y 220..760). The top 136 rows are Rigel
-    # Browser chrome (tabs, address bar, bookmarks bar) and must use only
-    # neutral blacks, greys and whites.
+    # Browser chrome (tabs, address bar, bookmarks bar): dark grey surfaces,
+    # light text and an accent-blue colour (selection/focus/active tab).
     colours = set()
     light_page = 0
     chrome_light = 0
@@ -522,15 +523,15 @@ def run_boot(qemu: str, accel_args: list[str]) -> list[tuple[str, bool]]:
         checks.require(
             f"screenshot saved to build/rigel-browser.png ({width}x{height}, {size} bytes, "
             f"{colours} sampled colours, {light_page} light page pixels, "
-            f"chrome {chrome_light} white / {chrome_dark} dark / {chrome_chromatic} chromatic pixels)",
+            f"chrome {chrome_light} light / {chrome_dark} dark / {chrome_chromatic} accent-colour pixels)",
             width == 1280
             and height == 800
             and size > 20000
             and colours >= 24
             and light_page > 2000
-            and chrome_light >= 40
+            and chrome_light >= 20
             and chrome_dark >= 4000
-            and chrome_chromatic == 0,
+            and chrome_chromatic >= 5,
             f"width={width} height={height} size={size} colours={colours} light_page={light_page} "
             f"chrome_light={chrome_light} chrome_dark={chrome_dark} "
             f"chrome_chromatic={chrome_chromatic}",

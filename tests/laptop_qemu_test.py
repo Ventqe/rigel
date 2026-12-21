@@ -591,29 +591,37 @@ def save_png(
     min_light: int = 0,
     min_distinct: int = 16,
 ) -> dict:
-    """Capture a real QEMU screendump and require a neutral monochrome frame.
+    """Capture a real QEMU screendump and require the Windows 11 theme look.
 
-    Every Rigel 0.24 surface is black, white or grey (R = G = B): light
-    chrome pixels are near-white (>= 235), dark surfaces are neutral
-    (<= 80), and any pixel with channel spread >= 24 is a colour failure."""
+    Surfaces are dark grey, text is near-white (>= 235), and the accent blue /
+    gradient wallpaper gives strong colour pixels (channel spread >= 24).
+    """
     info = base.capture_screen(monitor, workdir, png_path)
     total = info["width"] * info["height"]
+    # Dim pixels (any hue, max channel < 110) cover wallpaper-backed screens
+    # such as the lock screen; neutral dark grey surfaces still count via dark.
+    rgb = info.get("rgb", b"")
+    dim = sum(
+        1
+        for i in range(0, len(rgb) - 2, 3)
+        if max(rgb[i], rgb[i + 1], rgb[i + 2]) < 110
+    )
     ok = (
         info["bytes"].startswith(b"\x89PNG\r\n\x1a\n")
         and info["width"] >= 1024
         and info["height"] >= 768
         and info["distinct"] >= min_distinct
-        and info["dark"] >= total // 4
+        and (info["dark"] >= total // 4 or dim >= total // 2)
         and info["light"] >= min_light
-        and info["chromatic"] == 0
+        and info["chromatic"] > 0
     )
     checks.require(
         f"{label}: real QEMU screendump saved as valid PNG ({png_path.name}, "
         f"{info['width']}x{info['height']}, {info['distinct']} colours, "
-        f"{info['light']} white pixels, {info['chromatic']} chromatic pixels)",
+        f"{info['light']} light pixels, {info['chromatic']} accent/colour pixels)",
         ok,
         f"stats={{width:{info['width']}, height:{info['height']}, distinct:{info['distinct']}, "
-        f"light:{info['light']}, dark:{info['dark']}, chromatic:{info['chromatic']}}}",
+        f"light:{info['light']}, dark:{info['dark']}, chromatic:{info['chromatic']}, dim:{dim}}}",
     )
     return info
 
@@ -679,7 +687,7 @@ def check_battery(serial: base.UnixSerial, monitor: base.QemuMonitor, state: dic
         timeout=15.0,
     )
     checks.require(
-        "desktop reads the test battery and top-bar state hook reports BATTERY_PRESENT=1, 72%, Discharging, AC_ONLINE=0",
+        "desktop reads the test battery and taskbar state hook reports BATTERY_PRESENT=1, 72%, Discharging, AC_ONLINE=0",
         ok,
         f"state={st}",
     )
@@ -818,13 +826,15 @@ def check_touchpad(serial: base.UnixSerial, monitor: base.QemuMonitor, state: di
     write_guest_file(serial, state, "/tmp/rigel_touchpad.py", TOUCHPAD_SCRIPT, mode="755")
 
     # Move the pointer to (0, 0) with the PS/2 mouse, then let the virtual
-    # touchpad tap at delta (+642, +22) land on the Settings top-bar button.
+    # touchpad tap land on the Settings taskbar button. The framebuffer
+    # desktop is 1280x800; the centred taskbar has 40x40 buttons with pitch 46
+    # (x0=(1280-270)/2=505, Settings is button 5 at x0+250=755, centre y=774).
     base.pointer_to(monitor, 0, 0)
     time.sleep(0.25)
     chunk = run(
         serial,
         state,
-        "python3 /tmp/rigel_touchpad.py tap 642 22 >/tmp/touchpad-tap.log 2>&1; "
+        "python3 /tmp/rigel_touchpad.py tap 755 774 >/tmp/touchpad-tap.log 2>&1; "
         "printf 'TAP_RC=%s\\n' $?; tail -n 10 /tmp/touchpad-tap.log",
         timeout=25.0,
     )
@@ -835,8 +845,8 @@ def check_touchpad(serial: base.UnixSerial, monitor: base.QemuMonitor, state: di
     )
     base.wait_desktop_log(serial, state, "Rigel touchpad: detected Rigel Test Touchpad", 20)
     checks.record("desktop detects the virtual touchpad via input hotplug ('Rigel Test Touchpad')", True)
-    base.wait_desktop_log(serial, state, "Rigel touchpad: tap click at 642,22", 20)
-    checks.record("tap-to-click synthesizes a real left click at the tapped position (642,22)", True)
+    base.wait_desktop_log(serial, state, "Rigel touchpad: tap click at 755,774", 20)
+    checks.record("tap-to-click synthesizes a real left click at the tapped position (755,774)", True)
     save_png(checks, monitor, workdir, TEST_DIR / "touchpad-tap.png", "desktop after the virtual touchpad tap", min_light=0, min_distinct=16)
     info_chunk = run(serial, state, "grep -E 'ID_INPUT_TOUCHPAD=' /tmp/touchpad-info.log | head -n 1", timeout=10.0)
     checks.require(
@@ -845,7 +855,7 @@ def check_touchpad(serial: base.UnixSerial, monitor: base.QemuMonitor, state: di
         base.clean_text(info_chunk),
     )
     base.wait_desktop_log(serial, state, "Rigel Settings: opened", 20)
-    checks.record("tap-to-click on the Settings top-bar button opens the Settings window", True)
+    checks.record("tap-to-click on the Settings taskbar button opens the Settings window", True)
 
     ok, st = wait_laptop_state(
         serial,
@@ -924,8 +934,10 @@ def check_touchpad(serial: base.UnixSerial, monitor: base.QemuMonitor, state: di
 
 
 def check_wifi(serial: base.UnixSerial, monitor: base.QemuMonitor, state: dict[str, int], checks: base.Checks, workdir: Path) -> None:
-    # Focus is on Touchpad after the touchpad checks; Tab returns to Wi-Fi,
+    # Focus is on Touchpad after the touchpad checks; the tab order is now
+    # Wi-Fi -> Touchpad -> Appearance -> Wi-Fi, so two Tabs return to Wi-Fi,
     # then R forces a fresh scan against the running simulated AP.
+    base.send_monitor_key(monitor, "tab", 0.35)
     base.send_monitor_key(monitor, "tab", 0.35)
     base.send_monitor_key(monitor, "r", 0.35)
     wait_log_regex(serial, state, r"Rigel Wi-Fi: networks=[1-9][0-9]*", timeout=45.0)
@@ -950,12 +962,30 @@ def check_wifi(serial: base.UnixSerial, monitor: base.QemuMonitor, state: dict[s
 
     base.type_monitor_text(monitor, WIFI_PASSWORD, delay=0.13)
     base.send_monitor_key(monitor, "ret", 0.6)
-    match_count = wait_log_regex(
-        serial,
-        state,
-        rf"Rigel Wi-Fi: connected SSID={WIFI_SSID} IP=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+",
-        timeout=100.0,
-    )
+    try:
+        match_count = wait_log_regex(
+            serial,
+            state,
+            rf"Rigel Wi-Fi: connected SSID={WIFI_SSID} IP=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+",
+            timeout=100.0,
+        )
+    except Exception:
+        diag = run(
+            serial,
+            state,
+            "echo '---PS'; ps -eo user,comm | grep -E 'iwd|hostapd|dhcpcd|rigel-desktop'; "
+            "echo '---IWCTL'; iwctl station wlan0 show 2>&1 | tail -20; "
+            "echo '---NETS'; iwctl station wlan0 get-networks 2>&1 | tail -8; "
+            "echo '---PSK'; ls -l /var/lib/iwd/ 2>&1; cat /var/lib/iwd/RigelTestAP.psk 2>&1 | sed 's/^Passphrase=.*/Passphrase=<redacted>/' ; "
+            "echo '---HOSTAPD'; tail -20 /tmp/hostapd.log 2>&1; "
+            "echo '---IW'; iw dev wlan0 link 2>&1; iw dev wlan1 info 2>&1 | head -6; "
+            "echo '---DESKTOP'; tail -15 /tmp/rigel-desktop.log",
+            timeout=15.0,
+        )
+        print(base.clean_text(diag), flush=True)
+        psk = run(serial, state, "cat /var/lib/iwd/RigelTestAP.psk 2>/dev/null | grep -c '^Passphrase=rigelpass$'", timeout=10.0)
+        print("PSK_MATCHES_RIGELPASS=" + base.clean_text(psk).strip(), flush=True)
+        raise
     ip = last_log_match(
         serial,
         state,

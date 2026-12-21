@@ -20,9 +20,9 @@
 //! mode (?6 is ignored).
 
 pub type Rgb = u32;
-/// Default terminal ink and paper come from the shared mono theme.
-pub const DEFAULT_FG: Rgb = crate::theme::TEXT;
-pub const DEFAULT_BG: Rgb = crate::theme::FIELD;
+/// Default terminal ink and paper come from the active theme.
+pub fn default_fg() -> Rgb { crate::theme::TEXT() }
+pub fn default_bg() -> Rgb { crate::theme::FIELD() }
 
 const SCROLLBACK_LIMIT: usize = 2000;
 

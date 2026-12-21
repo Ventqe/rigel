@@ -8,6 +8,8 @@ use std::os::raw::{c_int, c_ulong, c_void};
 
 use noto_sans_mono_bitmap::{FontWeight, RasterHeight, get_raster};
 
+use crate::sans_font;
+
 // One palette for the whole desktop: see `theme.rs`. Re-exported here so
 // existing drawing code can import colours next to Canvas, Rect and Font.
 pub use crate::theme::*;
@@ -100,6 +102,8 @@ impl Font {
     }
 }
 
+/// Legacy grid cell width (the monospace cell). Layout code and the terminal
+/// grid use this; proportional text uses `text_width`.
 pub fn char_width(font: Font) -> i32 {
     let h = font.raster_height();
     get_raster('M', font.weight(), h).map(|c| c.width() as i32 + 1).unwrap_or(match font {
@@ -110,8 +114,40 @@ pub fn char_width(font: Font) -> i32 {
     })
 }
 
+fn sans_face(font: Font, bold: bool) -> Option<&'static sans_font::SansFace> {
+    let size = match font {
+        Font::Body => 16,
+        Font::Title => 20,
+        Font::Heading => 24,
+        Font::Brand => 32,
+    };
+    sans_font::face(size, bold && font != Font::Body)
+}
+
+fn sans_glyph(font: Font, ch: char) -> Option<(&'static sans_font::SansFace, &'static sans_font::SansGlyph)> {
+    let code = ch as u32;
+    if !(32..=126).contains(&code) {
+        return None;
+    }
+    let face = sans_face(font, true)?;
+    Some((face, &face.glyphs[(code - 32) as usize]))
+}
+
 pub fn text_width(text: &str, font: Font) -> i32 {
-    text.chars().count() as i32 * char_width(font)
+    if crate::theme::FONT_SANS() {
+        let mut width = 0;
+        for ch in text.chars() {
+            if let Some((face, glyph)) = sans_glyph(font, ch) {
+                let _ = face;
+                width += glyph.advance.max(1) as i32;
+            } else {
+                width += char_width(font);
+            }
+        }
+        width
+    } else {
+        text.chars().count() as i32 * char_width(font)
+    }
 }
 
 pub fn line_height(font: Font) -> i32 {
@@ -131,7 +167,7 @@ pub struct Canvas {
 
 impl Canvas {
     pub fn new(width: usize, height: usize) -> Self {
-        Self { width, height, pixels: vec![BG; width * height] }
+        Self { width, height, pixels: vec![BG(); width * height] }
     }
 
     pub fn fill(&mut self, color: Rgb) {
@@ -198,6 +234,203 @@ impl Canvas {
         self.fill_rect_clip(Rect::new(rect.x, rect.bottom() - 1, rect.w, 1), clip, color);
         self.fill_rect_clip(Rect::new(rect.x, rect.y, 1, rect.h), clip, color);
         self.fill_rect_clip(Rect::new(rect.right() - 1, rect.y, 1, rect.h), clip, color);
+    }
+
+    /// Horizontal inset for one row of a rounded rectangle.
+    #[inline]
+    fn round_inset(radius: i32, row: i32, height: i32) -> i32 {
+        if radius <= 0 {
+            return 0;
+        }
+        let r = radius.min(height / 2).min(i32::MAX / 2);
+        if r <= 0 {
+            return 0;
+        }
+        let dist = if row < r {
+            r - row
+        } else if row >= height - r {
+            row - (height - r) + 1
+        } else {
+            return 0;
+        };
+        let d = dist as f32 - 0.5;
+        let inner = (r as f32 * r as f32 - d * d).max(0.0).sqrt();
+        (r as f32 - inner).round().clamp(0.0, r as f32) as i32
+    }
+
+    /// Filled rectangle with rounded corners (top and bottom).
+    pub fn fill_round_rect(&mut self, rect: Rect, radius: i32, color: Rgb) {
+        self.fill_round_rect_alpha(rect, radius, color, 255);
+    }
+
+    pub fn fill_round_rect_alpha(&mut self, rect: Rect, radius: i32, color: Rgb, alpha: u8) {
+        if rect.w <= 0 || rect.h <= 0 {
+            return;
+        }
+        if radius <= 0 || alpha == 0 {
+            if alpha < 255 {
+                self.fill_rect_alpha(rect, color, alpha);
+            } else {
+                self.fill_rect(rect, color);
+            }
+            return;
+        }
+        for row in 0..rect.h {
+            let inset = Self::round_inset(radius, row, rect.h).min(rect.w / 2);
+            let span = Rect::new(rect.x + inset, rect.y + row, rect.w - inset * 2, 1);
+            if alpha < 255 {
+                self.fill_rect_alpha(span, color, alpha);
+            } else {
+                self.fill_rect(span, color);
+            }
+        }
+    }
+
+    pub fn fill_round_rect_clip(&mut self, rect: Rect, clip: Rect, radius: i32, color: Rgb) {
+        if rect.w <= 0 || rect.h <= 0 {
+            return;
+        }
+        if radius <= 0 {
+            self.fill_rect_clip(rect, clip, color);
+            return;
+        }
+        for row in 0..rect.h {
+            let inset = Self::round_inset(radius, row, rect.h).min(rect.w / 2);
+            let span = Rect::new(rect.x + inset, rect.y + row, rect.w - inset * 2, 1);
+            self.fill_rect_clip(span, clip, color);
+        }
+    }
+
+    /// Rounded only on the top corners (window title bars, cards).
+    pub fn fill_round_rect_top(&mut self, rect: Rect, radius: i32, color: Rgb) {
+        if rect.w <= 0 || rect.h <= 0 {
+            return;
+        }
+        if radius <= 0 {
+            self.fill_rect(rect, color);
+            return;
+        }
+        let r = radius.min(rect.h).min(rect.w / 2);
+        for row in 0..rect.h {
+            let inset = if row < r {
+                Self::round_inset(r, row, r * 2)
+            } else {
+                0
+            };
+            self.fill_rect(Rect::new(rect.x + inset, rect.y + row, rect.w - inset * 2, 1), color);
+        }
+    }
+
+    /// Rounded only on the bottom corners (taskbars, popovers).
+    pub fn fill_round_rect_bottom(&mut self, rect: Rect, radius: i32, color: Rgb) {
+        if rect.w <= 0 || rect.h <= 0 {
+            return;
+        }
+        if radius <= 0 {
+            self.fill_rect(rect, color);
+            return;
+        }
+        let r = radius.min(rect.h).min(rect.w / 2);
+        for row in 0..rect.h {
+            let inset = if row >= rect.h - r {
+                Self::round_inset(r, row - (rect.h - r), r * 2)
+            } else {
+                0
+            };
+            self.fill_rect(Rect::new(rect.x + inset, rect.y + row, rect.w - inset * 2, 1), color);
+        }
+    }
+
+    /// Filled rounded rectangle with a top-to-bottom tonal gradient.
+    pub fn fill_round_rect_gradient(&mut self, rect: Rect, radius: i32, top: Rgb, bottom: Rgb) {
+        if rect.w <= 0 || rect.h <= 0 {
+            return;
+        }
+        for row in 0..rect.h {
+            let t = if rect.h > 1 {
+                (row * 255 / (rect.h - 1)) as u8
+            } else {
+                0
+            };
+            let color = crate::theme::blend(top, bottom, t);
+            let inset = if radius > 0 {
+                Self::round_inset(radius, row, rect.h).min(rect.w / 2)
+            } else {
+                0
+            };
+            self.fill_rect(Rect::new(rect.x + inset, rect.y + row, rect.w - inset * 2, 1), color);
+        }
+    }
+
+    /// Restores the pixels outside a rounded rectangle's corner arcs from a
+    /// backdrop canvas (so content drawn later still ends in rounded corners).
+    pub fn round_corners_over(&mut self, rect: Rect, radius: i32, backdrop: &Canvas) {
+        if radius <= 0 || rect.w <= 0 || rect.h <= 0 {
+            return;
+        }
+        let r = radius.min(rect.w / 2).min(rect.h / 2);
+        if r <= 0 {
+            return;
+        }
+        for row in 0..rect.h {
+            let inset = Self::round_inset(r, row, rect.h).min(rect.w / 2);
+            if inset <= 0 {
+                continue;
+            }
+            let y = rect.y + row;
+            if y < 0 || y >= self.height as i32 {
+                continue;
+            }
+            for side in 0..inset {
+                for x in [rect.x + side, rect.right() - 1 - side] {
+                    if x < 0 || x >= self.width as i32 {
+                        continue;
+                    }
+                    let idx = y as usize * self.width + x as usize;
+                    if y < backdrop.height as i32 && x < backdrop.width as i32 {
+                        self.pixels[idx] = backdrop.pixels[y as usize * backdrop.width + x as usize];
+                    }
+                }
+            }
+        }
+    }
+
+    /// 1 px rounded outline.
+    pub fn stroke_round_rect(&mut self, rect: Rect, radius: i32, color: Rgb) {
+        if rect.w <= 0 || rect.h <= 0 {
+            return;
+        }
+        if radius <= 0 {
+            self.stroke_rect(rect, color);
+            return;
+        }
+        let r = radius.min(rect.w / 2).min(rect.h / 2);
+        if r <= 0 {
+            self.stroke_rect(rect, color);
+            return;
+        }
+        // Straight edges.
+        self.fill_rect(Rect::new(rect.x + r, rect.y, rect.w - r * 2, 1), color);
+        self.fill_rect(Rect::new(rect.x + r, rect.bottom() - 1, rect.w - r * 2, 1), color);
+        self.fill_rect(Rect::new(rect.x, rect.y + r, 1, rect.h - r * 2), color);
+        self.fill_rect(Rect::new(rect.right() - 1, rect.y + r, 1, rect.h - r * 2), color);
+        // Corner arcs: trace the outer edge for each corner row.
+        let corners = [
+            (rect.x, rect.y, 1, 1),
+            (rect.right() - 1, rect.y, -1, 1),
+            (rect.x, rect.bottom() - 1, 1, -1),
+            (rect.right() - 1, rect.bottom() - 1, -1, -1),
+        ];
+        for (cx, cy, sx, sy) in corners {
+            let center_x = if sx > 0 { cx + r } else { cx - r };
+            let center_y = if sy > 0 { cy + r } else { cy - r };
+            for step in 0..=r * 2 {
+                let angle = std::f32::consts::FRAC_PI_2 * step as f32 / (r * 2) as f32;
+                let px = center_x as f32 + sx as f32 * (angle.sin() * r as f32);
+                let py = center_y as f32 + sy as f32 * (angle.cos() * r as f32);
+                self.blend_pixel(px.round() as i32, py.round() as i32, color, 255);
+            }
+        }
     }
 
     pub fn line(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: Rgb) {
@@ -283,20 +516,20 @@ impl Canvas {
         let nw = (fx - r_in, fy - r_in);
         let c = (fx, fy);
         let apex = [
-            (c, nw, top, WHITE),
-            (c, top, ne, WHITE),
-            (c, ne, right, WHITE),
-            (c, right, se, WHITE),
-            (c, se, bottom, WHITE),
-            (c, bottom, sw, WHITE),
-            (c, sw, left, WHITE),
-            (c, left, nw, WHITE),
+            (c, nw, top, WHITE()),
+            (c, top, ne, WHITE()),
+            (c, ne, right, WHITE()),
+            (c, right, se, WHITE()),
+            (c, se, bottom, WHITE()),
+            (c, bottom, sw, WHITE()),
+            (c, sw, left, WHITE()),
+            (c, left, nw, WHITE()),
         ];
         for (a, b, cc, color) in apex {
             self.fill_triangle(a, b, cc, color, alpha);
         }
         // Keyhole: round head plus a short widening stem.
-        let hole = BLACK;
+        let hole = BLACK();
         let head_y = fy - r * 0.015;
         self.fill_circle(cx, head_y.round() as i32, r * 0.185, hole, alpha);
         let stem_top = fy + r * 0.09;
@@ -331,9 +564,35 @@ impl Canvas {
     pub fn draw_text_clip(&mut self, x: i32, y: i32, text: &str, color: Rgb, font: Font, clip: Rect) {
         let size = font.raster_height();
         let cw = char_width(font);
+        let sans = crate::theme::FONT_SANS();
         let mut pen_x = x;
         for ch in text.chars() {
             let ch = if ch == '\t' { ' ' } else { ch };
+            if sans {
+                if let Some((face, glyph)) = sans_glyph(font, ch) {
+                    if glyph.w > 0 && glyph.h > 0 {
+                        let pixels = sans_font::glyph_pixels(face, glyph);
+                        for row in 0..glyph.h as i32 {
+                            let py = y + glyph.y as i32 + row;
+                            if py < clip.y || py >= clip.bottom() {
+                                continue;
+                            }
+                            for col in 0..glyph.w as i32 {
+                                let px = pen_x + glyph.x as i32 + col;
+                                if px < clip.x || px >= clip.right() {
+                                    continue;
+                                }
+                                let intensity = pixels[(row * glyph.w as i32 + col) as usize];
+                                if intensity != 0 {
+                                    self.blend_pixel(px, py, color, intensity);
+                                }
+                            }
+                        }
+                    }
+                    pen_x += glyph.advance.max(1) as i32;
+                    continue;
+                }
+            }
             if let Some(glyph) = get_raster(ch, font.weight(), size) {
                 let raster = glyph.raster();
                 for (row, line) in raster.iter().enumerate() {
@@ -403,6 +662,148 @@ impl Canvas {
         let w = text_width(text, font);
         self.draw_text_clip(center_x - w / 2, y, text, color, font, clip);
     }
+
+    /// Windows 11-style Start icon: four rounded accent panes.
+    pub fn draw_start_icon(&mut self, cx: i32, cy: i32, size: i32, color: Rgb) {
+        let half = (size - 3) / 2;
+        let gap = 3;
+        let x0 = cx - (half * 2 + gap) / 2;
+        let y0 = cy - (half * 2 + gap) / 2;
+        let r = (half / 5).clamp(1, 3);
+        for (dx, dy) in [(0, 0), (half + gap, 0), (0, half + gap), (half + gap, half + gap)] {
+            self.fill_round_rect(Rect::new(x0 + dx, y0 + dy, half, half), r, color);
+        }
+    }
+}
+
+/// Paints the active theme's wallpaper (vertical gradient plus a soft
+/// accent glow) and returns it. Cached for the current theme generation and
+/// size so redraws only copy pixels.
+pub fn paint_wallpaper(canvas: &mut Canvas) {
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<(usize, usize, u64, Vec<Rgb>)>> = OnceLock::new();
+    let w = canvas.width;
+    let h = canvas.height;
+    let generation = crate::theme::generation();
+    let cell = CACHE.get_or_init(|| Mutex::new((0, 0, 0, Vec::new())));
+    let mut guard = cell.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.0 != w || guard.1 != h || guard.2 != generation || guard.3.len() != w * h {
+        let theme = crate::theme::current();
+        let (top, bottom, glow) = theme.wallpaper_colors();
+        let mut pixels = vec![top; w * h];
+        if top != bottom || top != glow {
+            let gw = w as f32;
+            let gh = h as f32;
+            let gx = gw * 0.70;
+            let gy = gh * 0.26;
+            let gr = (gw.max(gh) * 0.62).max(1.0);
+            let gr2 = gr * gr;
+            for y in 0..h {
+                let ty = if h > 1 { y as f32 / (h - 1) as f32 } else { 0.0 };
+                for x in 0..w {
+                    let tx = if w > 1 { x as f32 / (w - 1) as f32 } else { 0.0 };
+                    // Diagonal tonal gradient between the two stops.
+                    let t = ((ty * 0.72 + tx * 0.28) * 255.0) as u32;
+                    let inv = 255 - t;
+                    let mut r = (((top >> 16) & 0xff) * inv + ((bottom >> 16) & 0xff) * t) / 255;
+                    let mut g = (((top >> 8) & 0xff) * inv + ((bottom >> 8) & 0xff) * t) / 255;
+                    let mut b = ((top & 0xff) * inv + (bottom & 0xff) * t) / 255;
+                    // Soft radial glow (no blur pass: squared falloff).
+                    let dx = x as f32 - gx;
+                    let dy = y as f32 - gy;
+                    let d2 = dx * dx + dy * dy;
+                    if d2 < gr2 {
+                        let fall = 1.0 - d2 / gr2;
+                        let k = (fall * fall * 0.42 * 255.0) as u32;
+                        let kinv = 255 - k;
+                        r = (r * kinv + ((glow >> 16) & 0xff) * k) / 255;
+                        g = (g * kinv + ((glow >> 8) & 0xff) * k) / 255;
+                        b = (b * kinv + (glow & 0xff) * k) / 255;
+                    }
+                    pixels[y * w + x] = ((r & 0xff) << 16) | ((g & 0xff) << 8) | (b & 0xff);
+                }
+            }
+        }
+        *guard = (w, h, generation, pixels);
+    }
+    let n = canvas.pixels.len().min(guard.3.len());
+    canvas.pixels[..n].copy_from_slice(&guard.3[..n]);
+}
+
+fn png_crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for &byte in data {
+        crc ^= byte as u32;
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xedb8_8320 & mask);
+        }
+    }
+    !crc
+}
+
+fn png_adler32(data: &[u8]) -> u32 {
+    let mut a: u32 = 1;
+    let mut b: u32 = 0;
+    for &byte in data {
+        a = (a + byte as u32) % 65521;
+        b = (b + a) % 65521;
+    }
+    (b << 16) | a
+}
+
+/// Writes an uncompressed RGB PNG (no external crate). Used for the session
+/// wallpaper file that swaybg displays; the file is a few MB and only written
+/// when the theme changes.
+pub fn write_png(path: &std::path::Path, canvas: &Canvas) -> io::Result<()> {
+    let w = canvas.width;
+    let h = canvas.height;
+    let mut raw = Vec::with_capacity(h * (1 + w * 3));
+    for y in 0..h {
+        raw.push(0);
+        for x in 0..w {
+            let p = canvas.pixels[y * w + x];
+            raw.push(((p >> 16) & 0xff) as u8);
+            raw.push(((p >> 8) & 0xff) as u8);
+            raw.push((p & 0xff) as u8);
+        }
+    }
+    let mut zlib = Vec::with_capacity(raw.len() + 64);
+    zlib.extend_from_slice(&[0x78, 0x01]);
+    let row_bytes = 1 + w * 3;
+    let mut pos = 0usize;
+    while pos < raw.len() {
+        let remain = raw.len() - pos;
+        let take = remain.min(row_bytes).min(65535);
+        let last = pos + take >= raw.len();
+        zlib.push(if last { 1 } else { 0 });
+        let len = take as u16;
+        zlib.extend_from_slice(&len.to_le_bytes());
+        zlib.extend_from_slice(&(!len).to_le_bytes());
+        zlib.extend_from_slice(&raw[pos..pos + take]);
+        pos += take;
+    }
+    zlib.extend_from_slice(&png_adler32(&raw).to_be_bytes());
+
+    let mut out = Vec::with_capacity(zlib.len() + 128);
+    out.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+    let mut chunk = |tag: &[u8; 4], body: &[u8]| {
+        out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        out.extend_from_slice(tag);
+        out.extend_from_slice(body);
+        let mut crc_input = Vec::with_capacity(4 + body.len());
+        crc_input.extend_from_slice(tag);
+        crc_input.extend_from_slice(body);
+        out.extend_from_slice(&png_crc32(&crc_input).to_be_bytes());
+    };
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&(w as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(h as u32).to_be_bytes());
+    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+    chunk(b"IHDR", &ihdr);
+    chunk(b"IDAT", &zlib);
+    chunk(b"IEND", &[]);
+    std::fs::write(path, out)
 }
 
 /// Writes an uncompressed binary PPM (P6) image, used by `--render-test` and
@@ -704,4 +1105,27 @@ pub fn find_framebuffer(explicit: Option<&str>) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod png_tests {
+    use super::*;
+
+    #[test]
+    fn write_png_outputs_a_png_file() {
+        let mut canvas = Canvas::new(64, 32);
+        canvas.fill(crate::theme::rgb(0, 120, 212));
+        canvas.fill_rect(Rect::new(4, 4, 10, 10), crate::theme::rgb(255, 255, 255));
+        let path = std::env::temp_dir().join(format!("rigel-png-test-{}.png", std::process::id()));
+        write_png(&path, &canvas).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+        assert!(bytes.len() > 100);
+        // Keep the file for external validation only when RIGEL_KEEP_PNG is set.
+        if std::env::var("RIGEL_KEEP_PNG").is_err() {
+            let _ = std::fs::remove_file(&path);
+        } else {
+            println!("PNG_PATH={}", path.display());
+        }
+    }
 }

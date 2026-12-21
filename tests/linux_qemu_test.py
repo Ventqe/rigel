@@ -397,7 +397,15 @@ def run_selftest_boot(qemu: str) -> None:
         expect("/etc/os-release is Rigel 0.16", 'NAME="Rigel"' in text and 'PRETTY_NAME="Rigel 0.16"' in text and 'VERSION_ID="0.16"' in text)
         expect("pty shell ran commands and pipes/redirection", "rigel-pty-ok" in text and "PIPE-TEST" in text and "Rigel selftest: redirect: redirect" in text)
         expect("Files and Edit save/read round trip passed", "Rigel selftest: Files and Edit save/read round trip ok" in text)
-        expect("renderer drew the 1280x720 Rigel desktop in memory", "Rigel selftest: renderer drew 1280x720" in text and "white pixels (monochrome)" in text)
+        expect(
+            "renderer drew the 1280x720 Rigel desktop in memory with the Windows 11 theme",
+            "Rigel selftest: renderer drew 1280x720" in text and "(windows11 preset)" in text,
+        )
+        expect(
+            "the Monochrome preset renders with zero chromatic pixels",
+            "Rigel selftest: monochrome preset renderer drew 1280x720" in text
+            and "0 chromatic pixels" in text,
+        )
         expect("selftest marker PASS and exit 0", "RIGEL_LINUX_SELFTEST_PASS" in text and "RIGEL_LINUX_SELFTEST_EXIT=0" in text)
         failed = [label for label, ok, _ in checks if not ok]
         for label, ok, _ in checks:
@@ -478,8 +486,8 @@ def run_desktop_boot(qemu: str) -> None:
         width, height, rgb = parse_ppm(ppm_path.read_bytes())
         if width < 800 or height < 600:
             raise TestFailure(f"desktop screendump is too small: {width}x{height}")
-        # Check the framebuffer is a real monochrome Rigel desktop: many grey
-        # levels, neutral dark surfaces, white chrome, and no chromatic pixels.
+        # Check the framebuffer is a real Windows 11-style Rigel desktop: many
+        # grey levels, dark grey surfaces, light text, and accent-blue pixels.
         distinct = len({rgb[index : index + 3] for index in range(0, len(rgb), 3)})
         light = 0
         dark = 0
@@ -496,19 +504,19 @@ def run_desktop_boot(qemu: str) -> None:
         total = width * height
         if distinct < 32:
             raise TestFailure(f"desktop screendump has only {distinct} colours")
-        if light < 500:
-            raise TestFailure(f"desktop screendump has too few white chrome pixels: {light}")
+        if light < 150:
+            raise TestFailure(f"desktop screendump has too few light text pixels: {light}")
         if dark < total // 4:
-            raise TestFailure(f"desktop screendump is not mostly neutral dark ({dark}/{total} dark pixels)")
-        if chromatic != 0:
-            raise TestFailure(f"desktop screendump is not monochrome ({chromatic} chromatic pixels)")
+            raise TestFailure(f"desktop screendump is not mostly dark grey ({dark}/{total} dark pixels)")
+        if chromatic == 0:
+            raise TestFailure("desktop screendump has no accent-coloured pixels (Windows 11 theme expected)")
         write_png(SCREENSHOT, width, height, rgb)
         png = SCREENSHOT.read_bytes()
         if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) <= 5000:
             raise TestFailure(f"screenshot PNG invalid or too small ({len(png)} bytes)")
         print(
-            f"  ok - QEMU screendump shows the Rigel desktop ({width}x{height}, {distinct} colours, "
-            f"{light} white pixels, {chromatic} chromatic pixels)",
+            f"  ok - QEMU screendump shows the Rigel Windows 11 desktop ({width}x{height}, {distinct} colours, "
+            f"{light} light pixels, {chromatic} accent/colour pixels)",
             flush=True,
         )
         print(f"Desktop screenshot saved to {SCREENSHOT} ({width}x{height}, {len(png)} bytes)", flush=True)

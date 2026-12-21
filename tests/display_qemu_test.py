@@ -4,15 +4,14 @@
 Boots the real ISO (build/rigel-arch.iso) under SeaBIOS and UEFI with
 `-device virtio-gpu-pci`, a real DRM/KMS output (/dev/dri/card0). The boot
 lands in the Rigel session: labwc (wlroots Wayland compositor) with the
-Rigel top bar, launcher, toasts, lock screen and the Rigel apps as real
-Wayland toplevel windows.
+Rigel taskbar, Start menu, toasts, lock screen and the Rigel apps as real
+Wayland toplevel windows (Windows 11-style default theme).
 
 BIOS (full pass, real PS/2 keyboard and mouse through the QEMU monitor):
   1. Session: labwc runs as user rigel on virtio_gpu DRM, rigel-shell panel
      and swaybg wallpaper run, "Rigel desktop ready on WAYLAND labwc" is
-     logged, the top bar is drawn (white text and hairline on the near-black
-     bar in the screendump, with zero chromatic pixels) and a desktop
-     screenshot is saved.
+     logged, the bottom taskbar is drawn (rounded dark grey bar with light
+     text/icons and accent-blue pixels) and a desktop screenshot is saved.
   2. Setup wizard: opens on first boot, closes with its window-manager close
      button and stays reopenable.
   3. Terminal: Alt+1 focuses the Terminal window, `htop` draws, `vim` edits
@@ -20,14 +19,15 @@ BIOS (full pass, real PS/2 keyboard and mouse through the QEMU monitor):
   4. Window management: title bar drag moves the Terminal, the resize grip
      resizes it, minimise hides it and Alt+1 restores and focuses it,
      Alt+Tab switches keyboard focus to another Rigel window.
-  5. Top bar and launcher: the top bar Files button focuses the Files window,
-     the Menu button opens the launcher, the launcher's Rigel Browser entry
+  5. Taskbar and Start menu: the taskbar Files button focuses the Files
+     window, the Start button opens the Start menu, its Rigel Browser entry
      starts rigel-browser as a Wayland client, and the volume key shows a
-     toast.
+     toast. Settings > Appearance live-saves theme.conf and a corrupt
+     theme.conf falls back to Windows 11 without crashing.
   6. Lock: Ctrl+Alt+L starts the ext-session-lock lock screen, the screen is
      blanked, a wrong password is rejected, the login password unlocks it.
   7. A second session (getty restart) skips the setup wizard.
-UEFI (short pass): the same session starts under OVMF, the top bar is drawn
+UEFI (short pass): the same session starts under OVMF, the taskbar is drawn
 and a screenshot is saved.
 
 Screenshots are written under docs/assets/.
@@ -124,14 +124,14 @@ def grab(monitor: aqt.QemuMonitor, workdir: Path, name: str, save: Path | None =
 
 
 def top_bar_stats(rgb: bytes, w: int, h: int) -> tuple[int, int, int, int]:
-    """Return (dark samples, light/white samples, chromatic samples, total)
-    in rows 0..43 of the Rigel session top bar.
+    """Return (dark samples, light samples, chromatic samples, total) in the
+    bottom 52 px taskbar band of the Rigel session.
 
-    The 0.24 Monochrome bar is neutral: near-black (#0a0a0a) fill, #2b2b2b
-    hairline, grey muted labels and #ffffff highlights. No pixel may carry a
-    colour cast (channel spread >= 24 counts as chromatic)."""
+    The Windows 11 taskbar has a dark grey gradient, light text/icons and the
+    accent-blue Start icon / active-app pill (channel spread >= 24 counts as
+    chromatic)."""
     dark = light = chromatic = total = 0
-    for y in range(0, min(44, h), 2):
+    for y in range(max(0, h - 52), h, 2):
         for x in range(0, w, 4):
             r, g, b = rgb_at(rgb, w, x, y)
             total += 1
@@ -290,7 +290,7 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
         aqt.wait_desktop_log(serial, state, "Rigel desktop ready", 90.0)
         print(f"  [{mode}] Wayland session ready after {time.time() - started:.1f}s", flush=True)
 
-        # 1. Real DRM/KMS session with labwc, top bar, wallpaper and apps.
+        # 1. Real DRM/KMS session with labwc, taskbar, wallpaper and apps.
         chunk = serial.run_command(
             "printf 'DRM_CARD=%s\\n' \"$(test -e /dev/dri/card0 && echo yes || echo no)\"; "
             "printf 'DRM_DRIVER=%s\\n' \"$(if ls /sys/bus/virtio/drivers/virtio_gpu/virtio* >/dev/null 2>&1; then echo virtio_gpu; else basename \"$(readlink -f /sys/class/drm/card0/device/driver 2>/dev/null)\"; fi)\"; "
@@ -323,7 +323,7 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
             text,
         )
         checks.require(
-            f"top bar, wallpaper and Rigel app windows run inside the session (panel {aqt.parse_value(chunk, 'PANEL_COUNT')}, apps {aqt.parse_value(chunk, 'APP_COUNT')}, swaybg {aqt.parse_value(chunk, 'SWAYBG_USER')})",
+            f"taskbar, wallpaper and Rigel app windows run inside the session (panel {aqt.parse_value(chunk, 'PANEL_COUNT')}, apps {aqt.parse_value(chunk, 'APP_COUNT')}, swaybg {aqt.parse_value(chunk, 'SWAYBG_USER')})",
             aqt.parse_int(chunk, "PANEL_COUNT") >= 1
             and aqt.parse_int(chunk, "APP_COUNT") >= 3
             and aqt.parse_value(chunk, "SWAYBG_USER") == "rigel",
@@ -343,14 +343,14 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
         rgb, w, h, shot = grab(monitor, workdir, "desktop", ASSETS / ("rigel-session-desktop.png" if full else "rigel-session-uefi.png"))
         dark, light, chromatic, total = top_bar_stats(rgb, w, h)
         checks.require(
-            f"top bar is drawn on the DRM output in monochrome (1280x800 screendump: {light}/{total} light bar pixels, {dark}/{total} dark bar pixels, {chromatic} chromatic pixels)",
+            f"bottom taskbar is drawn on the DRM output in the Windows 11 theme (1280x800 screendump: {light}/{total} light taskbar pixels, {dark}/{total} dark taskbar pixels, {chromatic} accent-colour pixels)",
             w == 1280
             and h == 800
             and shot.exists()
             and shot.stat().st_size > 10000
-            and light > 150
-            and dark > total // 2
-            and chromatic == 0,
+            and light > 100
+            and dark > total // 3
+            and chromatic > 10,
             f"{w}x{h} light={light} dark={dark} chromatic={chromatic} total={total} file={shot}",
         )
         if not full:
@@ -486,26 +486,29 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
         aqt.send_monitor_key(monitor, "alt-1", 0.6)
         wait_focus(serial, state, "rigel-terminal", 3.0)
 
-        # 4. Top bar buttons, launcher, browser entry, toasts.
-        pclick(monitor, 422, 22, 0.6)  # top bar "Files" button
+        # 4. Taskbar buttons, Start menu, browser entry, toasts.
+        # 1280x800 centered taskbar: 40x40 buttons, pitch 46, x0=482, y center
+        # 774. Files is button 2 (center 594,774), Start is button 0 (502,774).
+        pclick(monitor, 594, 774, 0.6)  # taskbar "Files" button
         files_focus = wait_focus(serial, state, "rigel-files", 5.0)
         checks.require(
-            f"the top bar Files button focuses the real Files window ({files_focus})",
+            f"the taskbar Files button focuses the real Files window ({files_focus})",
             files_focus == "rigel-files",
             aqt.desktop_log_tail(serial, state, 25),
         )
         pre_menu, w, h, _ = grab(monitor, workdir, "pre-menu")
-        pclick(monitor, 232, 22, 0.7)  # top bar "Menu" button
+        pclick(monitor, 502, 774, 0.7)  # taskbar Start button
         menu_rgb, w, h, _ = grab(monitor, workdir, "menu")
-        menu_diff = region_diff(pre_menu, menu_rgb, w, h, 0, 44, 400, 500)
+        # Start menu panel window: 420x520 at screen top-left (430,220).
+        menu_diff = region_diff(pre_menu, menu_rgb, w, h, 430, 220, 850, 740)
         checks.require(
-            f"the top bar Menu button opens the Rigel launcher over the desktop ({menu_diff} launcher pixels drawn)",
+            f"the Start button opens the Start menu over the desktop ({menu_diff} menu pixels drawn)",
             menu_diff > 3000,
             f"menu_diff={menu_diff}",
         )
-        # Click the "Rigel Browser" row in the launcher (5th row, text band
-        # rows start at y=148 with a 38 px pitch; row 4 is around y=308).
-        pclick(monitor, 120, 148 + 4 * 38 + 8, 0.5)
+        # Click the "Rigel Browser" row in the Start menu (row 4: screen
+        # center (550, 220 + 80 + 4*40 + 18) = (550, 478)).
+        pclick(monitor, 550, 478, 0.5)
         browser_pid = ""
         for _ in range(24):
             chunk = serial.run_command(
@@ -583,7 +586,7 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
         toast_rgb, w, h, toast_shot = grab(monitor, workdir, "toast", ASSETS / "rigel-session-toast.png")
         toast_diff = region_diff(pre_toast, toast_rgb, w, h, 860, 700, 1280, 800)
         checks.require(
-            f"the volume key shows a Rigel toast on the top bar ({toast_diff} toast pixels drawn)",
+            f"the volume key shows a Rigel toast on the desktop ({toast_diff} toast pixels drawn)",
             toast_diff > 800 and toast_shot.exists(),
             f"toast_diff={toast_diff}",
         )
@@ -668,6 +671,77 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
             "NATURAL_SCROLL=0" in state_after,
             state_after,
         )
+
+        # 4c. Appearance / ricing page: Tab from Touchpad -> Appearance; Right
+        # cycles Preset windows11 -> windows11-light and saves theme.conf live,
+        # Left returns to Windows 11. Then verify bad-config fallback.
+        saved_before = log_count(serial, state, "Rigel Theme: saved")
+        aqt.send_monitor_key(monitor, "tab", 0.4)    # Touchpad -> Appearance
+        aqt.send_monitor_key(monitor, "right", 0.8)  # preset -> windows11-light
+        saved_light = wait_log(serial, state, "Rigel Theme: saved", 10.0, saved_before + 1)
+        chunk = serial.run_command(
+            "printf 'THEME_MODE=%s\\n' \"$(stat -c '%a' /home/rigel/.config/rigel/theme.conf 2>/dev/null)\"; "
+            "printf 'THEME_PRESET=%s\\n' \"$(grep -m1 '^preset =' /home/rigel/.config/rigel/theme.conf 2>/dev/null)\"; "
+            "printf 'THEME_MODE_KEY=%s\\n' \"$(grep -m1 '^mode =' /home/rigel/.config/rigel/theme.conf 2>/dev/null)\"",
+            state["next"],
+            timeout=8.0,
+        )
+        state["next"] += 1
+        checks.require(
+            "the Settings Appearance page live-saves theme.conf on a preset change (mode 600, Windows 11 Light)",
+            saved_light
+            and aqt.parse_value(chunk, "THEME_MODE") == "600"
+            and aqt.parse_value(chunk, "THEME_PRESET") == "preset = windows11-light"
+            and aqt.parse_value(chunk, "THEME_MODE_KEY") == "mode = light",
+            aqt.clean_text(chunk) + "\n" + aqt.desktop_log_tail(serial, state, 20),
+        )
+        aqt.send_monitor_key(monitor, "left", 0.8)   # back to windows11
+        saved_dark = wait_log(serial, state, "Rigel Theme: saved", 10.0, saved_before + 2)
+        chunk = serial.run_command(
+            "printf 'THEME_PRESET2=%s\\n' \"$(grep -m1 '^preset =' /home/rigel/.config/rigel/theme.conf 2>/dev/null)\"",
+            state["next"],
+            timeout=8.0,
+        )
+        state["next"] += 1
+        checks.require(
+            "cycling the preset back restores the default Windows 11 theme live",
+            saved_dark and aqt.parse_value(chunk, "THEME_PRESET2") == "preset = windows11",
+            aqt.clean_text(chunk) + "\n" + aqt.desktop_log_tail(serial, state, 20),
+        )
+
+        # Bad-config fallback: a corrupt theme.conf must fall back to the
+        # Windows 11 default and still render the wallpaper PNG.
+        serial.run_command(
+            "mkdir -p /home/rigel/.config/rigel; "
+            "printf 'preset = broken\\naccent = ???\nradius = huge\nmode = chartreuse\n' "
+            "> /home/rigel/.config/rigel/theme.conf; "
+            "chown -R rigel:rigel /home/rigel/.config/rigel; "
+            "chmod 600 /home/rigel/.config/rigel/theme.conf",
+            state["next"],
+            timeout=8.0,
+        )
+        state["next"] += 1
+        chunk = serial.run_command(
+            "rm -f /tmp/rigel-bad-theme.png; "
+            "su - rigel -c '/usr/bin/rigel-shell wallpaper /tmp/rigel-bad-theme.png' >/tmp/rigel-bad-theme.log 2>&1; "
+            "printf 'BAD_THEME_RC=%s\\n' $?; "
+            "printf 'BAD_THEME_SIZE=%s\\n' \"$(stat -c '%s' /tmp/rigel-bad-theme.png 2>/dev/null || echo 0)\"; "
+            "printf 'BAD_THEME_MAGIC=%s\\n' \"$(head -c 8 /tmp/rigel-bad-theme.png 2>/dev/null | od -An -tx1 | tr -d ' \\n')\"",
+            state["next"],
+            timeout=30.0,
+        )
+        state["next"] += 1
+        checks.require(
+            "a corrupt theme.conf falls back to the Windows 11 default and still renders the wallpaper",
+            aqt.parse_value(chunk, "BAD_THEME_RC") == "0"
+            and aqt.parse_int(chunk, "BAD_THEME_SIZE") > 10000
+            and aqt.parse_value(chunk, "BAD_THEME_MAGIC") == "89504e470d0a1a0a",
+            aqt.clean_text(chunk),
+        )
+        serial.run_command("rm -f /home/rigel/.config/rigel/theme.conf", state["next"], timeout=8.0)
+        state["next"] += 1
+        time.sleep(0.4)
+
         # Close Settings so later steps start from the normal desktop.
         aqt.send_monitor_key(monitor, "alt-f4", 0.8)
         time.sleep(0.5)
@@ -690,11 +764,11 @@ def run_mode(qemu: str, mode: str, accel_args: list[str], ovmf: tuple[Path, Path
             1
             for y in range(0, h, 8)
             for x in range(0, w, 8)
-            if max(rgb_at(lock_rgb, w, x, y)) < 90
+            if max(rgb_at(lock_rgb, w, x, y)) < 110
         )
         checks.require(
-            f"the lock screen blanks the desktop ({lock_diff} pixels changed, {dark_ok} dark samples) and asks for the password",
-            lock_diff > 20000 and dark_ok > 800 and lock_shot.exists() and lock_shot.stat().st_size > 5000,
+            f"the lock screen dims the desktop ({lock_diff} pixels changed, {dark_ok} dark samples) and asks for the password",
+            lock_diff > 20000 and dark_ok > 400 and lock_shot.exists() and lock_shot.stat().st_size > 5000,
             f"lock_diff={lock_diff} dark={dark_ok}",
         )
         locked_state = read_laptop_state(serial, state, "disp23-lock")

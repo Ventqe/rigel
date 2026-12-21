@@ -14,8 +14,8 @@ use std::process::{Child, Command, Stdio};
 use crate::app::{log_line, version};
 use crate::gfx::{Canvas, Font, Rect, char_width, text_width};
 use crate::theme::{
-    BACKDROP, DISABLED, FAINT, FIELD, HAIRLINE, HAIRLINE_STRONG, INK, MUTED, PANEL, ROW_SELECTED,
-    SURFACE, TEXT, TITLE_BAR, WHITE,
+    ACCENT, ACCENT_DIM, BACKDROP, DISABLED, ERROR, FAINT, FIELD, HAIRLINE, HAIRLINE_STRONG, HOVER,
+    INK, MUTED, PANEL, RADIUS, SURFACE, TEXT, TITLE_BAR, WHITE,
 };
 use crate::input::key_to_char;
 
@@ -114,10 +114,10 @@ impl RowStatus {
 
     fn color(self) -> u32 {
         match self {
-            RowStatus::Pending => MUTED,
-            RowStatus::Running => WHITE,
-            RowStatus::Ok => TEXT,
-            RowStatus::Failed => WHITE,
+            RowStatus::Pending => MUTED(),
+            RowStatus::Running => ACCENT(),
+            RowStatus::Ok => TEXT(),
+            RowStatus::Failed => ERROR(),
         }
     }
 }
@@ -995,14 +995,15 @@ impl Installer {
         clip: Rect,
     ) {
         let (bg, border, fg) = if !enabled {
-            (SURFACE, HAIRLINE, DISABLED)
+            (SURFACE(), HAIRLINE(), DISABLED())
         } else if focused {
-            (WHITE, WHITE, INK)
+            (ACCENT(), ACCENT(), INK())
         } else {
-            (TITLE_BAR, HAIRLINE, TEXT)
+            (PANEL(), HAIRLINE(), TEXT())
         };
-        canvas.fill_rect(rect, bg);
-        canvas.stroke_rect(rect, border);
+        let r = RADIUS().clamp(0, 12);
+        canvas.fill_round_rect(rect, r, bg);
+        canvas.stroke_round_rect(rect, r, border);
         canvas.draw_text_center(
             rect.x + rect.w / 2,
             rect.y + (rect.h - 18) / 2,
@@ -1068,8 +1069,9 @@ impl Installer {
         focused: bool,
         hit: Hit,
     ) {
-        canvas.fill_rect(rect, FIELD);
-        canvas.stroke_rect(rect, if focused { WHITE } else { HAIRLINE });
+        let fr = (RADIUS() - 3).clamp(0, 8);
+        canvas.fill_round_rect(rect, fr, FIELD());
+        canvas.stroke_round_rect(rect, fr, if focused { ACCENT() } else { HAIRLINE() });
         let shown: String = if masked {
             "*".repeat(value.chars().count())
         } else {
@@ -1080,7 +1082,7 @@ impl Installer {
             rect.x + 12,
             rect.y + (rect.h - 18) / 2,
             if shown.is_empty() && !focused { " " } else { &shown },
-            if focused { WHITE } else { TEXT },
+            TEXT(),
             Font::Body,
             text_clip,
         );
@@ -1091,7 +1093,7 @@ impl Installer {
                 canvas.fill_rect_clip(
                     Rect::new(cursor_x + 1, rect.y + (rect.h - 18) / 2, 2, 18),
                     clip,
-                    WHITE,
+                    ACCENT(),
                 );
             }
         }
@@ -1115,31 +1117,35 @@ impl Installer {
         let mut hits: Vec<(Rect, Hit)> = Vec::new();
         let width = canvas.width as i32;
         let height = canvas.height as i32;
-        // Flat black backdrop: no blur, no grey wash, no drop shadow.
-        canvas.fill_rect(Rect::new(0, 0, width, height), BACKDROP);
+        // Dim backdrop with a soft shadow under the rounded installer card.
+        canvas.fill_rect_alpha(Rect::new(0, 0, width, height), BACKDROP(), 190);
         let panel = self.panel_rect(width, height);
         let clip = panel.inset(1, 1);
-        canvas.fill_rect(panel, SURFACE);
-        canvas.stroke_rect(panel, WHITE);
+        let r = RADIUS().clamp(0, 16);
+        canvas.fill_round_rect(Rect::new(panel.x + 2, panel.y + 5, panel.w, panel.h), r, BACKDROP());
+        canvas.fill_round_rect(panel, r, SURFACE());
+        canvas.stroke_round_rect(panel, r, HAIRLINE_STRONG());
 
-        // Header: mark, name and step words, closed by one hairline.
+        // Header: gradient title slab, mark, name and step words.
         let header_h = 52;
-        canvas.fill_rect(Rect::new(panel.x + 1, panel.y + 1, panel.w - 2, header_h - 1), TITLE_BAR);
-        canvas.fill_rect(Rect::new(panel.x, panel.y + header_h, panel.w, 1), HAIRLINE);
+        let gradient_top = TITLE_BAR();
+        let gradient_bottom = crate::theme::blend(TITLE_BAR(), SURFACE(), 120);
+        canvas.fill_round_rect_gradient(Rect::new(panel.x + 1, panel.y + 1, panel.w - 2, header_h - 1), (r - 1).clamp(0, 15), gradient_top, gradient_bottom);
+        canvas.fill_rect(Rect::new(panel.x, panel.y + header_h, panel.w, 1), HAIRLINE());
         canvas.draw_mark(panel.x + 28, panel.y + 26, 13.0, 255);
-        canvas.draw_text_clip(panel.x + 52, panel.y + 14, "Rigel Install", TEXT, Font::Title, clip);
-        canvas.draw_text_right(panel.right() - 40, panel.y + 17, self.step.number(), MUTED, Font::Body, clip);
+        canvas.draw_text_clip(panel.x + 52, panel.y + 14, "Rigel Install", TEXT(), Font::Title, clip);
+        canvas.draw_text_right(panel.right() - 40, panel.y + 17, self.step.number(), MUTED(), Font::Body, clip);
 
         // Page title on the left, quiet square progress segments on the right.
-        canvas.draw_text_clip(panel.x + 40, panel.y + 72, self.step.title(), WHITE, Font::Heading, clip);
+        canvas.draw_text_clip(panel.x + 40, panel.y + 72, self.step.title(), TEXT(), Font::Heading, clip);
         let seg_w = 24;
         let seg_gap = 4;
         let total_w = 5 * seg_w + 4 * seg_gap;
         let seg_x = panel.right() - 40 - total_w;
         let seg_y = panel.y + 84;
         for i in 0..5 {
-            let color = if i <= self.step.dot() as i32 { WHITE } else { HAIRLINE };
-            canvas.fill_rect(Rect::new(seg_x + i * (seg_w + seg_gap), seg_y, seg_w, 3), color);
+            let color = if i <= self.step.dot() as i32 { ACCENT() } else { HAIRLINE() };
+            canvas.fill_round_rect(Rect::new(seg_x + i * (seg_w + seg_gap), seg_y, seg_w, 3), if color == ACCENT() { 1 } else { 0 }, color);
         }
 
         let x = panel.x + 40;
@@ -1167,7 +1173,7 @@ impl Installer {
             Step::Done => "Remove the live medium, then reboot. Enter: close",
             Step::Error => "The target was rolled back. Enter: close",
         };
-        canvas.draw_text_clip(panel.x + 40, panel.bottom() - 22, hint, FAINT, Font::Body, clip);
+        canvas.draw_text_clip(panel.x + 40, panel.bottom() - 22, hint, FAINT(), Font::Body, clip);
         self.hit_rects = hits;
     }
 
@@ -1185,45 +1191,48 @@ impl Installer {
         let _ = bottom;
         let warn_h = 104;
         let warn = Rect::new(x, y, w.min(860), warn_h);
-        canvas.fill_rect(warn, PANEL);
-        canvas.stroke_rect(warn, WHITE);
-        canvas.fill_rect(Rect::new(warn.x, warn.y, 3, warn.h), WHITE);
-        canvas.draw_text_clip(warn.x + 20, warn.y + 14, "Whole disk will be erased", WHITE, Font::Title, clip);
+        let wr = RADIUS().clamp(0, 14);
+        canvas.fill_round_rect(warn, wr, PANEL());
+        canvas.stroke_round_rect(warn, wr, ERROR());
+        canvas.fill_round_rect(Rect::new(warn.x + 1, warn.y + 10, 4, warn.h - 20), 2, ERROR());
+        canvas.draw_text_clip(warn.x + 20, warn.y + 14, "Whole disk will be erased", WHITE(), Font::Title, clip);
         Self::paragraph(
             canvas,
             warn.x + 20,
             warn.y + 46,
             warn.w - 40,
             "Rigel installs on one whole disk. Every partition and file on the disk you choose is destroyed. The live USB or CD is never shown here.",
-            TEXT,
+            TEXT(),
             clip,
         );
         let mut ly = warn.bottom() + 24;
         if let Some(err) = &self.disk_error {
             let box_rect = Rect::new(x, ly, w.min(860), 78);
-            canvas.fill_rect(box_rect, PANEL);
-            canvas.stroke_rect(box_rect, WHITE);
-            Self::paragraph(canvas, box_rect.x + 20, box_rect.y + 14, box_rect.w - 40, err, TEXT, clip);
+            let br = RADIUS().clamp(0, 14);
+            canvas.fill_round_rect(box_rect, br, PANEL());
+            canvas.stroke_round_rect(box_rect, br, ERROR());
+            Self::paragraph(canvas, box_rect.x + 20, box_rect.y + 14, box_rect.w - 40, err, TEXT(), clip);
         } else {
-            canvas.draw_text_clip(x, ly, "Available disks", MUTED, Font::Body, clip);
+            canvas.draw_text_clip(x, ly, "Available disks", MUTED(), Font::Body, clip);
             ly += 28;
             let row_h = 72;
             for (idx, disk) in self.disks.iter().enumerate() {
                 let rect = Rect::new(x, ly + idx as i32 * (row_h + 8), w.min(860), row_h);
                 let selected = idx == self.disk_selected;
-                canvas.fill_rect(rect, if selected { ROW_SELECTED } else { PANEL });
-                canvas.stroke_rect(rect, if selected { WHITE } else { HAIRLINE });
+                let rr = RADIUS().clamp(0, 14);
+                canvas.fill_round_rect_clip(rect, clip, rr, if selected { ACCENT_DIM() } else { PANEL() });
+                canvas.stroke_round_rect(rect, rr, if selected { ACCENT() } else { HAIRLINE() });
                 let radio = Rect::new(rect.x + 20, rect.y + (row_h - 20) / 2, 20, 20);
-                canvas.fill_rect(radio, FIELD);
-                canvas.stroke_rect(radio, if selected { WHITE } else { HAIRLINE_STRONG });
+                canvas.fill_round_rect(radio, 10, FIELD());
+                canvas.stroke_round_rect(radio, 10, if selected { ACCENT() } else { HAIRLINE_STRONG() });
                 if selected {
-                    canvas.fill_rect(radio.inset(6, 6), WHITE);
+                    canvas.fill_round_rect(radio.inset(6, 6), 4, ACCENT());
                 }
                 canvas.draw_text_clip(
                     rect.x + 56,
                     rect.y + 12,
                     &format!("{}  ({})", disk.model, disk.dev),
-                    if selected { WHITE } else { TEXT },
+                    if selected { WHITE() } else { TEXT() },
                     Font::Title,
                     clip,
                 );
@@ -1231,7 +1240,7 @@ impl Installer {
                     rect.x + 56,
                     rect.y + 42,
                     &format!("Size: {}   -   whole disk, all data erased", disk.size_human),
-                    MUTED,
+                    MUTED(),
                     Font::Body,
                     clip,
                 );
@@ -1280,7 +1289,7 @@ impl Installer {
                 "You chose {} - {} ({}). This erases the whole disk, including every partition and file on it. This cannot be undone.",
                 disk.dev, disk.model, disk.size_human
             ),
-            TEXT,
+            TEXT(),
             clip,
         );
         ty += 16;
@@ -1290,16 +1299,16 @@ impl Installer {
             ty,
             w,
             &format!("Type {want} in the box below to confirm that you want to erase this disk."),
-            WHITE,
+            WHITE(),
             clip,
         );
         ty += 24;
-        canvas.draw_text_clip(x, ty, "Disk confirmation", MUTED, Font::Body, clip);
+        canvas.draw_text_clip(x, ty, "Disk confirmation", MUTED(), Font::Body, clip);
         ty += 26;
         let field = Rect::new(x, ty, w.min(520), 44);
         Self::draw_field(canvas, clip, hits, field, &self.confirm_text, false, true, Hit::Noop);
         if let Some(err) = &self.confirm_error {
-            Self::paragraph(canvas, x, field.bottom() + 14, w, err, TEXT, clip);
+            Self::paragraph(canvas, x, field.bottom() + 14, w, err, ERROR(), clip);
         }
         let back_rect = Self::footer_rect(panel, 1, 120);
         Self::add_button(canvas, clip, hits, back_rect, "Back", Hit::Back, false, true);
@@ -1328,7 +1337,7 @@ impl Installer {
         let mut fy = y;
         for (idx, label) in labels.iter().enumerate() {
             let focused = self.acct_focus == idx;
-            canvas.draw_text_clip(x, fy + 13, label, if focused { WHITE } else { MUTED }, Font::Body, clip);
+            canvas.draw_text_clip(x, fy + 13, label, if focused { ACCENT() } else { MUTED() }, Font::Body, clip);
             let field = Rect::new(x + 170, fy, (w - 170).min(560), 42);
             let value = self.account.field(idx).to_string();
             Self::draw_field(
@@ -1345,7 +1354,7 @@ impl Installer {
         }
         let mut my = fy + 8;
         if let Some(err) = &self.account_error {
-            my = Self::paragraph(canvas, x, my, w, err, WHITE, clip);
+            my = Self::paragraph(canvas, x, my, w, err, ERROR(), clip);
         }
         my = Self::paragraph(
             canvas,
@@ -1353,7 +1362,7 @@ impl Installer {
             my.max(fy + 8),
             w,
             "This account is the normal user on the installed system. Your password unlocks your encrypted home and is used for sudo. You sign in to Claude Code and Codex yourself later in Terminal. Rigel never asks for API keys or tokens.",
-            MUTED,
+            MUTED(),
             clip,
         );
         let _ = my;
@@ -1393,19 +1402,20 @@ impl Installer {
     ) {
         let card = Rect::new(x, y, w.min(840), 80);
         let focused = self.enc_focus == 0;
-        canvas.fill_rect(card, if focused { ROW_SELECTED } else { PANEL });
-        canvas.stroke_rect(card, if focused { WHITE } else { HAIRLINE });
+        let cr = RADIUS().clamp(0, 14);
+        canvas.fill_round_rect(card, cr, if focused { HOVER() } else if self.encrypt_home { ACCENT_DIM() } else { PANEL() });
+        canvas.stroke_round_rect(card, cr, if focused { ACCENT() } else if self.encrypt_home { ACCENT() } else { HAIRLINE() });
         let box_rect = Rect::new(card.x + 20, card.y + (card.h - 24) / 2, 24, 24);
-        canvas.fill_rect(box_rect, FIELD);
-        canvas.stroke_rect(box_rect, if self.encrypt_home { WHITE } else { HAIRLINE_STRONG });
+        canvas.fill_round_rect(box_rect, 5, FIELD());
+        canvas.stroke_round_rect(box_rect, 5, if self.encrypt_home { ACCENT() } else { HAIRLINE_STRONG() });
         if self.encrypt_home {
-            canvas.fill_rect(box_rect.inset(6, 6), WHITE);
+            canvas.fill_round_rect(box_rect.inset(6, 6), 2, ACCENT());
         }
         canvas.draw_text_clip(
             card.x + 60,
             card.y + 16,
             "Encrypted home (recommended)",
-            if self.encrypt_home { WHITE } else { TEXT },
+            if self.encrypt_home { WHITE() } else { TEXT() },
             Font::Title,
             clip,
         );
@@ -1413,7 +1423,7 @@ impl Installer {
             card.x + 60,
             card.y + 46,
             "On: your home folder uses LUKS2 with your login password.",
-            MUTED,
+            MUTED(),
             Font::Body,
             clip,
         );
@@ -1425,7 +1435,7 @@ impl Installer {
             ty,
             w,
             "Your home folder holds your files, settings, saved setup choices and coding agents. With encrypted home on, it is locked with LUKS2 using your login password and unlocks when you log in. Your root system stays unencrypted so the machine boots reliably and simply.",
-            TEXT,
+            TEXT(),
             clip,
         );
         ty += 14;
@@ -1439,7 +1449,7 @@ impl Installer {
             } else {
                 "Encrypted home is off. Files in your home folder will be stored without encryption."
             },
-            WHITE,
+            WHITE(),
             clip,
         );
         let back_rect = Self::footer_rect(panel, 1, 120);
@@ -1499,29 +1509,31 @@ impl Installer {
         let table_w = w.min(860);
         let row_h = 38;
         let table = Rect::new(x, y, table_w, rows.len() as i32 * row_h);
-        canvas.fill_rect(table, PANEL);
-        canvas.stroke_rect(table, HAIRLINE);
+        let tr = RADIUS().clamp(0, 14);
+        canvas.fill_round_rect(table, tr, PANEL());
+        canvas.stroke_round_rect(table, tr, HAIRLINE());
         let mut ry = y;
         for (idx, (label, value)) in rows.iter().enumerate() {
             let rect = Rect::new(x + 1, ry, table_w - 2, row_h);
             if idx > 0 {
-                canvas.fill_rect(Rect::new(rect.x, rect.y, rect.w, 1), HAIRLINE);
+                canvas.fill_rect(Rect::new(rect.x, rect.y, rect.w, 1), HAIRLINE());
             }
-            canvas.draw_text_clip(rect.x + 16, rect.y + 10, label, MUTED, Font::Body, clip);
-            canvas.draw_text_clip(rect.x + 200, rect.y + 10, value, TEXT, Font::Body, clip);
+            canvas.draw_text_clip(rect.x + 16, rect.y + 10, label, MUTED(), Font::Body, clip);
+            canvas.draw_text_clip(rect.x + 200, rect.y + 10, value, TEXT(), Font::Body, clip);
             ry += row_h;
         }
         let warn = Rect::new(x, ry + 24, table_w, 72);
-        canvas.fill_rect(warn, PANEL);
-        canvas.stroke_rect(warn, WHITE);
-        canvas.fill_rect(Rect::new(warn.x, warn.y, 3, warn.h), WHITE);
+        let wr = RADIUS().clamp(0, 14);
+        canvas.fill_round_rect(warn, wr, PANEL());
+        canvas.stroke_round_rect(warn, wr, ACCENT());
+        canvas.fill_round_rect(Rect::new(warn.x + 1, warn.y + 10, 4, warn.h - 20), 2, ACCENT());
         Self::paragraph(
             canvas,
             warn.x + 20,
             warn.y + 14,
             warn.w - 40,
             "Press Install to erase the disk and install Rigel. If any step fails, the installer cleans up and rolls the disk back.",
-            TEXT,
+            TEXT(),
             clip,
         );
         let back_rect = Self::footer_rect(panel, 1, 120);
@@ -1567,20 +1579,21 @@ impl Installer {
                 y + 10,
                 w,
                 "Rigel is installed on the disk. Your files, settings, setup choices, coding agents and encrypted home are saved.",
-                TEXT,
+                TEXT(),
                 clip,
             );
             let box_rect = Rect::new(x, y + 76, w.min(840), 132);
-            canvas.fill_rect(box_rect, PANEL);
-            canvas.stroke_rect(box_rect, WHITE);
-            canvas.fill_rect(Rect::new(box_rect.x, box_rect.y, 3, box_rect.h), WHITE);
+            let br = RADIUS().clamp(0, 14);
+            canvas.fill_round_rect(box_rect, br, PANEL());
+            canvas.stroke_round_rect(box_rect, br, ACCENT());
+            canvas.fill_round_rect(Rect::new(box_rect.x + 1, box_rect.y + 12, 4, box_rect.h - 24), 2, ACCENT());
             Self::paragraph(
                 canvas,
                 box_rect.x + 22,
                 box_rect.y + 22,
                 box_rect.w - 44,
                 "Remove the live USB or CD, then reboot. Log in with the username and password you created. Your encrypted home unlocks at login and the Rigel desktop starts on tty1.",
-                TEXT,
+                TEXT(),
                 clip,
             );
             let close_rect = Self::footer_rect(panel, 0, 150);
@@ -1593,11 +1606,12 @@ impl Installer {
                 .clone()
                 .unwrap_or_else(|| "The installer stopped before it finished.".into());
             let box_rect = Rect::new(x, y + 4, w.min(840), 136);
-            canvas.fill_rect(box_rect, PANEL);
-            canvas.stroke_rect(box_rect, WHITE);
-            canvas.fill_rect(Rect::new(box_rect.x, box_rect.y, 3, box_rect.h), WHITE);
-            canvas.draw_text_clip(box_rect.x + 22, box_rect.y + 18, "Install stopped and rolled back", WHITE, Font::Title, clip);
-            Self::paragraph(canvas, box_rect.x + 22, box_rect.y + 54, box_rect.w - 44, &err, TEXT, clip);
+            let br = RADIUS().clamp(0, 14);
+            canvas.fill_round_rect(box_rect, br, PANEL());
+            canvas.stroke_round_rect(box_rect, br, ERROR());
+            canvas.fill_round_rect(Rect::new(box_rect.x + 1, box_rect.y + 12, 4, box_rect.h - 24), 2, ERROR());
+            canvas.draw_text_clip(box_rect.x + 22, box_rect.y + 18, "Install stopped and rolled back", WHITE(), Font::Title, clip);
+            Self::paragraph(canvas, box_rect.x + 22, box_rect.y + 54, box_rect.w - 44, &err, TEXT(), clip);
             let note_y = box_rect.bottom() + 20;
             Self::paragraph(
                 canvas,
@@ -1605,7 +1619,7 @@ impl Installer {
                 note_y,
                 w,
                 "The chosen disk was cleaned up so it is not left half-bootable. No live system files were changed. You can close this window and inspect the live desktop.",
-                MUTED,
+                MUTED(),
                 clip,
             );
             let close_rect = Self::footer_rect(panel, 0, 150);
@@ -1619,17 +1633,17 @@ impl Installer {
             .install_progress
             .unwrap_or_else(|| ((ok_count * 100) / total).min(100));
         let bar = Rect::new(x, y + 2, w.min(840), 16);
-        canvas.fill_rect(bar, PANEL);
-        canvas.stroke_rect(bar, HAIRLINE);
+        canvas.fill_round_rect(bar, 8, PANEL());
+        canvas.stroke_round_rect(bar, 8, HAIRLINE());
         let fill_w = ((bar.w - 4) as u32 * pct / 100) as i32;
         if fill_w > 0 {
-            canvas.fill_rect(Rect::new(bar.x + 2, bar.y + 2, fill_w, bar.h - 4), WHITE);
+            canvas.fill_round_rect(Rect::new(bar.x + 2, bar.y + 2, fill_w, bar.h - 4), 6, ACCENT());
         }
         canvas.draw_text_clip(
             x,
             bar.y + 28,
             &format!("{}% complete. Real install steps update below.", pct),
-            MUTED,
+            MUTED(),
             Font::Body,
             clip,
         );
@@ -1637,12 +1651,13 @@ impl Installer {
         let row_h = 46;
         for (idx, row) in self.rows.iter().enumerate() {
             let rect = Rect::new(x, ry + idx as i32 * row_h, w.min(840), row_h - 6);
-            canvas.fill_rect(rect, PANEL);
-            canvas.stroke_rect(rect, HAIRLINE);
-            canvas.draw_text_clip(rect.x + 16, rect.y + 11, ROW_TITLES[idx], TEXT, Font::Body, clip);
+            let rr = (RADIUS() - 3).clamp(0, 10);
+            canvas.fill_round_rect(rect, rr, PANEL());
+            canvas.stroke_round_rect(rect, rr, HAIRLINE());
+            canvas.draw_text_clip(rect.x + 16, rect.y + 11, ROW_TITLES[idx], TEXT(), Font::Body, clip);
             let detail_x = rect.x + 316;
             let detail_clip = Rect::new(detail_x, rect.y, (rect.right() - 104 - detail_x).max(40), rect.h);
-            canvas.draw_text_clip(detail_x, rect.y + 11, &row.detail, MUTED, Font::Body, detail_clip);
+            canvas.draw_text_clip(detail_x, rect.y + 11, &row.detail, MUTED(), Font::Body, detail_clip);
             canvas.draw_text_clip(rect.right() - 92, rect.y + 11, row.status.label(), row.status.color(), Font::Body, clip);
         }
     }

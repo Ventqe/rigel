@@ -1,4 +1,6 @@
-//! Rigel top bar, launcher menu and toasts (wlr-layer-shell on labwc).
+//! Rigel Windows 11-style taskbar, Start menu and toasts (wlr-layer-shell on
+//! labwc). The taskbar is centred (or left-aligned), bottom-anchored, and
+//! follows the live ricing settings in `theme.conf`.
 
 use std::cell::RefCell;
 use std::fs;
@@ -6,7 +8,7 @@ use std::io::Read;
 use std::os::fd::AsRawFd;
 use std::os::raw::{c_char, c_int};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -14,15 +16,16 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::glib::translate::ToGlibPtr;
 
-use crate::app::{version, Kind};
+use crate::app::version;
 use crate::common;
 use crate::gfx::{
-    Canvas, Font, Rect, DESKTOP, FAINT, FIELD, HAIRLINE, HAIRLINE_STRONG, INK, MUTED, SURFACE, TEXT,
-    TITLE_BAR, WHITE, text_width,
+    Canvas, Font, Rect, ACCENT, BLACK, FAINT, FIELD, HAIRLINE, HAIRLINE_STRONG, HOVER, INK, MUTED,
+    PANEL, TEXT, WHITE, text_width,
 };
 use crate::laptop::{Laptop, OsdKind, TouchpadConfig};
+use crate::theme;
 
-const BAR_H: i32 = 44;
+const BAR_H: i32 = 52;
 const LAYER_TOP: c_int = 2;
 const LAYER_OVERLAY: c_int = 3;
 const EDGE_LEFT: c_int = 0;
@@ -31,6 +34,28 @@ const EDGE_TOP: c_int = 2;
 const EDGE_BOTTOM: c_int = 3;
 const KEYBOARD_NONE: c_int = 0;
 const KEYBOARD_EXCLUSIVE: c_int = 1;
+
+/// Start menu panel size and row geometry (local coordinates inside 420x520).
+const MENU_W: i32 = 420;
+const MENU_H: i32 = 520;
+const MENU_BOTTOM_MARGIN: i32 = 8;
+const MENU_ROWS_TOP: i32 = 80;
+const MENU_ROW_PITCH: i32 = 40;
+const MENU_ROW_H: i32 = 36;
+
+/// Taskbar buttons: Start plus the six pinned apps, each 40x40 with 6 px gaps.
+const TASK_BUTTONS: [(&str, &str); 7] = [
+    ("Start", "start"),
+    ("Terminal", "terminal"),
+    ("Files", "files"),
+    ("Edit", "edit"),
+    ("Store", "store"),
+    ("Settings", "settings"),
+    ("Rigel Browser", "browser"),
+];
+const TASK_BUTTON: i32 = 40;
+const TASK_GAP: i32 = 6;
+const TASK_GROUP_W: i32 = 7 * TASK_BUTTON + 6 * TASK_GAP; // 316
 
 #[link(name = "gtk-layer-shell")]
 unsafe extern "C" {
@@ -55,17 +80,17 @@ fn layer_init(window: &gtk::Window, namespace: &str, layer: c_int) {
 
 fn layer_anchor(window: &gtk::Window, edge: c_int) {
     let ptr: *mut gtk::ffi::GtkWindow = window.to_glib_none().0;
-    unsafe { gtk_layer_set_anchor(ptr, edge, 1) };
+    unsafe { gtk_layer_set_anchor(ptr, edge, 1) }
 }
 
-fn layer_margin(window: &gtk::Window, edge: c_int, margin: c_int) {
+fn layer_margin(window: &gtk::Window, edge: c_int, margin: i32) {
     let ptr: *mut gtk::ffi::GtkWindow = window.to_glib_none().0;
-    unsafe { gtk_layer_set_margin(ptr, edge, margin) };
+    unsafe { gtk_layer_set_margin(ptr, edge, margin) }
 }
 
 fn layer_keyboard(window: &gtk::Window, mode: c_int) {
     let ptr: *mut gtk::ffi::GtkWindow = window.to_glib_none().0;
-    unsafe { gtk_layer_set_keyboard_mode(ptr, mode) };
+    unsafe { gtk_layer_set_keyboard_mode(ptr, mode) }
 }
 
 pub const LAUNCHER_ITEMS: [(&str, &str); 10] = [
@@ -81,112 +106,258 @@ pub const LAUNCHER_ITEMS: [(&str, &str); 10] = [
     ("Settings", "settings"),
 ];
 
-fn menu_rect() -> Rect {
-    Rect::new(196, 7, 72, 30)
+// ---------------------------------------------------------------------------
+// Geometry
+// ---------------------------------------------------------------------------
+
+/// Left edge of the taskbar button group in bar-local coordinates.
+pub fn task_group_x0(width: i32) -> i32 {
+    match theme::current().taskbar_align {
+        theme::TaskbarAlign::Left => 12,
+        theme::TaskbarAlign::Center => ((width - TASK_GROUP_W) / 2).max(12),
+    }
 }
 
-fn browser_rect() -> Rect {
-    Rect::new(776, 7, 92, 30)
+fn task_button_rect(width: i32, index: i32) -> Rect {
+    let x = task_group_x0(width) + index * (TASK_BUTTON + TASK_GAP);
+    Rect::new(x, 6, TASK_BUTTON, TASK_BUTTON)
 }
 
-const APP_BUTTONS: [(&str, &str, i32); 5] = [
-    ("Terminal", "terminal", 276),
-    ("Files", "files", 376),
-    ("Edit", "edit", 476),
-    ("Store", "store", 576),
-    ("Settings", "settings", 676),
-];
+/// Start button rect in bar-local coordinates.
+fn start_rect(width: i32) -> Rect {
+    task_button_rect(width, 0)
+}
+
+fn app_rect(width: i32, app: &str) -> Option<Rect> {
+    TASK_BUTTONS
+        .iter()
+        .position(|(_, id)| *id == app && *id != "start")
+        .map(|i| task_button_rect(width, i as i32))
+}
 
 fn net_rect(width: i32) -> Rect {
-    Rect::new(width - 169, 8, 96, 28)
+    Rect::new(width - 12 - 88, 10, 88, 32)
 }
 
-fn bat_rect(width: i32) -> Rect {
-    Rect::new(width - 273, 8, 96, 28)
-}
-
-fn draw_button(canvas: &mut Canvas, rect: Rect, label: &str, active: bool, clip: Rect) {
-    canvas.fill_rect(rect, if active { WHITE } else { DESKTOP });
-    canvas.stroke_rect(rect, if active { WHITE } else { HAIRLINE });
-    canvas.draw_text_center(
-        rect.x + rect.w / 2,
-        rect.y + 7,
-        label,
-        if active { INK } else { TEXT },
-        Font::Body,
-        clip,
-    );
-}
-
-/// Draws the persistent Rigel top bar at `width` pixels.
-pub fn draw_bar(width: i32, net_on: bool, laptop: &Laptop, clock: &str, launcher_open: bool) -> Canvas {
-    let mut canvas = Canvas::new(width.max(640) as usize, BAR_H as usize);
-    let w = canvas.width as i32;
-    let full = Rect::new(0, 0, w, BAR_H);
-    canvas.fill_rect(full, DESKTOP);
-    canvas.fill_rect(Rect::new(0, BAR_H - 1, w, 1), HAIRLINE);
-    canvas.draw_mark(28, 21, 17.0, 255);
-    canvas.draw_text_font(54, 7, "RIGEL", WHITE, Font::Brand);
-    canvas.draw_text_font(
-        54 + text_width("RIGEL", Font::Brand) + 10,
-        19,
-        version(),
-        MUTED,
-        Font::Body,
-    );
-    draw_button(&mut canvas, menu_rect(), "Menu", launcher_open, full);
-    for (label, _app, x) in APP_BUTTONS {
-        draw_button(&mut canvas, Rect::new(x, 7, 92, 30), label, false, full);
+/// Screen x position of the Start menu panel for a bar/screen width.
+pub fn launcher_margin_x(width: i32) -> i32 {
+    match theme::current().taskbar_align {
+        theme::TaskbarAlign::Left => 12,
+        theme::TaskbarAlign::Center => ((width - MENU_W) / 2).max(12),
     }
-    draw_button(&mut canvas, browser_rect(), "Browser", false, full);
+}
 
+fn menu_row_rect(index: i32) -> Rect {
+    Rect::new(16, MENU_ROWS_TOP + index * MENU_ROW_PITCH, MENU_W - 32, MENU_ROW_H)
+}
+
+fn bar_surface_color() -> (u32, u32) {
+    let base = PANEL();
+    let deep = theme::blend(base, BLACK(), 90);
+    let light = theme::blend(base, WHITE(), 14);
+    (light, deep)
+}
+
+fn wallpaper_corner_color() -> u32 {
+    let t = theme::current();
+    let (_top, bottom, glow) = t.wallpaper_colors();
+    theme::blend(glow, bottom, 40)
+}
+
+// ---------------------------------------------------------------------------
+// Icons and small decorations
+// ---------------------------------------------------------------------------
+
+fn draw_app_icon(canvas: &mut Canvas, id: &str, cx: i32, cy: i32, color: u32, accent: u32) {
+    match id {
+        "start" => {
+            canvas.draw_start_icon(cx, cy, 20, accent);
+        }
+        "terminal" => {
+            canvas.stroke_round_rect(Rect::new(cx - 11, cy - 8, 22, 16), 3, color);
+            canvas.draw_text_clip(cx - 7, cy - 9, ">", color, Font::Body, Rect::new(cx - 11, cy - 10, 12, 18));
+            canvas.fill_rect(Rect::new(cx + 1, cy + 2, 6, 2), color);
+        }
+        "files" => {
+            canvas.fill_round_rect(Rect::new(cx - 11, cy - 8, 22, 16), 3, color);
+            canvas.fill_round_rect(Rect::new(cx - 11, cy - 11, 10, 5), 2, color);
+            canvas.fill_rect(Rect::new(cx - 8, cy - 10, 8, 3), color);
+        }
+        "edit" => {
+            canvas.stroke_round_rect(Rect::new(cx - 8, cy - 11, 16, 22), 2, color);
+            for row in 0..3 {
+                canvas.fill_rect(Rect::new(cx - 4, cy - 5 + row * 4, 8 - row, 2), color);
+            }
+        }
+        "store" => {
+            canvas.fill_round_rect(Rect::new(cx - 9, cy - 5, 18, 15), 3, color);
+            canvas.stroke_round_rect(Rect::new(cx - 5, cy - 11, 10, 8), 4, color);
+        }
+        "settings" => {
+            canvas.stroke_round_rect(Rect::new(cx - 10, cy - 10, 20, 20), 5, color);
+            canvas.fill_circle(cx, cy, 3.6, color, 255);
+            canvas.fill_circle(cx, cy, 1.6, wallpaper_corner_color(), 255);
+        }
+        "browser" => {
+            canvas.stroke_round_rect(Rect::new(cx - 10, cy - 10, 20, 20), 10, color);
+            canvas.fill_rect(Rect::new(cx - 9, cy - 1, 18, 2), color);
+            canvas.stroke_round_rect(Rect::new(cx - 4, cy - 10, 8, 20), 4, color);
+        }
+        _ => {
+            canvas.stroke_round_rect(Rect::new(cx - 9, cy - 9, 18, 18), 4, color);
+            canvas.fill_circle(cx, cy, 3.0, color, 255);
+        }
+    }
+}
+
+fn draw_task_button(
+    canvas: &mut Canvas,
+    width: i32,
+    index: i32,
+    hover: bool,
+    active: bool,
+    start_open: bool,
+    clip: Rect,
+) {
+    let (_, id) = TASK_BUTTONS[index as usize];
+    let rect = task_button_rect(width, index);
+    let radius = (theme::RADIUS() / 2).clamp(3, 8);
+    if hover || start_open {
+        canvas.fill_round_rect_clip(rect, clip, radius, HOVER());
+    }
+    let accent = ACCENT();
+    let icon_color = if start_open { accent } else { TEXT() };
+    let icon_accent = if id == "start" { accent } else { icon_color };
+    draw_app_icon(
+        canvas,
+        id,
+        rect.x + rect.w / 2,
+        rect.y + rect.h / 2 - 1,
+        icon_color,
+        icon_accent,
+    );
+    if active || start_open {
+        let pill_w = if id == "start" { 14 } else { 16 };
+        canvas.fill_round_rect_clip(
+            Rect::new(rect.x + (rect.w - pill_w) / 2, rect.bottom() - 4, pill_w, 3),
+            clip,
+            1,
+            accent,
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Taskbar
+// ---------------------------------------------------------------------------
+
+/// Draws the persistent Windows 11-style taskbar at `width` pixels.
+pub fn draw_bar(
+    width: i32,
+    net_on: bool,
+    laptop: &Laptop,
+    clock: &str,
+    launcher_open: bool,
+    hover: Option<i32>,
+    active_app: Option<&str>,
+) -> Canvas {
+    let w = width.max(640);
+    let mut canvas = Canvas::new(w as usize, BAR_H as usize);
+    let full = Rect::new(0, 0, w, BAR_H);
+    let style = theme::current().taskbar_style;
+    let radius = theme::RADIUS();
+    let (surface_top, surface_bottom) = bar_surface_color();
+    match style {
+        theme::TaskbarStyle::Floating => {
+            canvas.fill_rect(full, wallpaper_corner_color());
+            let r = (radius + 6).clamp(8, 18);
+            // Soft shadow then the rounded, tonal taskbar slab.
+            canvas.fill_round_rect_alpha(Rect::new(10, 6, w - 20, 46), r, BLACK(), 70);
+            canvas.fill_round_rect_gradient(Rect::new(12, 3, w - 24, 46), r, surface_top, surface_bottom);
+            canvas.stroke_round_rect(Rect::new(12, 3, w - 24, 46), r, HAIRLINE());
+            canvas.fill_rect(Rect::new(24, 4, w - 48, 1), theme::blend(surface_top, WHITE(), 36));
+        }
+        theme::TaskbarStyle::Docked => {
+            canvas.fill_round_rect_gradient(full, 0, surface_top, surface_bottom);
+            canvas.fill_rect(Rect::new(0, 0, w, 1), HAIRLINE());
+        }
+    }
+    for index in 0..TASK_BUTTONS.len() as i32 {
+        let (_, id) = TASK_BUTTONS[index as usize];
+        let active = id != "start" && active_app == Some(id);
+        draw_task_button(
+            &mut canvas,
+            w,
+            index,
+            hover == Some(index),
+            active,
+            id == "start" && launcher_open,
+            full,
+        );
+    }
+
+    // Right tray: network badge, battery, clock.
     let net = net_rect(w);
-    let (bg, border, fg, label) = if net_on {
-        (WHITE, WHITE, INK, "NET ON")
+    let net_radius = (radius / 2).clamp(3, 8);
+    if net_on {
+        canvas.fill_round_rect(net, net_radius, ACCENT());
+        canvas.stroke_round_rect(net, net_radius, theme::blend(ACCENT(), WHITE(), 40));
     } else {
-        (DESKTOP, HAIRLINE, MUTED, "NET OFF")
-    };
-    canvas.fill_rect(net, bg);
-    canvas.stroke_rect(net, border);
-    canvas.draw_text_center(net.x + net.w / 2, net.y + 6, label, fg, Font::Body, full);
-
-    // 0.22 battery badge: battery glyph + percent + charge state; hidden
-    // when the machine has no battery and no AC adapter.
-    let bat = bat_rect(w);
-    canvas.fill_rect(bat, DESKTOP);
-    canvas.stroke_rect(bat, HAIRLINE);
+        canvas.fill_round_rect(net, net_radius, theme::blend(PANEL(), BLACK(), 40));
+        canvas.stroke_round_rect(net, net_radius, HAIRLINE());
+    }
+    let label = if net_on { "NET ON" } else { "NET OFF" };
+    let fg = if net_on { INK() } else { MUTED() };
+    canvas.draw_text_center(net.x + net.w / 2, net.y + 7, label, fg, Font::Body, full);
+    let clock_w = text_width(clock, Font::Body);
+    let clock_x = net.x - 16;
+    let bat = Rect::new((clock_x - clock_w - 14 - 142).max(360), 8, 142, 32);
     laptop.draw_battery(&mut canvas, bat, full);
-
-    canvas.draw_text_right(bat.x - 12, 14, clock, TEXT, Font::Body, full);
+    canvas.draw_text_right(clock_x, 17, clock, TEXT(), Font::Body, full);
     canvas
 }
 
 fn draw_launcher(width: i32, height: i32, hover: Option<usize>) -> Canvas {
-    let mut canvas = Canvas::new(width.max(200) as usize, height.max(100) as usize);
-    let w = canvas.width as i32;
-    let h = canvas.height as i32;
+    let w = width.max(MENU_W) as i32;
+    let h = height.max(MENU_H) as i32;
+    let mut canvas = Canvas::new(w as usize, h as usize);
     let full = Rect::new(0, 0, w, h);
-    canvas.fill_rect(full, SURFACE);
-    canvas.stroke_rect(full, HAIRLINE_STRONG);
-    canvas.fill_rect(Rect::new(0, 0, w, 36), TITLE_BAR);
-    canvas.fill_rect(Rect::new(0, 36, w, 1), HAIRLINE);
-    canvas.draw_mark(22, 18, 10.0, 255);
-    canvas.draw_text_font(40, 6, "RIGEL APPS", WHITE, Font::Title);
-    let row_h = 38;
-    for (i, (label, _id)) in LAUNCHER_ITEMS.iter().enumerate() {
-        let y = 44 + i as i32 * row_h;
-        let row = Rect::new(6, y, w - 12, row_h - 4);
-        if hover == Some(i) {
-            canvas.fill_rect(row, WHITE);
-            canvas.stroke_rect(row, WHITE);
+    let radius = theme::RADIUS().max(8);
+    let (top, bottom) = bar_surface_color();
+    canvas.fill_rect(full, wallpaper_corner_color());
+    canvas.fill_round_rect_alpha(Rect::new(2, 4, w - 4, h - 6), radius + 2, BLACK(), 80);
+    canvas.fill_round_rect_gradient(Rect::new(0, 0, w, h - 2), radius, top, bottom);
+    canvas.stroke_round_rect(Rect::new(0, 0, w, h - 2), radius, HAIRLINE_STRONG());
+    canvas.fill_rect(Rect::new(radius, 1, w - radius * 2, 1), theme::blend(top, WHITE(), 40));
+
+    // Header: product wordmark and version.
+    canvas.draw_start_icon(28, 26, 18, ACCENT());
+    canvas.draw_text_font(44, 14, "Start", WHITE(), Font::Title);
+    let v = format!("Rigel {}", version());
+    canvas.draw_text_right(w - 24, 17, &v, MUTED(), Font::Body, full);
+    // Rounded search-like field (decorative, matches the Windows 11 Start look).
+    let search = Rect::new(20, 48, w - 40, 24);
+    canvas.fill_round_rect(search, 6, theme::blend(FIELD(), BLACK(), 120));
+    canvas.stroke_round_rect(search, 6, HAIRLINE());
+    canvas.draw_text_clip(search.x + 12, search.y + 2, "Type to search apps", FAINT(), Font::Body, search);
+
+    for (i, (label, id)) in LAUNCHER_ITEMS.iter().enumerate() {
+        let row = menu_row_rect(i as i32);
+        let selected = hover == Some(i);
+        if selected {
+            let radius = (theme::RADIUS() / 2).clamp(4, 8);
+            canvas.fill_round_rect_clip(row, full, radius, ACCENT());
+            canvas.fill_round_rect_clip(Rect::new(row.x, row.y + 8, 3, row.h - 16), full, 1, WHITE());
         }
-        canvas.draw_text_clip(20, y + 7, label, if hover == Some(i) { INK } else { TEXT }, Font::Body, full);
+        let fg = if selected { INK() } else { TEXT() };
+        draw_app_icon(&mut canvas, id, row.x + 22, row.y + row.h / 2, fg, fg);
+        canvas.draw_text_clip(row.x + 46, row.y + 10, label, fg, Font::Body, row);
     }
     canvas.draw_text_clip(
-        16,
-        h - 22,
-        "Esc closes. The top bar and this menu start real windows.",
-        FAINT,
+        20,
+        h - 30,
+        "Esc closes. Click an app to open it.",
+        FAINT(),
         Font::Body,
         full,
     );
@@ -198,8 +369,10 @@ fn draw_osd_panel(laptop: &Laptop) -> Canvas {
     let h = 72i32;
     let mut canvas = Canvas::new(w as usize, h as usize);
     let full = Rect::new(0, 0, w, h);
-    canvas.fill_rect(full, TITLE_BAR);
-    canvas.stroke_rect(full, WHITE);
+    let radius = theme::RADIUS().max(6);
+    let (top, bottom) = bar_surface_color();
+    canvas.fill_round_rect_gradient(full, radius, top, bottom);
+    canvas.stroke_round_rect(full, radius, HAIRLINE_STRONG());
     let label = match laptop.osd_kind {
         OsdKind::Brightness => "Brightness",
         OsdKind::Volume => "Volume",
@@ -209,12 +382,12 @@ fn draw_osd_panel(laptop: &Laptop) -> Canvas {
         return canvas;
     }
     let title = format!("{} {}%", label, laptop.osd_value.clamp(0, 100));
-    canvas.draw_text_center(w / 2, 10, &title, TEXT, Font::Title, full);
+    canvas.draw_text_center(w / 2, 10, &title, TEXT(), Font::Title, full);
     let bar = Rect::new(24, 46, w - 48, 10);
-    canvas.fill_rect(bar, FIELD);
-    let fill = ((laptop.osd_value.clamp(0, 100) * bar.w) / 100).max(2);
-    canvas.fill_rect(Rect::new(bar.x, bar.y, fill, bar.h), WHITE);
-    canvas.stroke_rect(bar, HAIRLINE);
+    canvas.fill_round_rect(bar, 5, FIELD());
+    let fill = ((laptop.osd_value.clamp(0, 100) * bar.w) / 100).max(6);
+    canvas.fill_round_rect(Rect::new(bar.x, bar.y, fill, bar.h), 5, ACCENT());
+    canvas.stroke_round_rect(bar, 5, HAIRLINE());
     canvas
 }
 
@@ -249,11 +422,51 @@ fn draw_toast(text: &str) -> Canvas {
     let h = 56i32;
     let mut canvas = Canvas::new(w as usize, h as usize);
     let full = Rect::new(0, 0, w, h);
-    canvas.fill_rect(full, SURFACE);
-    canvas.stroke_rect(full, WHITE);
-    canvas.draw_mark(28, 28, 14.0, 255);
-    canvas.draw_text_clip(52, 19, text, TEXT, Font::Body, full);
+    let radius = theme::RADIUS().max(6);
+    let (top, bottom) = bar_surface_color();
+    canvas.fill_round_rect_gradient(full, radius, top, bottom);
+    canvas.stroke_round_rect(full, radius, HAIRLINE_STRONG());
+    canvas.fill_round_rect(Rect::new(8, 12, 4, h - 24), 2, ACCENT());
+    draw_app_icon(&mut canvas, "start", 34, 28, WHITE(), ACCENT());
+    canvas.draw_text_clip(58, 19, text, TEXT(), Font::Body, full);
     canvas
+}
+
+/// Renders the current theme wallpaper to the session runtime path and asks
+/// swaybg to display it. Called at startup and on a live theme change.
+fn apply_wallpaper(live: bool) {
+    let path = common::runtime_dir().join("rigel-wallpaper.png");
+    let canvas = crate::app::wallpaper_backdrop(1280, 800);
+    if crate::gfx::write_png(&path, &canvas).is_err() {
+        return;
+    }
+    if live {
+        // Replace any swaybg already started by autostart so there is exactly one.
+        let _ = Command::new("pkill").args(["-x", "swaybg"]).status();
+        std::thread::sleep(Duration::from_millis(120));
+        if non_blocking_spawn(&path).is_ok() {
+            println!("Rigel Theme: wallpaper updated");
+        }
+    } else {
+        // At panel startup autostart already launched swaybg with this same
+        // runtime PNG. Only start one when none is running (no restart race).
+        let running = Command::new("pgrep")
+            .args(["-x", "swaybg"])
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        if !running {
+            let _ = non_blocking_spawn(&path);
+        }
+    }
+}
+
+fn non_blocking_spawn(path: &std::path::Path) -> std::io::Result<std::process::Child> {
+    Command::new("swaybg")
+        .args(["-m", "fill", "-i", &path.to_string_lossy()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
 }
 
 fn toggle_network() {
@@ -306,6 +519,8 @@ struct PanelState {
     clock: String,
     launcher_open: bool,
     hover: Option<usize>,
+    bar_hover: Option<i32>,
+    active_app: Option<&'static str>,
     toast_text: Option<String>,
     toast_until: Option<Instant>,
     last_second: String,
@@ -314,6 +529,16 @@ struct PanelState {
     last_touchpad_scan: Option<Instant>,
     laptop_state_seen: Option<String>,
     last_wifi_state: String,
+    theme_gen: u64,
+}
+
+fn launch_task(id: &str) {
+    match id {
+        "browser" => common::launch_browser(None),
+        "firefox" => common::launch_firefox(),
+        "lock" => common::launch_lock(),
+        other => common::launch_app(other),
+    }
 }
 
 pub fn run_panel() -> i32 {
@@ -344,6 +569,8 @@ pub fn run_panel() -> i32 {
         clock: common::clock_hhmm(),
         launcher_open: false,
         hover: None,
+        bar_hover: None,
+        active_app: Some("terminal"),
         toast_text: None,
         toast_until: None,
         last_second: String::new(),
@@ -352,9 +579,10 @@ pub fn run_panel() -> i32 {
         last_touchpad_scan: None,
         laptop_state_seen: None,
         last_wifi_state: String::new(),
+        theme_gen: theme::generation(),
     }));
 
-    // --- Top bar window -----------------------------------------------------
+    // --- Taskbar (bottom layer-shell window) --------------------------------
     let bar = gtk::Window::new(gtk::WindowType::Toplevel);
     bar.set_decorated(false);
     bar.set_resizable(false);
@@ -362,7 +590,7 @@ pub fn run_panel() -> i32 {
     bar.set_default_size(1280, BAR_H);
     bar.set_size_request(1, BAR_H);
     layer_init(&bar, "rigel-panel", LAYER_TOP);
-    for edge in [EDGE_LEFT, EDGE_RIGHT, EDGE_TOP] {
+    for edge in [EDGE_LEFT, EDGE_RIGHT, EDGE_BOTTOM] {
         layer_anchor(&bar, edge);
     }
     let bar_ptr: *mut gtk::ffi::GtkWindow = bar.to_glib_none().0;
@@ -375,21 +603,20 @@ pub fn run_panel() -> i32 {
     bar_area.set_size_request(1, BAR_H);
     bar.add(&bar_area);
 
-    // --- Launcher window ----------------------------------------------------
-    let launcher_h = 44 + LAUNCHER_ITEMS.len() as i32 * 38 + 34;
+    // --- Start menu window (floats above the taskbar) -----------------------
     let launcher = gtk::Window::new(gtk::WindowType::Toplevel);
     launcher.set_decorated(false);
     launcher.set_resizable(false);
     launcher.set_title("Rigel Menu");
-    launcher.set_default_size(360, launcher_h);
+    launcher.set_default_size(MENU_W, MENU_H);
     layer_init(&launcher, "rigel-launcher", LAYER_OVERLAY);
     layer_anchor(&launcher, EDGE_LEFT);
-    layer_anchor(&launcher, EDGE_TOP);
-    layer_margin(&launcher, EDGE_LEFT, 12);
-    layer_margin(&launcher, EDGE_TOP, BAR_H + 6);
+    layer_anchor(&launcher, EDGE_BOTTOM);
+    layer_margin(&launcher, EDGE_LEFT, launcher_margin_x(1280));
+    layer_margin(&launcher, EDGE_BOTTOM, MENU_BOTTOM_MARGIN);
     layer_keyboard(&launcher, KEYBOARD_EXCLUSIVE);
     let launcher_area = gtk::DrawingArea::new();
-    launcher_area.set_size_request(360, launcher_h);
+    launcher_area.set_size_request(MENU_W, MENU_H);
     launcher.add(&launcher_area);
 
     // --- Toast window -------------------------------------------------------
@@ -402,7 +629,7 @@ pub fn run_panel() -> i32 {
     layer_anchor(&toast, EDGE_RIGHT);
     layer_anchor(&toast, EDGE_BOTTOM);
     layer_margin(&toast, EDGE_RIGHT, 24);
-    layer_margin(&toast, EDGE_BOTTOM, 24);
+    layer_margin(&toast, EDGE_BOTTOM, 8);
     layer_keyboard(&toast, KEYBOARD_NONE);
     let toast_area = gtk::DrawingArea::new();
     toast_area.set_size_request(380, 56);
@@ -416,7 +643,7 @@ pub fn run_panel() -> i32 {
     osd.set_default_size(300, 72);
     layer_init(&osd, "rigel-osd", LAYER_OVERLAY);
     layer_anchor(&osd, EDGE_BOTTOM);
-    layer_margin(&osd, EDGE_BOTTOM, 56);
+    layer_margin(&osd, EDGE_BOTTOM, 44);
     layer_keyboard(&osd, KEYBOARD_NONE);
     let osd_area = gtk::DrawingArea::new();
     osd_area.set_size_request(300, 72);
@@ -431,7 +658,7 @@ pub fn run_panel() -> i32 {
     }
     let osd_visible = Rc::new(RefCell::new(false));
 
-    // --- Bar drawing --------------------------------------------------------
+    // --- Taskbar drawing ----------------------------------------------------
     {
         let st = state.clone();
         bar_area.connect_draw(move |area, cr| {
@@ -444,27 +671,50 @@ pub fn run_panel() -> i32 {
                 &s.laptop,
                 &s.clock,
                 s.launcher_open,
+                s.bar_hover,
+                s.active_app,
             );
             common::paint_canvas(cr, &canvas);
             glib::Propagation::Proceed
         });
     }
-    // Bar clicks.
+    // Taskbar hover + clicks.
     {
         let st = state.clone();
         let launcher_c = launcher.clone();
         let launcher_area_c = launcher_area.clone();
         let bar_area_c = bar_area.clone();
-        let launcher_h_c = launcher_h;
-        bar_area.add_events(gtk::gdk::EventMask::BUTTON_PRESS_MASK);
+        bar_area.add_events(
+            gtk::gdk::EventMask::BUTTON_PRESS_MASK | gtk::gdk::EventMask::POINTER_MOTION_MASK,
+        );
+        let st_motion = state.clone();
+        let bar_area_motion = bar_area_c.clone();
+        bar_area.connect_motion_notify_event(move |_area, ev| {
+            let (x, y) = ev.position();
+            let (x, y) = (x as i32, y as i32);
+            let width = st_motion.borrow().width;
+            let mut hover = None;
+            for index in 0..TASK_BUTTONS.len() as i32 {
+                if task_button_rect(width, index).contains(x, y) {
+                    hover = Some(index);
+                }
+            }
+            let mut s = st_motion.borrow_mut();
+            if s.bar_hover != hover {
+                s.bar_hover = hover;
+                let _ = bar_area_motion.queue_draw();
+            }
+            glib::Propagation::Proceed
+        });
         bar_area.connect_button_press_event(move |_area, ev| {
             let (x, y) = ev.position();
             let (x, y) = (x as i32, y as i32);
             let width = st.borrow().width;
-            if menu_rect().contains(x, y) {
+            if start_rect(width).contains(x, y) {
                 let open = !st.borrow().launcher_open;
                 st.borrow_mut().launcher_open = open;
                 if open {
+                    layer_margin(&launcher_c, EDGE_LEFT, launcher_margin_x(width));
                     launcher_c.show_all();
                     launcher_c.present();
                     launcher_area_c.grab_focus();
@@ -476,44 +726,38 @@ pub fn run_panel() -> i32 {
                 return glib::Propagation::Proceed;
             }
             let mut launch: Option<&'static str> = None;
-            for (label, app, bx) in APP_BUTTONS {
-                if Rect::new(bx, 7, 92, 30).contains(x, y) {
-                    let _ = label;
-                    launch = Some(app);
+            for index in 1..TASK_BUTTONS.len() as i32 {
+                if task_button_rect(width, index).contains(x, y) {
+                    launch = Some(TASK_BUTTONS[index as usize].1);
                 }
             }
-            if browser_rect().contains(x, y) {
-                launch = Some("browser");
-            }
             if let Some(app) = launch {
+                st.borrow_mut().active_app = Some(app);
                 if st.borrow().launcher_open {
                     st.borrow_mut().launcher_open = false;
                     launcher_c.hide();
-                    let _ = bar_area_c.queue_draw();
                 }
-                match app {
-                    "browser" => common::launch_browser(None),
-                    other => common::launch_app(other),
-                }
+                launch_task(app);
+                let _ = bar_area_c.queue_draw();
                 return glib::Propagation::Proceed;
             }
             if net_rect(width).contains(x, y) {
                 toggle_network();
                 return glib::Propagation::Proceed;
             }
-            let _ = (launcher_h_c, y);
+            let _ = y;
             glib::Propagation::Proceed
         });
     }
 
-    // --- Launcher drawing and input ----------------------------------------
+    // --- Start menu drawing and input --------------------------------------
     {
         let st = state.clone();
         launcher_area.connect_draw(move |area, cr| {
             let s = st.borrow();
             let canvas = draw_launcher(
-                area.allocated_width().max(200),
-                area.allocated_height().max(100),
+                area.allocated_width().max(MENU_W),
+                area.allocated_height().max(MENU_H),
                 s.hover,
             );
             common::paint_canvas(cr, &canvas);
@@ -528,13 +772,15 @@ pub fn run_panel() -> i32 {
         );
         launcher_area.connect_motion_notify_event(move |_area, ev| {
             let (x, y) = ev.position();
-            let y = y as i32;
-            let row = if y >= 44 {
-                ((y - 44) / 38) as usize
-            } else {
-                usize::MAX
-            };
-            let hover = if row < LAUNCHER_ITEMS.len() { Some(row) } else { None };
+            let (x, y) = (x as i32, y as i32);
+            let mut hover = None;
+            if x >= 16 && x < MENU_W - 16 && y >= MENU_ROWS_TOP {
+                let row = (y - MENU_ROWS_TOP) / MENU_ROW_PITCH;
+                let within = (y - MENU_ROWS_TOP) % MENU_ROW_PITCH < MENU_ROW_H;
+                if within && row >= 0 && (row as usize) < LAUNCHER_ITEMS.len() {
+                    hover = Some(row as usize);
+                }
+            }
             let mut s = st.borrow_mut();
             if s.hover != hover {
                 s.hover = hover;
@@ -550,22 +796,30 @@ pub fn run_panel() -> i32 {
         let bar_area_c = bar_area.clone();
         launcher_area.connect_button_press_event(move |_area, ev| {
             let (x, y) = ev.position();
-            let y = y as i32;
-            let row = if y >= 44 && (y - 44) < LAUNCHER_ITEMS.len() as i32 * 38 {
-                Some(((y - 44) / 38) as usize)
-            } else {
-                None
-            };
-            if let Some(i) = row {
-                let id = LAUNCHER_ITEMS[i].1;
-                match id {
-                    "browser" => common::launch_browser(None),
-                    "firefox" => common::launch_firefox(),
-                    "lock" => common::launch_lock(),
-                    other => common::launch_app(other),
+            let (x, y) = (x as i32, y as i32);
+            let mut row = None;
+            if x >= 16 && x < MENU_W - 16 && y >= MENU_ROWS_TOP {
+                let index = (y - MENU_ROWS_TOP) / MENU_ROW_PITCH;
+                let within = (y - MENU_ROWS_TOP) % MENU_ROW_PITCH < MENU_ROW_H;
+                if within && index >= 0 && (index as usize) < LAUNCHER_ITEMS.len() {
+                    row = Some(index as usize);
                 }
             }
-            let _ = x;
+            if let Some(i) = row {
+                let id = LAUNCHER_ITEMS[i].1;
+                let mapped = match id {
+                    "browser" | "firefox" | "lock" => id,
+                    "setup" | "install" | "settings" => id,
+                    other => other,
+                };
+                if mapped != "firefox" && mapped != "lock" {
+                    st.borrow_mut().active_app = Some(match mapped {
+                        "terminal" | "files" | "edit" | "store" | "settings" | "browser" => mapped,
+                        _ => "settings",
+                    });
+                }
+                launch_task(mapped);
+            }
             st.borrow_mut().launcher_open = false;
             st.borrow_mut().hover = None;
             launcher_c.hide();
@@ -628,6 +882,16 @@ pub fn run_panel() -> i32 {
             let mut redraw_bar = false;
             let mut redraw_osd = false;
             let mut s = st.borrow_mut();
+            // Live theme change from Settings > Appearance.
+            if theme::refresh() {
+                s.theme_gen = theme::generation();
+                redraw_bar = true;
+                redraw_osd = true;
+                layer_margin(&launcher_c, EDGE_LEFT, launcher_margin_x(s.width));
+                let _ = launcher_area_c.queue_draw();
+                let _ = toast_area_c.queue_draw();
+                apply_wallpaper(true);
+            }
             // Brightness / volume OSD request from the key helpers.
             if osd_request.exists() {
                 if let Ok(text) = fs::read_to_string(&osd_request) {
@@ -714,6 +978,7 @@ pub fn run_panel() -> i32 {
                 let open = !s.launcher_open;
                 s.launcher_open = open;
                 if open {
+                    layer_margin(&launcher_c, EDGE_LEFT, launcher_margin_x(s.width));
                     launcher_c.show_all();
                     launcher_c.present();
                     launcher_area_c.grab_focus();
@@ -768,9 +1033,6 @@ pub fn run_panel() -> i32 {
                 s.clock = clock;
                 redraw_bar = true;
             }
-            if let Some(until) = s.toast_until {
-                let _ = until;
-            }
             let net = common::network_on();
             if net != s.net_on {
                 s.net_on = net;
@@ -782,6 +1044,9 @@ pub fn run_panel() -> i32 {
             glib::ControlFlow::Continue
         });
     }
+
+    // Paint the theme wallpaper before the taskbar appears over it.
+    apply_wallpaper(false);
 
     bar.show_all();
     launcher.hide();

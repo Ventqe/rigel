@@ -9,6 +9,7 @@
 
 mod app;
 mod gfx;
+mod sans_font;
 mod input;
 mod install;
 mod laptop;
@@ -40,6 +41,7 @@ unsafe extern "C" {
 }
 
 fn main() {
+    theme::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--store-cli") {
         std::process::exit(store::run_store_cli(&args[1..]));
@@ -653,39 +655,77 @@ fn run_selftest() -> i32 {
     }
     log_line("Rigel selftest: Files and Edit save/read round trip ok");
 
-    // Renderer sanity: draw the full UI at 1280x720 into memory.
+    // Renderer sanity: draw the full UI at 1280x720 into memory with the
+    // default Windows 11 theme, then with the old Monochrome preset.
+    crate::theme::set(crate::theme::Theme::default());
     let mut app = App::new_render(1280, 720);
     let canvas = app.draw();
     let distinct = canvas.pixels.iter().collect::<std::collections::HashSet<_>>().len();
-    if distinct < 8 {
+    if distinct < 32 {
         log_line("RIGEL_LINUX_SELFTEST_FAIL: renderer produced too few colours");
         return 1;
     }
-    let light = canvas.pixels.iter().filter(|p| **p == gfx::WHITE).count();
-    if light < 100 {
-        log_line("RIGEL_LINUX_SELFTEST_FAIL: renderer did not draw the white Rigel marks");
+    let count_kind = |canvas: &Canvas| -> (usize, usize, usize, usize) {
+        // (bright text pixels, dark surface pixels, accent-blue pixels, chromatic pixels)
+        let mut bright = 0;
+        let mut dark = 0;
+        let mut accent = 0;
+        let mut chromatic = 0;
+        for p in &canvas.pixels {
+            let r = (*p >> 16) & 0xff;
+            let g = (*p >> 8) & 0xff;
+            let b = *p & 0xff;
+            let spread = r.max(g).max(b) - r.min(g).min(b);
+            if r >= 200 && g >= 200 && b >= 200 {
+                bright += 1;
+            }
+            let max = r.max(g).max(b);
+            let min = r.min(g).min(b);
+            if max <= 100 && max - min <= 14 {
+                dark += 1;
+            }
+            if b > r + 40 && b >= g {
+                accent += 1;
+            }
+            if spread >= 24 {
+                chromatic += 1;
+            }
+        }
+        (bright, dark, accent, chromatic)
+    };
+    let (bright, dark, accent, chromatic) = count_kind(&canvas);
+    if bright < 1000 || dark < 50_000 {
+        log_line(&format!(
+            "RIGEL_LINUX_SELFTEST_FAIL: default desktop is missing light text or dark grey surfaces (bright={bright}, dark={dark})"
+        ));
         return 1;
     }
-    let chromatic = canvas
-        .pixels
-        .iter()
-        .filter(|p| {
-            let r = (**p >> 16) & 0xff;
-            let g = (**p >> 8) & 0xff;
-            let b = **p & 0xff;
-            r != g || g != b
-        })
-        .count();
-    if chromatic != 0 {
+    if accent < 500 || chromatic == 0 {
         log_line(&format!(
-            "RIGEL_LINUX_SELFTEST_FAIL: renderer drew {chromatic} non-grey pixels on the default desktop"
+            "RIGEL_LINUX_SELFTEST_FAIL: default Windows 11 desktop has no blue accent pixels (accent={accent}, chromatic={chromatic})"
         ));
         return 1;
     }
     log_line(&format!(
-        "Rigel selftest: renderer drew {}x{} with {} colours and {light} white pixels (monochrome)",
+        "Rigel selftest: renderer drew {}x{} with {} colours, {bright} light pixels, {dark} dark pixels, {accent} accent pixels (windows11 preset)",
         canvas.width, canvas.height, distinct
     ));
+
+    crate::theme::set(crate::theme::Theme::with_preset("monochrome"));
+    let mut mono_app = App::new_render(1280, 720);
+    let mono_canvas = mono_app.draw();
+    let (_mb, _md, _ma, mono_chromatic) = count_kind(&mono_canvas);
+    if mono_chromatic != 0 {
+        log_line(&format!(
+            "RIGEL_LINUX_SELFTEST_FAIL: monochrome preset drew {mono_chromatic} non-grey pixels"
+        ));
+        return 1;
+    }
+    log_line(&format!(
+        "Rigel selftest: monochrome preset renderer drew {}x{} with 0 chromatic pixels",
+        mono_canvas.width, mono_canvas.height
+    ));
+    crate::theme::set(crate::theme::Theme::default());
 
     log_line("RIGEL_LINUX_SELFTEST_PASS");
     0

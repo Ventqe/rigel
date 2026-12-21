@@ -509,9 +509,9 @@ def write_png(path: Path, width: int, height: int, rgb: bytes) -> None:
 def analyze_screendump(ppm_path: Path) -> tuple[int, int, int, int, int, int]:
     """Return (width, height, distinct, light, dark, chromatic) pixel counts.
 
-    The Rigel Mono UI is strictly neutral: light chrome is near-white with
-    R = G = B >= 235, dark surfaces are neutral with R = G = B <= 80, and a
-    monochrome frame has no strongly chromatic pixels (channel spread >= 24).
+    The default Rigel theme is Windows 11-like: light text is near-white with
+    R = G = B >= 235, dark grey surfaces are neutral with R = G = B <= 80, and
+    every frame has strong accent/blue pixels (channel spread >= 24).
     """
     width, height, rgb = parse_ppm(ppm_path.read_bytes())
     distinct = len({rgb[index : index + 3] for index in range(0, len(rgb), 3)})
@@ -721,9 +721,9 @@ def wait_for_desktop_screenshot(
             width >= 1024
             and height >= 768
             and distinct >= 32
-            and light >= 500
+            and light >= 300
             and dark >= total // 4
-            and chromatic == 0
+            and chromatic > 0
         )
         if good:
             stable_good += 1
@@ -740,19 +740,19 @@ def wait_for_desktop_screenshot(
         raise TestFailure(f"[{label}] desktop screendump is too small: {width}x{height} (need >= 1024x768)")
     if distinct < 32:
         raise TestFailure(f"[{label}] desktop screendump has only {distinct} colours")
-    if light < 500:
-        raise TestFailure(f"[{label}] desktop screendump has too few light (white) chrome pixels: {light}")
+    if light < 300:
+        raise TestFailure(f"[{label}] desktop screendump has too few light text pixels: {light}")
     if dark < total // 4:
         raise TestFailure(
-            f"[{label}] desktop screendump is not mostly neutral dark ({dark}/{total} dark pixels)"
+            f"[{label}] desktop screendump is not mostly dark grey ({dark}/{total} dark pixels)"
         )
-    if chromatic != 0:
+    if chromatic == 0:
         raise TestFailure(
-            f"[{label}] desktop screendump is not monochrome ({chromatic} chromatic pixels)"
+            f"[{label}] desktop screendump has no accent-coloured pixels (Windows 11 theme expected)"
         )
     checks.record(
-        f"QEMU screendump shows the Rigel desktop ({width}x{height}, {distinct} colours, "
-        f"{light} white pixels, {dark} dark pixels, {chromatic} chromatic pixels)",
+        f"QEMU screendump shows the Rigel Windows 11 desktop ({width}x{height}, {distinct} colours, "
+        f"{light} light pixels, {dark} dark pixels, {chromatic} accent/colour pixels)",
         True,
     )
     # Save the verified screenshot as PNG.
@@ -1243,14 +1243,14 @@ def run_wizard_checks(
     welcome = capture_screen(monitor, workdir, wiz("welcome"))
     checks.require(
         f"wizard Welcome screendump saved as valid PNG ({wiz('welcome').name}, "
-        f"{welcome['width']}x{welcome['height']}, {welcome['light']} white pixels, "
-        f"monochrome={welcome['chromatic'] == 0})",
+        f"{welcome['width']}x{welcome['height']}, {welcome['light']} light pixels, "
+        f"accent={welcome['chromatic'] > 0})",
         welcome["bytes"].startswith(b"\x89PNG\r\n\x1a\n")
         and welcome["width"] >= 1024
         and welcome["height"] >= 768
-        and welcome["light"] >= 500
+        and welcome["light"] >= 300
         and welcome["dark"] >= (welcome["width"] * welcome["height"]) // 4
-        and welcome["chromatic"] == 0,
+        and welcome["chromatic"] > 0,
     )
 
     # B. Offline default path: Keep it offline + Just the basics, without changing defaults.
@@ -1277,9 +1277,9 @@ def run_wizard_checks(
     checks.require(
         f"offline default profile finishes without network (finish screendump {wiz('finish-offline').name})",
         offline_finish["bytes"].startswith(b"\x89PNG\r\n\x1a\n")
-        and offline_finish["light"] >= 500
+        and offline_finish["light"] >= 300
         and offline_finish["dark"] >= (offline_finish["width"] * offline_finish["height"]) // 4
-        and offline_finish["chromatic"] == 0,
+        and offline_finish["chromatic"] > 0,
     )
     setup = read_setup_file(serial, state)
     body = setup["body"]
@@ -1352,7 +1352,7 @@ def run_wizard_checks(
     )
     state["next"] += 1
     checks.require(
-        "wizard network choice runs rigel-net on and gets a real IPv4 DHCP lease (top bar NET ON)",
+        "wizard network choice runs rigel-net on and gets a real IPv4 DHCP lease (taskbar NET ON)",
         parse_int(lease, "LEASED") >= 1 and "inet " in strip_terminal_noise(lease),
         clean_text(lease),
     )
@@ -1382,9 +1382,9 @@ def run_wizard_checks(
     checks.require(
         f"online Agent coder install reaches the Finish screen with all 7 items verified ({wiz('finish').name})",
         finish["bytes"].startswith(b"\x89PNG\r\n\x1a\n")
-        and finish["light"] >= 500
+        and finish["light"] >= 300
         and finish["dark"] >= (finish["width"] * finish["height"]) // 4
-        and finish["chromatic"] == 0,
+        and finish["chromatic"] > 0,
     )
     done_line = serial.run_command(
         "grep -F 'Rigel Setup: install done' /tmp/rigel-desktop.log | tail -n 1; "

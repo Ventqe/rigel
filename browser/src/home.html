@@ -5,29 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rigel Browser - Start</title>
 <style>
-  html, body { margin: 0; padding: 0; min-height: 100%; background: __BG__; color: __TEXT__; }
+  html, body { margin: 0; padding: 0; min-height: 100%; background: linear-gradient(160deg, __SURFACE__, __BG__); color: __TEXT__; }
   * { box-sizing: border-box; }
-  ::selection { background: __WHITE__; color: __INK__; }
-  body { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; font-size: 14px; line-height: 1.6; }
-  .wrap { max-width: 880px; margin: 0 auto; padding: 56px 40px 40px 40px; }
-  .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid __WHITE__; padding-bottom: 16px; margin-bottom: 32px; }
-  .mark { color: __WHITE__; font-size: 12px; letter-spacing: 0.24em; font-weight: 700; }
-  .meta { color: __FAINT__; font-size: 12px; letter-spacing: 0.12em; }
-  h1 { font-size: 32px; line-height: 1.2; font-weight: 700; margin: 0 0 16px 0; color: __TEXT__; letter-spacing: -0.02em; }
+  ::selection { background: __ACCENT__; color: __INK__; }
+  body { font-family: __FONT__; font-size: 14px; line-height: 1.6; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 52px 40px 40px 40px; }
+  .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid __HAIRLINE__; padding-bottom: 16px; margin-bottom: 30px; }
+  .mark { color: __ACCENT__; font-size: 13px; letter-spacing: 0.18em; font-weight: 700; }
+  .meta { color: __FAINT__; font-size: 12px; letter-spacing: 0.08em; }
+  h1 { font-size: 34px; line-height: 1.2; font-weight: 700; margin: 0 0 14px 0; color: __TEXT__; letter-spacing: -0.02em; }
   p { font-size: 14px; line-height: 1.65; color: __MUTED__; margin: 0 0 16px 0; max-width: 72ch; }
-  form { display: flex; margin: 32px 0 40px 0; background: __FIELD__; border: 1px solid __HAIRLINE_STRONG__; }
-  form:focus-within { border-color: __WHITE__; }
-  input[type=text] { flex: 1; min-width: 0; background: transparent; color: __TEXT__; border: none; padding: 14px 16px; font-family: inherit; font-size: 14px; border-radius: 0; outline: none; caret-color: __WHITE__; }
+  form { display: flex; margin: 28px 0 32px 0; background: __FIELD__; border: 1px solid __HAIRLINE_STRONG__; border-radius: __RADIUS__px; overflow: hidden; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); }
+  form:focus-within { border-color: __ACCENT__; box-shadow: 0 0 0 2px __ACCENT__; }
+  input[type=text] { flex: 1; min-width: 0; background: transparent; color: __TEXT__; border: none; padding: 13px 16px; font-family: inherit; font-size: 14px; border-radius: 0; outline: none; caret-color: __TEXT__; }
   input[type=text]::placeholder { color: __FAINT__; }
-  button { background: __WHITE__; color: __INK__; border: 1px solid __WHITE__; border-radius: 0; padding: 0 24px; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-  button:hover { background: __WHITE__; border-color: __WHITE__; }
-  button:focus-visible { outline: 2px solid __WHITE__; outline-offset: 2px; }
-  .facts { margin: 0 0 32px 0; border-top: 1px solid __HAIRLINE__; }
-  .fact { display: grid; grid-template-columns: 240px 1fr; gap: 24px; padding: 14px 0; border-bottom: 1px solid __HAIRLINE__; }
-  .fact b { color: __TEXT__; display: block; font-size: 14px; font-weight: 700; }
+  button { background: __ACCENT__; color: __INK__; border: 1px solid __ACCENT__; border-radius: 0; padding: 0 24px; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  button:hover { background: __ACCENT_DIM__; border-color: __ACCENT_DIM__; }
+  button:focus-visible { outline: 2px solid __ACCENT__; outline-offset: -3px; }
+  .facts { margin: 0 0 28px 0; display: grid; gap: 8px; }
+  .fact { display: grid; grid-template-columns: 220px 1fr; gap: 20px; padding: 13px 16px; background: __PANEL__; border: 1px solid __HAIRLINE__; border-radius: __RADIUS__px; }
+  .fact b { color: __TEXT__; display: block; font-size: 14px; font-weight: 600; }
   .fact span { color: __MUTED__; font-size: 14px; }
   .foot { color: __FAINT__; font-size: 12px; line-height: 1.65; border-top: 1px solid __HAIRLINE__; padding-top: 16px; margin-top: 8px; }
-  code { background: __PANEL__; color: __TEXT__; padding: 1px 6px; font-family: inherit; font-size: 0.92em; }
+  code { background: __FIELD__; color: __TEXT__; padding: 1px 6px; border-radius: 4px; font-family: __MONO__; font-size: 0.92em; }
+  a { color: __ACCENT__; }
   @media (max-width: 640px) {
     .wrap { padding: 40px 24px 32px 24px; }
     h1 { font-size: 32px; }
@@ -45,7 +46,7 @@
     <button type="submit">Search</button>
   </form>
   <div class="facts">
-    <div class="fact"><b>Network stays off at boot</b><span>Run <code>rigel-net on</code> in Terminal, or click NET OFF in the top bar, before opening a web page.</span></div>
+    <div class="fact"><b>Network stays off at boot</b><span>Run <code>rigel-net on</code> in Terminal, or click NET OFF in the taskbar, before opening a web page.</span></div>
     <div class="fact"><b>No telemetry, no accounts</b><span>Rigel Browser has no analytics, no crash reporter and no sign-in.</span></div>
     <div class="fact"><b>Local plain files</b><span>History and bookmarks stay in <code>~/.local/share/rigel-browser/</code> and you can clear history any time.</span></div>
     <div class="fact"><b>Trackers blocked</b><span>Third-party requests to known tracker and ad hosts are blocked. Same-site resources are never blocked.</span></div>

@@ -1,11 +1,11 @@
 //! Rigel display session components.
 //!
 //!   rigel-shell app --app terminal|files|edit|store|settings|setup|install [--file PATH] [--force]
-//!   rigel-shell panel          persistent top bar, launcher menu and toasts
+//!   rigel-shell panel          persistent Windows 11-style taskbar, Start menu, toasts
 //!   rigel-shell lock           lock screen (ext-session-lock + PAM)
-//!   rigel-shell menu           ask the running panel to toggle the app menu
+//!   rigel-shell menu           ask the running panel to toggle the Start menu
 //!   rigel-shell notify TEXT    show a toast in the panel
-//!   rigel-shell wallpaper OUT.ppm   render the clean monochrome backdrop
+//!   rigel-shell wallpaper OUT.png|OUT.ppm   render the themed wallpaper
 //!
 //! The Rigel apps themselves reuse the desktop drawing, VT, Store, Setup and
 //! Installer code from ../../desktop/src through #[path] modules.
@@ -14,6 +14,8 @@
 mod theme;
 #[path = "../../desktop/src/gfx.rs"]
 mod gfx;
+#[path = "../../desktop/src/sans_font.rs"]
+mod sans_font;
 #[path = "../../desktop/src/vt.rs"]
 mod vt;
 #[path = "../../desktop/src/input.rs"]
@@ -58,10 +60,11 @@ fn usage() {
     println!("  rigel-shell lock");
     println!("  rigel-shell menu");
     println!("  rigel-shell notify TEXT");
-    println!("  rigel-shell wallpaper OUT.ppm");
+    println!("  rigel-shell wallpaper OUT.png|OUT.ppm");
 }
 
 fn main() {
+    theme::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match args.first().map(String::as_str) {
         Some("panel") => panel::run_panel(),
@@ -84,11 +87,17 @@ fn main() {
         }
         Some("wallpaper") => {
             let Some(out) = args.get(1) else {
-                eprintln!("rigel-shell wallpaper: needs an output PPM path");
+                eprintln!("rigel-shell wallpaper: needs an output .png or .ppm path");
                 std::process::exit(2);
             };
             let canvas = app::wallpaper_backdrop(1280, 800);
-            match gfx::write_ppm(std::path::Path::new(out), &canvas) {
+            let path = std::path::Path::new(out);
+            let result = if out.to_ascii_lowercase().ends_with(".ppm") {
+                gfx::write_ppm(path, &canvas)
+            } else {
+                gfx::write_png(path, &canvas)
+            };
+            match result {
                 Ok(()) => 0,
                 Err(err) => {
                     eprintln!("rigel-shell wallpaper: {err}");

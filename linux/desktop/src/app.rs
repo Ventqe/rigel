@@ -13,8 +13,9 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use crate::gfx::{
-    BLACK, Canvas, DESKTOP, FAINT, FIELD, Font, HAIRLINE, HAIRLINE_STRONG, INK, MUTED, PANEL, Rect,
-    SURFACE, TEXT, TITLE_BAR, WHITE, char_width, line_height, text_width,
+    ACCENT, ACCENT_DIM, BLACK, Canvas, DESKTOP, ERROR, FAINT, FIELD, Font, HAIRLINE,
+    HAIRLINE_STRONG, HOVER, INK, MUTED, PANEL, ROW_SELECTED, Rect, SHADOW, SURFACE, TEXT,
+    TITLE_BAR, WHITE, char_width, line_height, text_width,
 };
 use crate::input::{Event, Input, key_to_char};
 use crate::pty::PtyShell;
@@ -26,7 +27,10 @@ use crate::store::Store;
 
 pub const TOP_HEIGHT: i32 = crate::theme::TOP_BAR_H;
 pub const BOTTOM_HEIGHT: i32 = crate::theme::BOTTOM_BAR_H;
+pub const TASKBAR_H: i32 = crate::theme::TASK_BAR_H;
 pub const TITLE_HEIGHT: i32 = crate::theme::WINDOW_TITLE_H;
+const TASKBAR_BUTTON: i32 = 40;
+const TASKBAR_GAP: i32 = 6;
 const FILES_ROW_H: i32 = 28;
 struct DistroInfo {
     is_rigel: bool,
@@ -703,6 +707,7 @@ pub struct App {
     pub minimize_request: bool,
     pub launch_install: bool,
     pub focus_request: bool,
+    start_menu: bool,
 }
 
 /// Store window sits on the same 32 px outer grid as the desktop windows.
@@ -772,11 +777,11 @@ fn layout_for(width: i32, height: i32) -> [Rect; 5] {
     }
 }
 
-/// Paints the quiet monochrome Rigel backdrop (used by the framebuffer
-/// desktop, the Wayland wallpaper PNG and the `--render-wallpaper` mode).
-/// One flat near-black page: no bands, no gradient, no watermark.
+/// Paints the active theme wallpaper (used by the framebuffer desktop, the
+/// Wayland wallpaper PNG and the `--render-wallpaper` mode). The gradient and
+/// soft accent glow are cached per theme generation.
 fn paint_wallpaper(canvas: &mut Canvas) {
-    canvas.fill(DESKTOP);
+    crate::gfx::paint_wallpaper(canvas);
 }
 
 /// Returns a full mono Rigel wallpaper canvas.
@@ -995,6 +1000,7 @@ impl App {
             minimize_request: false,
             launch_install: false,
             focus_request: false,
+            start_menu: false,
         }
     }
 
@@ -1060,11 +1066,11 @@ impl App {
         let mut canvas = Canvas::new(self.width.max(320) as usize, self.height.max(240) as usize);
         match mode {
             SoloMode::Setup => {
-                canvas.fill(DESKTOP);
+                canvas.fill(DESKTOP());
                 self.setup.draw(&mut canvas);
             }
             SoloMode::Install => {
-                canvas.fill(DESKTOP);
+                canvas.fill(DESKTOP());
                 self.installer.draw(&mut canvas);
             }
             SoloMode::App(kind) => {
@@ -1076,8 +1082,8 @@ impl App {
                 if kind == Kind::Terminal {
                     self.sync_terminal_size();
                 }
-                canvas.fill(SURFACE);
-                self.draw_window(&mut canvas, kind);
+                canvas.fill(DESKTOP());
+                self.draw_window(&mut canvas, kind, None);
             }
         }
         canvas
@@ -1104,6 +1110,10 @@ impl App {
     /// documented Terminal dump test hook. Returns true on a redraw.
     pub fn poll_hooks(&mut self) -> bool {
         let mut changed = false;
+        // Live ricing: reload ~/.config/rigel/theme.conf when Settings saves it.
+        if crate::theme::refresh() {
+            changed = true;
+        }
         // Each Rigel app runs in its own process in the Wayland session. A
         // helper file such as ~/.config/rigel/reopen or store-reopen must be
         // answered only by the app it belongs to; otherwise another app
@@ -1646,13 +1656,18 @@ impl App {
         self.sync_terminal_size();
         let mut canvas = Canvas::new(self.width.max(320) as usize, self.height.max(240) as usize);
         self.draw_wallpaper(&mut canvas);
-        self.draw_top_bar(&mut canvas);
-        self.draw_bottom_bar(&mut canvas);
+        // Backdrop copy used to restore rounded window corners after content.
+        let mut wallpaper = Canvas::new(canvas.width, canvas.height);
+        paint_wallpaper(&mut wallpaper);
+        self.draw_taskbar(&mut canvas);
         let z = self.z.clone();
         for kind in z {
             if self.windows[kind.index()].open {
-                self.draw_window(&mut canvas, kind);
+                self.draw_window(&mut canvas, kind, Some(&wallpaper));
             }
+        }
+        if self.start_menu {
+            self.draw_start_menu(&mut canvas);
         }
         self.setup.draw(&mut canvas);
         self.installer.draw(&mut canvas);
@@ -1667,109 +1682,262 @@ impl App {
         paint_wallpaper(canvas);
     }
 
-    fn top_buttons(&self) -> [(Kind, Rect); 5] {
-        let start = 224;
-        let bw = 92;
-        let gap = 8;
+    /// Taskbar buttons: index 0 is Start, then Terminal, Files, Edit, Store
+    /// and Settings. Layout follows the active theme (centred or left).
+    fn taskbar_buttons(&self) -> [Rect; 6] {
+        let theme = crate::theme::current();
+        let w = self.width.max(320);
+        let h = self.height.max(240);
+        let group_w = TASKBAR_BUTTON * 6 + TASKBAR_GAP * 5;
+        let x0 = match theme.taskbar_align {
+            crate::theme::TaskbarAlign::Center => (w - group_w) / 2,
+            crate::theme::TaskbarAlign::Left => 12,
+        }
+        .max(8);
+        let y0 = h - TASKBAR_H + (TASKBAR_H - TASKBAR_BUTTON) / 2;
+        let pitch = TASKBAR_BUTTON + TASKBAR_GAP;
         [
-            (Kind::Terminal, Rect::new(start, 9, bw, 30)),
-            (Kind::Files, Rect::new(start + bw + gap, 9, bw, 30)),
-            (Kind::Edit, Rect::new(start + (bw + gap) * 2, 9, bw, 30)),
-            (Kind::Store, Rect::new(start + (bw + gap) * 3, 9, bw, 30)),
-            (Kind::Settings, Rect::new(start + (bw + gap) * 4, 9, bw, 30)),
+            Rect::new(x0, y0, TASKBAR_BUTTON, TASKBAR_BUTTON),
+            Rect::new(x0 + pitch, y0, TASKBAR_BUTTON, TASKBAR_BUTTON),
+            Rect::new(x0 + pitch * 2, y0, TASKBAR_BUTTON, TASKBAR_BUTTON),
+            Rect::new(x0 + pitch * 3, y0, TASKBAR_BUTTON, TASKBAR_BUTTON),
+            Rect::new(x0 + pitch * 4, y0, TASKBAR_BUTTON, TASKBAR_BUTTON),
+            Rect::new(x0 + pitch * 5, y0, TASKBAR_BUTTON, TASKBAR_BUTTON),
+        ]
+    }
+
+    fn top_buttons(&self) -> [(Kind, Rect); 5] {
+        let b = self.taskbar_buttons();
+        [
+            (Kind::Terminal, b[1]),
+            (Kind::Files, b[2]),
+            (Kind::Edit, b[3]),
+            (Kind::Store, b[4]),
+            (Kind::Settings, b[5]),
         ]
     }
 
     fn net_badge_rect(&self) -> Rect {
-        Rect::new(self.width - 32 - 92, 9, 92, 30)
+        let y = self.height - TASKBAR_H + 10;
+        Rect::new(self.width - 12 - 88, y, 88, 32)
     }
 
-    fn draw_top_bar(&self, canvas: &mut Canvas) {
-        let w = canvas.width as i32;
-        canvas.fill_rect(Rect::new(0, 0, w, TOP_HEIGHT), DESKTOP);
-        canvas.fill_rect(Rect::new(0, TOP_HEIGHT - 1, w, 1), HAIRLINE);
-        // Logo: white star and keyhole on black, with the wordmark and version.
-        canvas.draw_mark(28, 24, 15.0, 255);
-        canvas.draw_text_font(52, 4, "RIGEL", WHITE, Font::Brand);
-        let version_x = 52 + text_width("RIGEL", Font::Brand) + 12;
-        canvas.draw_text_font(version_x, 15, version(), MUTED, Font::Body);
-        let full = Rect::new(0, 0, w, TOP_HEIGHT);
-        for (kind, rect) in self.top_buttons() {
-            let active = self.focus == kind && self.windows[kind.index()].open;
-            canvas.fill_rect(rect, if active { WHITE } else { DESKTOP });
-            canvas.stroke_rect(rect, if active { WHITE } else { HAIRLINE });
-            canvas.draw_text_center(
-                rect.x + rect.w / 2,
-                rect.y + 6,
-                kind.title(),
-                if active { INK } else { TEXT },
-                Font::Body,
-                full,
-            );
+    fn start_menu_rect(&self) -> Rect {
+        let w = 420.min(self.width.max(240) - 16);
+        let h = 336.min((self.height - TASKBAR_H - 16).max(200));
+        let theme = crate::theme::current();
+        let x = match theme.taskbar_align {
+            crate::theme::TaskbarAlign::Center => (self.width - w) / 2,
+            crate::theme::TaskbarAlign::Left => 12,
         }
-        let badge = self.net_badge_rect();
-        let (bg, border, fg) = if self.net_on {
-            (WHITE, WHITE, INK)
-        } else {
-            (DESKTOP, HAIRLINE, MUTED)
-        };
-        let label = if self.net_on { "NET ON" } else { "NET OFF" };
-        canvas.fill_rect(badge, bg);
-        canvas.stroke_rect(badge, border);
-        canvas.draw_text_center(badge.x + badge.w / 2, badge.y + 6, label, fg, Font::Body, full);
-        let clock = self.clock_string();
-        let clock_w = text_width(&clock, Font::Body);
-        let clock_start = badge.x - 14 - clock_w;
-        let battery_rect = Rect::new((clock_start - 152).max(704), 8, 142, 28);
-        self.laptop.draw_battery(canvas, battery_rect, full);
-        canvas.draw_text_right(badge.x - 14, 15, &clock, MUTED, Font::Body, full);
+        .max(8);
+        let y = (self.height - TASKBAR_H - 8 - h).max(8);
+        Rect::new(x, y, w, h)
     }
 
-    fn draw_bottom_bar(&self, canvas: &mut Canvas) {
+    fn start_menu_rows(&self) -> [Rect; 5] {
+        let menu = self.start_menu_rect();
+        let mut rows = [Rect::new(0, 0, 0, 0); 5];
+        for (i, _kind) in Kind::ALL.iter().enumerate() {
+            rows[i] = Rect::new(menu.x + 10, menu.y + 76 + i as i32 * 44, menu.w - 20, 40);
+        }
+        rows
+    }
+
+    /// Simple line/shape taskbar pictograms (no image assets, cheap to draw).
+    fn draw_taskbar_icon(canvas: &mut Canvas, kind: Kind, rect: Rect, fg: u32) {
+        let cx = rect.x + rect.w / 2;
+        let cy = rect.y + rect.h / 2 - 2;
+        match kind {
+            Kind::Terminal => {
+                canvas.stroke_round_rect(Rect::new(cx - 9, cy - 7, 18, 14), 3, fg);
+                canvas.line(cx - 5, cy - 4, cx - 1, cy, fg);
+                canvas.line(cx - 1, cy, cx - 5, cy + 4, fg);
+                canvas.fill_rect(Rect::new(cx + 1, cy + 3, 5, 2), fg);
+            }
+            Kind::Files => {
+                canvas.fill_round_rect(Rect::new(cx - 9, cy - 5, 18, 12), 3, fg);
+                canvas.fill_rect(Rect::new(cx - 9, cy - 7, 7, 4), fg);
+                canvas.fill_rect(Rect::new(cx - 5, cy - 1, 10, 2), PANEL());
+            }
+            Kind::Edit => {
+                canvas.stroke_round_rect(Rect::new(cx - 7, cy - 8, 14, 17), 2, fg);
+                for dy in [-3, 0, 3] {
+                    canvas.fill_rect(Rect::new(cx - 4, cy + dy, 8, 1), fg);
+                }
+            }
+            Kind::Store => {
+                canvas.stroke_round_rect(Rect::new(cx - 4, cy - 9, 8, 9), 4, fg);
+                canvas.fill_round_rect(Rect::new(cx - 8, cy - 4, 16, 13), 3, fg);
+                canvas.fill_rect(Rect::new(cx - 2, cy + 1, 4, 2), PANEL());
+            }
+            Kind::Settings => {
+                canvas.fill_circle(cx, cy, 7.5, fg, 255);
+                canvas.fill_circle(cx, cy, 4.5, PANEL(), 255);
+                canvas.fill_circle(cx, cy, 2.2, fg, 255);
+            }
+        }
+    }
+
+    fn draw_taskbar(&self, canvas: &mut Canvas) {
         let w = canvas.width as i32;
         let h = canvas.height as i32;
-        let rect = Rect::new(0, h - BOTTOM_HEIGHT, w, BOTTOM_HEIGHT);
-        canvas.fill_rect(rect, BLACK);
-        canvas.fill_rect(Rect::new(0, rect.y, w, 1), HAIRLINE);
-        let clip = Rect::new(0, rect.y, w, BOTTOM_HEIGHT);
-        let left_clip = Rect::new(0, rect.y, (w - 380).max(200), BOTTOM_HEIGHT);
-        canvas.draw_text_clip(
-            32,
-            rect.y + 5,
-            "Top bar: apps. Network starts off at boot.",
-            MUTED,
-            Font::Body,
-            left_clip,
-        );
+        let theme = crate::theme::current();
+        let radius = crate::theme::RADIUS();
+        let top = crate::theme::blend(PANEL(), WHITE(), 14);
+        let bottom = crate::theme::blend(PANEL(), BLACK(), 80);
+        match theme.taskbar_style {
+            crate::theme::TaskbarStyle::Floating => {
+                let bar = Rect::new(10, h - TASKBAR_H + 3, (w - 20).max(120), TASKBAR_H - 6);
+                let r = if radius > 0 { (radius + 4).min(bar.h / 2) } else { 0 };
+                canvas.fill_round_rect_alpha(
+                    Rect::new(bar.x + 1, bar.y + 3, bar.w, bar.h),
+                    r,
+                    SHADOW(),
+                    70,
+                );
+                canvas.fill_round_rect_gradient(bar, r, top, bottom);
+                canvas.stroke_round_rect(bar, r, HAIRLINE());
+            }
+            crate::theme::TaskbarStyle::Docked => {
+                let bar = Rect::new(0, h - TASKBAR_H, w, TASKBAR_H);
+                canvas.fill_round_rect_gradient(bar, 0, top, bottom);
+                canvas.fill_rect(Rect::new(0, bar.y, w, 1), HAIRLINE());
+            }
+        }
+        let buttons = self.taskbar_buttons();
+        let start = buttons[0];
+        if self.start_menu {
+            canvas.fill_round_rect(start.inset(1, 1), 8, HOVER());
+        }
+        canvas.draw_start_icon(start.x + start.w / 2, start.y + start.h / 2, 18, ACCENT());
+        for (kind, rect) in self.top_buttons() {
+            let open = self.windows[kind.index()].open;
+            let focused = self.focus == kind && open;
+            if open {
+                let tile = if focused {
+                    crate::theme::blend(HOVER(), ACCENT(), 45)
+                } else {
+                    HOVER()
+                };
+                canvas.fill_round_rect(rect.inset(1, 1), 8, tile);
+            }
+            Self::draw_taskbar_icon(canvas, kind, rect, if open { WHITE() } else { MUTED() });
+            if open {
+                let pill_w = if focused { 14 } else { 6 };
+                let pill = Rect::new(rect.x + (rect.w - pill_w) / 2, rect.bottom() - 2, pill_w, 3);
+                canvas.fill_round_rect(pill, 1, ACCENT());
+            }
+        }
+        // System tray: clickable network badge, battery and clock.
+        let badge = self.net_badge_rect();
+        let (bg, border, fg, label) = if self.net_on {
+            (ACCENT(), ACCENT(), INK(), "NET ON")
+        } else {
+            (crate::theme::blend(PANEL(), BLACK(), 40), HAIRLINE(), MUTED(), "NET OFF")
+        };
+        canvas.fill_round_rect(badge, 8, bg);
+        canvas.stroke_round_rect(badge, 8, border);
+        canvas.draw_text_center(badge.x + badge.w / 2, badge.y + 7, label, fg, Font::Body, badge);
+        let clock = self.clock_string();
         canvas.draw_text_right(
-            w - 32,
-            rect.y + 5,
-            edition_title().as_str(),
-            FAINT,
+            badge.x - 12,
+            badge.y + 7,
+            &clock,
+            TEXT(),
             Font::Body,
-            clip,
+            Rect::new(0, badge.y, badge.x, badge.h),
+        );
+        let battery_rect = Rect::new((badge.x - 12 - 152).max(260), badge.y + 2, 142, 28);
+        let full = Rect::new(0, h - TASKBAR_H, w, TASKBAR_H);
+        self.laptop.draw_battery(canvas, battery_rect, full);
+    }
+
+    fn draw_start_menu(&self, canvas: &mut Canvas) {
+        let menu = self.start_menu_rect();
+        let radius = crate::theme::RADIUS().clamp(0, 18).max(6);
+        canvas.fill_round_rect_alpha(
+            Rect::new(menu.x + 2, menu.y + 5, menu.w, menu.h),
+            (radius + 2).min(20),
+            SHADOW(),
+            80,
+        );
+        canvas.fill_round_rect_gradient(
+            menu,
+            radius,
+            crate::theme::blend(SURFACE(), PANEL(), 90),
+            crate::theme::blend(SURFACE(), BLACK(), 60),
+        );
+        canvas.stroke_round_rect(menu, radius, HAIRLINE());
+        canvas.draw_text_clip(menu.x + 18, menu.y + 14, "Start", TEXT(), Font::Title, menu);
+        canvas.draw_text_right(
+            menu.right() - 18,
+            menu.y + 18,
+            &format!("Rigel {}", version()),
+            MUTED(),
+            Font::Body,
+            menu,
+        );
+        canvas.fill_rect(Rect::new(menu.x + 14, menu.y + 64, menu.w - 28, 1), HAIRLINE());
+        let rows = self.start_menu_rows();
+        for (i, kind) in Kind::ALL.iter().enumerate() {
+            let row = rows[i];
+            let focused = self.focus == *kind && self.windows[kind.index()].open;
+            if focused {
+                canvas.fill_round_rect(row, 8, crate::theme::blend(ROW_SELECTED(), ACCENT(), 90));
+                canvas.stroke_round_rect(row, 8, ACCENT_DIM());
+            }
+            let fg = if focused { INK() } else { TEXT() };
+            let icon_rect = Rect::new(row.x + 6, row.y + 4, 32, 32);
+            canvas.fill_round_rect(icon_rect, 7, if focused { ACCENT() } else { HOVER() });
+            Self::draw_taskbar_icon(
+                canvas,
+                *kind,
+                Rect::new(icon_rect.x, icon_rect.y - 1, 32, 32),
+                if focused { INK() } else { TEXT() },
+            );
+            canvas.draw_text_clip(row.x + 52, row.y + 10, kind.title(), fg, Font::Body, row);
+            canvas.draw_text_right(
+                row.right() - 14,
+                row.y + 10,
+                &format!("Alt+{}", i + 1),
+                if focused { INK() } else { FAINT() },
+                Font::Body,
+                row,
+            );
+        }
+        canvas.draw_text_clip(
+            menu.x + 18,
+            menu.bottom() - 28,
+            "Esc closes. The taskbar starts real windows.",
+            FAINT(),
+            Font::Body,
+            menu,
         );
     }
 
-    fn draw_window(&self, canvas: &mut Canvas, kind: Kind) {
+    fn draw_window(&self, canvas: &mut Canvas, kind: Kind, backdrop: Option<&Canvas>) {
         let win = &self.windows[kind.index()];
         if !win.open {
             return;
         }
         let rect = win.rect;
         let active = self.focus == kind;
-        // Flat window: hairline outline, no shadow, no accent stripe. The
-        // active window gets the white focus outline.
-        canvas.fill_rect(rect, SURFACE);
-        canvas.fill_rect(
-            Rect::new(rect.x, rect.y, rect.w, TITLE_HEIGHT),
-            TITLE_BAR,
-        );
-        canvas.fill_rect(
-            Rect::new(rect.x, rect.y + TITLE_HEIGHT - 1, rect.w, 1),
-            HAIRLINE,
-        );
-        canvas.stroke_rect(rect, if active { WHITE } else { HAIRLINE });
+        let radius = crate::theme::RADIUS();
+        // Rounded body, soft shadow and a slightly tonal title bar.
+        if radius > 0 {
+            canvas.fill_round_rect_alpha(
+                Rect::new(rect.x + 3, rect.y + 5, rect.w, rect.h),
+                (radius + 2).min(16),
+                SHADOW(),
+                70,
+            );
+        }
+        canvas.fill_round_rect(rect, radius, SURFACE());
+        let title_rect = Rect::new(rect.x, rect.y, rect.w, TITLE_HEIGHT);
+        canvas.fill_round_rect_top(title_rect, radius, crate::theme::blend(TITLE_BAR(), PANEL(), 28));
+        canvas.fill_rect(Rect::new(rect.x, rect.y + TITLE_HEIGHT - 1, rect.w, 1), HAIRLINE());
+        canvas.stroke_round_rect(rect, radius, if active { ACCENT() } else { HAIRLINE() });
         // Title bar.
         canvas.draw_mark(rect.x + 22, rect.y + 17, 9.0, 255);
         let close = Self::close_rect(win);
@@ -1788,50 +1956,45 @@ impl App {
             rect.x + 40,
             rect.y + 5,
             &title_text,
-            if active { WHITE } else { MUTED },
+            if active { TEXT() } else { MUTED() },
             Font::Title,
             title_clip,
         );
-        canvas.fill_rect(min, TITLE_BAR);
-        canvas.stroke_rect(min, HAIRLINE);
-        canvas.draw_text_center(
-            min.x + min.w / 2,
-            min.y + 3,
-            "-",
-            if active { TEXT } else { MUTED },
-            Font::Body,
-            min,
-        );
-        canvas.fill_rect(close, TITLE_BAR);
-        canvas.stroke_rect(close, HAIRLINE);
-        canvas.draw_text_center(
-            close.x + close.w / 2,
-            close.y + 3,
-            "x",
-            if active { TEXT } else { MUTED },
-            Font::Body,
-            close,
-        );
+        let ctrl_radius = 6.min(radius.max(4));
+        // Minimise button: rounded tile with a clean minus bar.
+        canvas.fill_round_rect(min, ctrl_radius, TITLE_BAR());
+        canvas.stroke_round_rect(min, ctrl_radius, HAIRLINE());
+        let mcx = min.x + min.w / 2;
+        let mcy = min.y + min.h / 2;
+        canvas.fill_rect(Rect::new(mcx - 4, mcy, 8, 1), if active { TEXT() } else { MUTED() });
+        // Close button: rounded tile with a drawn cross.
+        canvas.fill_round_rect(close, ctrl_radius, TITLE_BAR());
+        canvas.stroke_round_rect(close, ctrl_radius, HAIRLINE());
+        let ccx = close.x + close.w / 2;
+        let ccy = close.y + close.h / 2;
+        let close_fg = if active { TEXT() } else { MUTED() };
+        canvas.line(ccx - 4, ccy - 4, ccx + 4, ccy + 4, close_fg);
+        canvas.line(ccx + 4, ccy - 4, ccx - 4, ccy + 4, close_fg);
         if kind == Kind::Terminal {
-            // Copy/Paste are plain rectangles in the title bar, never accent
-            // pills. The resize grip is three quiet diagonal hairlines.
+            // Copy/Paste: rounded title-bar buttons. The resize grip is three
+            // quiet diagonal marks.
             for (button, label) in [
                 (Self::paste_button_rect(win), "Paste"),
                 (Self::copy_button_rect(win), "Copy"),
             ] {
-                canvas.fill_rect(button, TITLE_BAR);
-                canvas.stroke_rect(button, HAIRLINE);
+                canvas.fill_round_rect(button, 5, PANEL());
+                canvas.stroke_round_rect(button, 5, HAIRLINE());
                 canvas.draw_text_center(
                     button.x + button.w / 2,
                     button.y + 3,
                     label,
-                    if active { TEXT } else { MUTED },
+                    if active { TEXT() } else { MUTED() },
                     Font::Body,
                     button,
                 );
             }
             let r = win.rect;
-            let grip_color = if active { MUTED } else { HAIRLINE_STRONG };
+            let grip_color = if active { MUTED() } else { HAIRLINE_STRONG() };
             for i in 0..3 {
                 let off = i * 4;
                 canvas.fill_rect(Rect::new(r.right() - 6 - off, r.bottom() - 3, 4, 1), grip_color);
@@ -1843,13 +2006,13 @@ impl App {
                 Kind::Files => "real files on disk",
                 Kind::Edit => "plain text",
                 Kind::Store => "curated apps, real pacman, no account",
-                Kind::Settings => "Wi-Fi and touchpad",
+                Kind::Settings => "Appearance, Wi-Fi and touchpad",
             };
             canvas.draw_text_right(
                 close.x - 12,
                 rect.y + 8,
                 subtitle,
-                FAINT,
+                FAINT(),
                 Font::Body,
                 Rect::new(rect.x + 160, rect.y, (close.x - rect.x - 176).max(20), TITLE_HEIGHT),
             );
@@ -1861,11 +2024,16 @@ impl App {
             Kind::Store => self.store.draw(canvas, win.rect, active),
             Kind::Settings => self.laptop.draw_settings(canvas, win.rect, active),
         }
+        // Restore rounded corners over the wallpaper and redraw the outline.
+        if let Some(bg) = backdrop {
+            canvas.round_corners_over(rect, radius, bg);
+            canvas.stroke_round_rect(rect, radius, if active { ACCENT() } else { HAIRLINE() });
+        }
     }
 
     fn draw_terminal(&self, canvas: &mut Canvas, win: &WindowState, active: bool) {
         let body = Self::body_of(win);
-        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), SURFACE);
+        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), SURFACE());
         let (inner, cw, lh) = Self::terminal_grid_layout(win);
         let vt = &self.terminal.vt;
         let cols = vt.cols();
@@ -1876,8 +2044,17 @@ impl App {
             (cols as i32 * cw).min(body.w - 2),
             (rows as i32 * lh).min(body.h - 2),
         );
-        canvas.fill_rect_clip(grid_clip, body, FIELD);
-        canvas.stroke_rect_clip(Rect::new(grid_clip.x - 1, grid_clip.y - 1, grid_clip.w + 2, grid_clip.h + 2), body, HAIRLINE);
+        canvas.fill_round_rect_clip(
+            Rect::new(grid_clip.x - 2, grid_clip.y - 2, grid_clip.w + 4, grid_clip.h + 4),
+            body,
+            crate::theme::RADIUS().min(8),
+            FIELD(),
+        );
+        canvas.stroke_round_rect(
+            Rect::new(grid_clip.x - 2, grid_clip.y - 2, grid_clip.w + 4, grid_clip.h + 4),
+            crate::theme::RADIUS().min(8),
+            HAIRLINE(),
+        );
 
         let cursor = vt.cursor();
         let show_cursor = active && vt.cursor_visible() && vt.scroll_offset() == 0;
@@ -1910,15 +2087,15 @@ impl App {
                     && cursor.y < rows;
                 let selected = self.terminal.selection_contains(row, col);
                 if selected && !cursor_here {
-                    // Selection is a clean white fill with black text.
-                    bg = WHITE;
-                    fg = INK;
+                    // Selection uses the theme accent with readable ink.
+                    bg = ROW_SELECTED();
+                    fg = TEXT();
                 }
                 if cursor_here {
                     match vt.cursor_style() {
                         CursorStyle::Block => {
-                            bg = WHITE;
-                            fg = INK;
+                            bg = ACCENT();
+                            fg = INK();
                         }
                         CursorStyle::Underline | CursorStyle::Bar => {
                             cursor_here = true;
@@ -1955,10 +2132,10 @@ impl App {
                 if cursor_here && active {
                     match vt.cursor_style() {
                         CursorStyle::Underline => {
-                            canvas.fill_rect_clip(Rect::new(x, y + lh - 2, cell_w, 2), grid_clip, WHITE);
+                            canvas.fill_rect_clip(Rect::new(x, y + lh - 2, cell_w, 2), grid_clip, ACCENT());
                         }
                         CursorStyle::Bar => {
-                            canvas.fill_rect_clip(Rect::new(x, y, 2, lh), grid_clip, WHITE);
+                            canvas.fill_rect_clip(Rect::new(x, y, 2, lh), grid_clip, ACCENT());
                         }
                         CursorStyle::Block => {}
                     }
@@ -1966,14 +2143,14 @@ impl App {
             }
         }
         if let Some(err) = &self.terminal.spawn_error {
-            canvas.draw_text_clip(inner.x + 4, inner.y + 4, err, TEXT, Font::Body, grid_clip);
+            canvas.draw_text_clip(inner.x + 4, inner.y + 4, err, TEXT(), Font::Body, grid_clip);
         }
         if vt.scroll_offset() > 0 {
             let badge = Rect::new(grid_clip.right() - 108, grid_clip.y + 3, 104, 20);
-            canvas.fill_rect_clip(badge, grid_clip, PANEL);
-            canvas.stroke_rect_clip(badge, grid_clip, HAIRLINE);
+            canvas.fill_round_rect(badge, 6, PANEL());
+            canvas.stroke_round_rect(badge, 6, HAIRLINE());
             let label = format!("SCROLL -{}", vt.scroll_offset());
-            canvas.draw_text_clip(badge.x + 6, badge.y + 1, &label, TEXT, Font::Body, badge);
+            canvas.draw_text_clip(badge.x + 6, badge.y + 1, &label, TEXT(), Font::Body, badge);
         }
     }
 
@@ -1993,56 +2170,57 @@ impl App {
     fn draw_files(&self, canvas: &mut Canvas, win: &WindowState, active: bool) {
         let body = Self::body_of(win);
         let (body, path_bar, refresh, list_y) = Self::files_layout(win);
-        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), SURFACE);
-        // Path bar: a quiet field with one hairline and one plain button.
-        canvas.fill_rect(path_bar, FIELD);
-        canvas.stroke_rect_clip(path_bar, body, HAIRLINE);
+        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), SURFACE());
+        let field_radius = crate::theme::RADIUS().min(10);
+        // Path bar: rounded field and a rounded button.
+        canvas.fill_round_rect(path_bar, field_radius, FIELD());
+        canvas.stroke_round_rect(path_bar, field_radius, HAIRLINE());
         let path_text = format!("Path: {}", self.files.cwd.display());
         canvas.draw_text_clip(
             path_bar.x + 12,
             path_bar.y + 8,
             &path_text,
-            TEXT,
+            TEXT(),
             Font::Body,
             Rect::new(path_bar.x + 1, path_bar.y, path_bar.w - 104, path_bar.h),
         );
-        canvas.fill_rect(refresh, TITLE_BAR);
-        canvas.stroke_rect_clip(refresh, body, HAIRLINE);
+        canvas.fill_round_rect(refresh, 6, PANEL());
+        canvas.stroke_round_rect(refresh, 6, HAIRLINE());
         canvas.draw_text_center(
             refresh.x + refresh.w / 2,
             refresh.y + 5,
             "Refresh",
-            TEXT,
+            TEXT(),
             Font::Body,
             refresh,
         );
         // Message line.
         let msg_rect = Rect::new(path_bar.x + 2, path_bar.bottom() + 5, path_bar.w - 4, 18);
         if !self.files.message.is_empty() {
-            let color = if self.files.message_error { WHITE } else { MUTED };
+            let color = if self.files.message_error { ERROR() } else { MUTED() };
             canvas.draw_text_clip(msg_rect.x, msg_rect.y, &self.files.message, color, Font::Body, msg_rect);
         }
         // File rows: 28 px rows, a white fill with black text for selection.
         let visible = ((Self::files_list_clip(body, list_y).h - 8).max(FILES_ROW_H) / FILES_ROW_H) as usize;
         let scroll = self.files.scroll.min(self.files.entries.len().saturating_sub(1));
         let list_clip = Self::files_list_clip(body, list_y);
-        canvas.fill_rect_clip(list_clip, body, FIELD);
-        canvas.stroke_rect_clip(list_clip, body, HAIRLINE);
+        canvas.fill_round_rect_clip(list_clip, body, field_radius, FIELD());
+        canvas.stroke_round_rect(list_clip, field_radius, HAIRLINE());
         for (row, idx) in (scroll..self.files.entries.len()).take(visible).enumerate() {
             let entry = &self.files.entries[idx];
             let ry = list_y + 4 + row as i32 * FILES_ROW_H;
             let row_rect = Rect::new(list_clip.x + 2, ry, list_clip.w - 4, FILES_ROW_H - 2);
             let selected = idx == self.files.selected;
             if selected {
-                canvas.fill_rect_clip(row_rect, list_clip, WHITE);
+                canvas.fill_round_rect_clip(row_rect, list_clip, 6, ACCENT());
             }
             let marker = if entry.is_dir { "DIR" } else { "FILE" };
             let (marker_color, name_color, size_color) = if selected {
-                (INK, INK, INK)
+                (INK(), INK(), INK())
             } else if entry.is_dir {
-                (MUTED, WHITE, MUTED)
+                (MUTED(), ACCENT(), MUTED())
             } else {
-                (FAINT, TEXT, MUTED)
+                (FAINT(), TEXT(), MUTED())
             };
             canvas.draw_text_clip(
                 row_rect.x + 10,
@@ -2084,7 +2262,7 @@ impl App {
                 list_clip.x + 14,
                 list_y + 14,
                 "(empty folder)",
-                MUTED,
+                MUTED(),
                 Font::Body,
                 list_clip,
             );
@@ -2094,7 +2272,7 @@ impl App {
             hint_rect.x,
             hint_rect.y,
             if active { "Click or Enter opens. Refresh rereads." } else { "Up/Down select. Enter opens." },
-            FAINT,
+            FAINT(),
             Font::Body,
             hint_rect,
         );
@@ -2118,9 +2296,10 @@ impl App {
 
     fn draw_edit(&self, canvas: &mut Canvas, win: &WindowState, active: bool) {
         let (body, status, text) = Self::edit_text_area(win);
-        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), SURFACE);
-        canvas.fill_rect_clip(text, body, FIELD);
-        canvas.stroke_rect_clip(text, body, HAIRLINE);
+        canvas.fill_rect(Rect::new(body.x + 1, body.y, body.w - 2, body.h - 1), SURFACE());
+        let edit_radius = crate::theme::RADIUS().min(10);
+        canvas.fill_round_rect_clip(text, body, edit_radius, FIELD());
+        canvas.stroke_round_rect(text, edit_radius, HAIRLINE());
         let clip = Self::edit_clip(text);
         let cw = char_width(Font::Body);
         let lh = line_height(Font::Body);
@@ -2137,27 +2316,27 @@ impl App {
         for (line_no, line) in self.edit.lines.iter().enumerate().skip(scroll).take(rows) {
             let y = clip.y + (line_no - scroll) as i32 * lh;
             let num = format!("{:>width$}", line_no + 1, width = digits as usize);
-            canvas.draw_text_clip(clip.x, y, &num, FAINT, Font::Body, clip);
+            canvas.draw_text_clip(clip.x, y, &num, FAINT(), Font::Body, clip);
             let s: String = line.iter().collect();
             let text_clip = Rect::new(clip.x + gutter, clip.y, clip.w - gutter, clip.h);
-            canvas.draw_text_clip(clip.x + gutter, y, &s, TEXT, Font::Body, text_clip);
+            canvas.draw_text_clip(clip.x + gutter, y, &s, TEXT(), Font::Body, text_clip);
             if active && line_no == cursor_row {
                 let col = self.edit.col.min(line.len());
                 let cx = clip.x + gutter + col as i32 * cw;
                 if cx < clip.right() - 2 {
-                    canvas.fill_rect_clip(Rect::new(cx, y + 1, 2, 16), text_clip, WHITE);
+                    canvas.fill_rect_clip(Rect::new(cx, y + 1, 2, 16), text_clip, ACCENT());
                 }
             }
         }
         // Open status row: one hairline, no filled accent bar.
-        canvas.fill_rect(Rect::new(status.x, status.y, status.w, 1), HAIRLINE);
+        canvas.fill_rect(Rect::new(status.x, status.y, status.w, 1), HAIRLINE());
         let modified = if self.edit.modified { " [modified]" } else { "" };
         let left = format!("{}{}", self.edit.path.display(), modified);
         canvas.draw_text_clip(
             status.x + 2,
             status.y + 5,
             &left,
-            if self.edit.modified { WHITE } else { TEXT },
+            if self.edit.modified { ACCENT() } else { TEXT() },
             Font::Body,
             status,
         );
@@ -2169,7 +2348,7 @@ impl App {
                     msg_x,
                     status.y + 5,
                     &self.edit.message,
-                    if self.edit.message_error { WHITE } else { MUTED },
+                    if self.edit.message_error { ERROR() } else { MUTED() },
                     Font::Body,
                     msg_clip,
                 );
@@ -2179,7 +2358,7 @@ impl App {
             status.right() - 2,
             status.y + 5,
             "Ctrl+S save",
-            FAINT,
+            FAINT(),
             Font::Body,
             status,
         );
@@ -2359,9 +2538,30 @@ impl App {
             self.dirty = true;
             return;
         }
-        if self.solo.is_none() && y < TOP_HEIGHT {
+        if self.solo.is_none() && self.start_menu {
+            let rows = self.start_menu_rows();
+            for (i, kind) in Kind::ALL.iter().enumerate() {
+                if rows[i].contains(x, y) {
+                    self.start_menu = false;
+                    self.open_kind(*kind);
+                    return;
+                }
+            }
+            if !self.start_menu_rect().contains(x, y) && !self.taskbar_buttons()[0].contains(x, y) {
+                self.start_menu = false;
+                self.dirty = true;
+            }
+        }
+        if self.solo.is_none() && y >= self.height - TASKBAR_H {
+            let buttons = self.taskbar_buttons();
+            if buttons[0].contains(x, y) {
+                self.start_menu = !self.start_menu;
+                self.dirty = true;
+                return;
+            }
             for (kind, rect) in self.top_buttons() {
                 if rect.contains(x, y) {
+                    self.start_menu = false;
                     self.open_kind(kind);
                     return;
                 }
@@ -2596,9 +2796,15 @@ impl App {
             self.dirty = true;
             return;
         }
+        if code == 1 && self.start_menu {
+            self.start_menu = false;
+            self.dirty = true;
+            return;
+        }
         // Global shortcuts (framebuffer desktop only; the Wayland session
         // handles Alt+N, Alt+Tab and Alt+F4 in the compositor).
         if self.alt && self.solo.is_none() {
+            self.start_menu = false;
             match code {
                 2 => {
                     self.open_kind(Kind::Terminal);
@@ -2846,9 +3052,9 @@ fn resolve_terminal_color(color: Color, is_fg: bool, bold: bool) -> u32 {
     match color {
         Color::Default => {
             if is_fg {
-                vt::DEFAULT_FG
+                vt::default_fg()
             } else {
-                vt::DEFAULT_BG
+                vt::default_bg()
             }
         }
         Color::Indexed(index) => {

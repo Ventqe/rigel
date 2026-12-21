@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <!-- Rigel display session: labwc (wlroots Wayland stacking compositor).
-     Black and white minimalist, square corners. Rigel app windows draw their
-     own title bar; the labwc Rigel theme covers the browser, setup and
-     installer. -->
+     Windows 11-style chrome: rounded corners, dark grey surfaces, Inter UI
+     font and the blue accent. Rigel app windows draw their own title bar;
+     the labwc theme covers the browser and any server-decorated window. -->
 <labwc_config>
   <core>
     <decoration>server</decoration>
@@ -10,21 +10,21 @@
   <theme>
     <name>Rigel</name>
     <fallbackAppIcon>labwc</fallbackAppIcon>
-    <!-- No titlebar icon: the mono title bar shows only the title and the
-         plain minimise, maximise and close buttons. -->
+    <!-- Clean title bar: title plus rounded minimise, maximise and close
+         buttons, Inter sans-serif UI font and an 8 px corner radius. -->
     <titlebar>
       <layout>:iconify,max,close</layout>
       <showTitle>yes</showTitle>
     </titlebar>
-    <cornerRadius>0</cornerRadius>
+    <cornerRadius>8</cornerRadius>
     <keepBorder>yes</keepBorder>
-    <dropShadows>no</dropShadows>
+    <dropShadows>yes</dropShadows>
     <dropShadowsOnTiled>no</dropShadowsOnTiled>
-    <font place="ActiveWindow"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
-    <font place="InactiveWindow"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
-    <font place="MenuHeader"><name>monospace</name><size>10</size><weight>bold</weight><style>normal</style></font>
-    <font place="MenuItem"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
-    <font place="OnScreenDisplay"><name>monospace</name><size>10</size><weight>normal</weight><style>normal</style></font>
+    <font place="ActiveWindow"><name>Inter</name><size>10</size><weight>bold</weight><style>normal</style></font>
+    <font place="InactiveWindow"><name>Inter</name><size>10</size><weight>normal</weight><style>normal</style></font>
+    <font place="MenuHeader"><name>Inter</name><size>10</size><weight>bold</weight><style>normal</style></font>
+    <font place="MenuItem"><name>Inter</name><size>10</size><weight>normal</weight><style>normal</style></font>
+    <font place="OnScreenDisplay"><name>Inter</name><size>10</size><weight>normal</weight><style>normal</style></font>
   </theme>
   <focus>
     <raiseOnFocus>yes</raiseOnFocus>

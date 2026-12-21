@@ -13,10 +13,24 @@ use std::time::{Duration, Instant};
 
 use crate::app::log_line;
 use crate::gfx::{
-    ACCENT, ACCENT_DIM, BG_DARK, BORDER, Canvas, DIM, EDITOR_BG, ERROR, FAINT, Font, PANEL,
-    Rect, SELECT, TEXT, WHITE, WINDOW, text_width,
+    ACCENT, ACCENT_DIM, BACKDROP, BG_DARK, BORDER, Canvas, EDITOR_BG, ERROR, FAINT, Font,
+    HAIRLINE, HAIRLINE_STRONG, HOVER, INK, MUTED, PANEL, Rect, SELECT, SURFACE, TEXT, WHITE, text_width,
 };
 use crate::input::{Event, key_to_char};
+use crate::theme::{self, FontChoice, Mode, TaskbarAlign, TaskbarStyle, Theme};
+
+const APPEARANCE_ROWS: usize = 9;
+const APPEARANCE_LABELS: [&str; APPEARANCE_ROWS] = [
+    "Preset",
+    "Accent colour",
+    "Mode",
+    "Corner radius",
+    "UI font",
+    "Wallpaper",
+    "Taskbar alignment",
+    "Taskbar style",
+    "Reset",
+];
 
 pub const WIFI_HELPER: &str = "/usr/bin/rigel-wifi";
 pub const HW_HELPER: &str = "/usr/bin/rigel-hw";
@@ -465,6 +479,7 @@ pub fn parse_wifi_networks(stdout: &str) -> Vec<WifiNetwork> {
 pub enum SettingsFocus {
     Wifi,
     Touchpad,
+    Appearance,
 }
 
 pub struct WifiUi {
@@ -608,6 +623,7 @@ pub struct Laptop {
     pub wifi: WifiUi,
     pub focus: SettingsFocus,
     pub touchpad_selected: usize,
+    pub appearance_selected: usize,
     pub touchpad: TouchpadConfig,
     pub gestures: TouchpadGestures,
     pub touchpad_found: bool,
@@ -639,6 +655,7 @@ impl Laptop {
             wifi: WifiUi::new(),
             focus: SettingsFocus::Wifi,
             touchpad_selected: 0,
+            appearance_selected: 0,
             touchpad: TouchpadConfig::load(home),
             gestures: TouchpadGestures::new(),
             touchpad_found: false,
@@ -969,8 +986,13 @@ impl Laptop {
         if code == 15 {
             self.focus = match self.focus {
                 SettingsFocus::Wifi => SettingsFocus::Touchpad,
-                SettingsFocus::Touchpad => SettingsFocus::Wifi,
+                SettingsFocus::Touchpad => SettingsFocus::Appearance,
+                SettingsFocus::Appearance => SettingsFocus::Wifi,
             };
+            return;
+        }
+        if self.focus == SettingsFocus::Appearance {
+            self.appearance_key(code);
             return;
         }
         match self.focus {
@@ -1009,31 +1031,220 @@ impl Laptop {
                 28 | 57 => self.toggle_selected_touchpad(),
                 _ => {}
             },
+            SettingsFocus::Appearance => self.appearance_key(code),
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // Appearance / ricing
+    // -----------------------------------------------------------------------
+
+    fn save_theme(&mut self, theme: Theme) {
+        match theme::save(theme) {
+            Ok(()) => log_line(&format!(
+                "Rigel Theme: saved preset={} mode={} accent={} radius={} font={} wallpaper={} align={} style={}",
+                theme.preset,
+                match theme.mode { Mode::Dark => "dark", Mode::Light => "light" },
+                theme::hex_string(theme.accent),
+                theme.radius,
+                match theme.font { FontChoice::Sans => "sans", FontChoice::Mono => "mono" },
+                theme.wallpaper,
+                match theme.taskbar_align { TaskbarAlign::Center => "center", TaskbarAlign::Left => "left" },
+                match theme.taskbar_style { TaskbarStyle::Floating => "floating", TaskbarStyle::Docked => "docked" },
+            )),
+            Err(err) => log_line(&format!("Rigel Theme: could not save: {err}")),
+        }
+    }
+
+    /// Applies one change on top of the current theme. Editing a field while
+    /// the Monochrome preset is active switches to Windows 11 first, so the
+    /// change is actually visible (Monochrome deliberately ignores accent).
+    fn edit_theme(&mut self, change: impl FnOnce(&mut Theme)) {
+        let mut theme = theme::current();
+        if theme.preset == "monochrome" {
+            let mut base = Theme::with_preset("windows11");
+            base.mode = theme.mode;
+            base.radius = theme.radius;
+            base.font = theme.font;
+            base.wallpaper = theme.wallpaper;
+            base.taskbar_align = theme.taskbar_align;
+            base.taskbar_style = theme.taskbar_style;
+            theme = base;
+        }
+        change(&mut theme);
+        self.save_theme(theme);
+    }
+
+    fn select_preset(&mut self, index: usize) {
+        let (id, _) = theme::PRESET_LABELS[index % theme::PRESET_LABELS.len()];
+        self.save_theme(Theme::with_preset(id));
+    }
+
+    fn cycle_preset(&mut self, delta: i32) {
+        let current = theme::current().preset;
+        let index = theme::PRESET_LABELS
+            .iter()
+            .position(|(id, _)| *id == current)
+            .unwrap_or(0) as i32;
+        let next = (index + delta).rem_euclid(theme::PRESET_LABELS.len() as i32) as usize;
+        self.select_preset(next);
+    }
+
+    fn cycle_accent(&mut self, delta: i32) {
+        let current = theme::current().accent;
+        let index = theme::ACCENT_SWATCHES
+            .iter()
+            .position(|(_, color)| *color == current)
+            .unwrap_or(0) as i32;
+        let next = (index + delta).rem_euclid(theme::ACCENT_SWATCHES.len() as i32) as usize;
+        let color = theme::ACCENT_SWATCHES[next].1;
+        self.edit_theme(|theme| theme.accent = color);
+    }
+
+    fn cycle_wallpaper(&mut self, delta: i32) {
+        let current = theme::current().wallpaper;
+        let index = theme::WALLPAPERS
+            .iter()
+            .position(|(id, _)| *id == current)
+            .unwrap_or(0) as i32;
+        let next = (index + delta).rem_euclid(theme::WALLPAPERS.len() as i32) as usize;
+        let id = theme::WALLPAPERS[next].0;
+        self.edit_theme(|theme| theme.wallpaper = id);
+    }
+
+    fn appearance_key(&mut self, code: u16) {
+        let row = self.appearance_selected.min(APPEARANCE_ROWS - 1);
+        match code {
+            103 => self.appearance_selected = row.saturating_sub(1),
+            108 => self.appearance_selected = (row + 1).min(APPEARANCE_ROWS - 1),
+            105 => self.appearance_change(row, -1),
+            106 => self.appearance_change(row, 1),
+            28 | 57 => {
+                if row == APPEARANCE_ROWS - 1 {
+                    self.save_theme(Theme::default());
+                } else {
+                    self.appearance_change(row, 1);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn appearance_change(&mut self, row: usize, delta: i32) {
+        match row {
+            0 => self.cycle_preset(delta),
+            1 => self.cycle_accent(delta),
+            2 => {
+                let next = if theme::current().mode == Mode::Dark { Mode::Light } else { Mode::Dark };
+                self.edit_theme(|theme| theme.mode = next);
+            }
+            3 => {
+                let step = if delta < 0 { -2 } else { 2 };
+                let radius = (theme::current().radius + step).clamp(0, 24);
+                self.edit_theme(|theme| theme.radius = radius);
+            }
+            4 => {
+                let next = if theme::current().font == FontChoice::Sans {
+                    FontChoice::Mono
+                } else {
+                    FontChoice::Sans
+                };
+                self.edit_theme(|theme| theme.font = next);
+            }
+            5 => self.cycle_wallpaper(delta),
+            6 => {
+                let next = if theme::current().taskbar_align == TaskbarAlign::Center {
+                    TaskbarAlign::Left
+                } else {
+                    TaskbarAlign::Center
+                };
+                self.edit_theme(|theme| theme.taskbar_align = next);
+            }
+            7 => {
+                let next = if theme::current().taskbar_style == TaskbarStyle::Floating {
+                    TaskbarStyle::Docked
+                } else {
+                    TaskbarStyle::Floating
+                };
+                self.edit_theme(|theme| theme.taskbar_style = next);
+            }
+            _ => self.save_theme(Theme::default()),
+        }
+    }
+
+    fn appearance_click(&mut self, x: i32, y: i32, content: Rect) -> bool {
+        for row in 0..APPEARANCE_ROWS {
+            let rect = appearance_row(content, row);
+            if !rect.contains(x, y) {
+                continue;
+            }
+            self.appearance_selected = row;
+            if row == 1 {
+                // Accent swatches sit at the right of the row.
+                let swatches = accent_swatches_rect(content);
+                if swatches.contains(x, y) {
+                    let idx = ((x - swatches.x) / 30).clamp(0, 7) as usize;
+                    let color = theme::ACCENT_SWATCHES[idx].1;
+                    self.edit_theme(|theme| theme.accent = color);
+                    return true;
+                }
+                self.cycle_accent(1);
+                return true;
+            }
+            if row == 8 {
+                self.save_theme(Theme::default());
+                return true;
+            }
+            // Left third of a row steps back, the rest steps forward.
+            let delta = if x < rect.x + rect.w / 3 { -1 } else { 1 };
+            self.appearance_change(row, delta);
+            return true;
+        }
+        false
     }
 
     pub fn settings_click(&mut self, x: i32, y: i32, rect: Rect, active: bool) -> bool {
         if !active || self.wifi.password_ssid.is_some() {
             return false;
         }
-        let (left, right) = settings_panes(rect);
-        for idx in 0..self.wifi.networks.len() {
-            if network_row(left, idx).contains(x, y) {
-                self.focus = SettingsFocus::Wifi;
-                if self.wifi.selected == idx {
-                    self.activate_selected_network();
-                } else {
-                    self.wifi.selected = idx;
-                }
+        // Tabs first: clicking a tab switches the visible page.
+        for (idx, tab) in settings_tabs(rect).iter().enumerate() {
+            if tab.contains(x, y) {
+                self.focus = match idx {
+                    0 => SettingsFocus::Wifi,
+                    1 => SettingsFocus::Touchpad,
+                    _ => SettingsFocus::Appearance,
+                };
                 return true;
             }
         }
-        for idx in 0..3 {
-            if toggle_row(right, idx).contains(x, y) {
-                self.focus = SettingsFocus::Touchpad;
-                self.touchpad_selected = idx;
-                self.toggle_selected_touchpad();
-                return true;
+        let content = settings_content(rect);
+        match self.focus {
+            SettingsFocus::Wifi => {
+                for idx in 0..self.wifi.networks.len() {
+                    if network_row(content, idx).contains(x, y) {
+                        if self.wifi.selected == idx {
+                            self.activate_selected_network();
+                        } else {
+                            self.wifi.selected = idx;
+                        }
+                        return true;
+                    }
+                }
+            }
+            SettingsFocus::Touchpad => {
+                for idx in 0..3 {
+                    if toggle_row(content, idx).contains(x, y) {
+                        self.touchpad_selected = idx;
+                        self.toggle_selected_touchpad();
+                        return true;
+                    }
+                }
+            }
+            SettingsFocus::Appearance => {
+                if self.appearance_click(x, y, content) {
+                    return true;
+                }
             }
         }
         false
@@ -1049,14 +1260,13 @@ impl Laptop {
         }
         if self.battery.present {
             let charging = self.battery.status.to_ascii_lowercase().starts_with("charg");
-            // Monochrome battery: one white fill and a hairline shell. The
-            // charge state is a word (CHG / DISCHG / FULL / AC), never a colour.
+            let radius = 3;
             let shell = Rect::new(rect.x, rect.y + 7, 28, 14);
-            canvas.stroke_rect(shell, BORDER);
-            canvas.fill_rect(Rect::new(shell.right(), rect.y + 11, 3, 6), BORDER);
-            let inner_w = 22;
+            canvas.stroke_round_rect(shell, radius, BORDER());
+            canvas.fill_rect(Rect::new(shell.right(), rect.y + 11, 3, 6), BORDER());
+            let inner_w = 20;
             let fill = ((self.battery.percent.clamp(0, 100) * inner_w) / 100).max(2);
-            canvas.fill_rect(Rect::new(rect.x + 3, rect.y + 10, fill, 8), WHITE);
+            canvas.fill_round_rect(Rect::new(rect.x + 4, rect.y + 10, fill, 8), 2, if charging { ACCENT() } else { WHITE() });
             let status = self.battery.status.to_ascii_lowercase();
             let label = if status.contains("charg") && !status.contains("discharg") {
                 "CHG"
@@ -1070,102 +1280,216 @@ impl Laptop {
                 "BAT"
             };
             let text = format!("{}% {}", self.battery.percent, label);
-            canvas.draw_text_clip(rect.x + 38, rect.y + 5, &text, if charging { WHITE } else { TEXT }, Font::Body, clip);
+            canvas.draw_text_clip(rect.x + 38, rect.y + 5, &text, if charging { ACCENT() } else { TEXT() }, Font::Body, clip);
         } else {
-            canvas.draw_text_clip(rect.x, rect.y + 5, "AC", WHITE, Font::Body, clip);
+            canvas.draw_text_clip(rect.x, rect.y + 5, "AC", TEXT(), Font::Body, clip);
+        }
+    }
+
+    fn draw_settings_tabs(&self, canvas: &mut Canvas, rect: Rect, active: bool) {
+        let tabs = settings_tabs(rect);
+        let labels = ["Wi-Fi", "Touchpad", "Appearance"];
+        for (idx, tab) in tabs.iter().enumerate() {
+            let selected = match self.focus {
+                SettingsFocus::Wifi => idx == 0,
+                SettingsFocus::Touchpad => idx == 1,
+                SettingsFocus::Appearance => idx == 2,
+            };
+            let radius = theme::RADIUS().min(10);
+            if selected {
+                canvas.fill_round_rect(*tab, radius, if active { ACCENT() } else { ACCENT_DIM() });
+                canvas.draw_text_center(tab.x + tab.w / 2, tab.y + 6, labels[idx], INK(), Font::Body, *tab);
+            } else {
+                canvas.fill_round_rect(*tab, radius, PANEL());
+                canvas.stroke_round_rect(*tab, radius, BORDER());
+                canvas.draw_text_center(tab.x + tab.w / 2, tab.y + 6, labels[idx], TEXT(), Font::Body, *tab);
+            }
         }
     }
 
     pub fn draw_settings(&self, canvas: &mut Canvas, rect: Rect, active: bool) {
-        let (left, right) = settings_panes(rect);
-        let wifi_focus = active && self.focus == SettingsFocus::Wifi;
-        let pad_focus = active && self.focus == SettingsFocus::Touchpad;
-        canvas.fill_rect(left, PANEL);
-        canvas.stroke_rect(left, if wifi_focus { ACCENT } else { BORDER });
-        canvas.fill_rect(right, PANEL);
-        canvas.stroke_rect(right, if pad_focus { ACCENT } else { BORDER });
+        let content = settings_content(rect);
+        // Soft header band and tab bar.
+        self.draw_settings_tabs(canvas, rect, active);
+        let radius = theme::RADIUS().min(12);
+        match self.focus {
+            SettingsFocus::Wifi => self.draw_settings_wifi(canvas, content, active, radius),
+            SettingsFocus::Touchpad => self.draw_settings_touchpad(canvas, content, active, radius),
+            SettingsFocus::Appearance => self.draw_settings_appearance(canvas, content, active, radius),
+        }
+        let hint_text = match self.focus {
+            SettingsFocus::Wifi => "R scan  Up/Down select  Enter connect  Tab next page",
+            SettingsFocus::Touchpad => "Up/Down select  Space/Enter toggle  Tab next page",
+            SettingsFocus::Appearance => "Up/Down select  Left/Right change  Space/Enter toggle  Tab next page",
+        };
+        let hint = Rect::new(content.x + 10, content.bottom() - 22, content.w - 20, 20);
+        canvas.draw_text_clip(hint.x, hint.y, hint_text, FAINT(), Font::Body, hint);
+    }
 
-        // Wi-Fi pane.
-        canvas.draw_text_clip(left.x + 12, left.y + 8, "Wi-Fi", ACCENT, Font::Title, left);
-        let status_color = if self.wifi.error { ERROR } else { DIM };
-        canvas.draw_text_clip(left.x + 12, left.y + 38, &self.wifi.status, status_color, Font::Body, Rect::new(left.x + 8, left.y + 34, left.w - 16, 20));
+    fn draw_settings_wifi(&self, canvas: &mut Canvas, content: Rect, active: bool, radius: i32) {
+        let (left, _right) = settings_panes_from(content);
+        let wifi_focus = active && self.focus == SettingsFocus::Wifi;
+        canvas.fill_round_rect(left, radius, PANEL());
+        canvas.stroke_round_rect(left, radius, if wifi_focus { ACCENT() } else { BORDER() });
+        canvas.draw_text_clip(left.x + 14, left.y + 10, "Wi-Fi", TEXT(), Font::Title, left);
+        canvas.fill_round_rect(Rect::new(left.x + 14, left.y + 38, 28, 3), 1, ACCENT());
+        let status_color = if self.wifi.error { ERROR() } else { MUTED() };
+        canvas.draw_text_clip(left.x + 14, left.y + 48, &self.wifi.status, status_color, Font::Body, Rect::new(left.x + 8, left.y + 44, left.w - 16, 20));
         if !self.wifi.connected_ssid.is_empty() {
             let line = if self.wifi.connected_ip.is_empty() {
                 format!("Connected: {}", self.wifi.connected_ssid)
             } else {
                 format!("Connected: {} ({})", self.wifi.connected_ssid, self.wifi.connected_ip)
             };
-            canvas.draw_text_clip(left.x + 12, left.y + 56, &line, ACCENT, Font::Body, Rect::new(left.x + 8, left.y + 52, left.w - 16, 20));
+            canvas.draw_text_clip(left.x + 14, left.y + 66, &line, ACCENT(), Font::Body, Rect::new(left.x + 8, left.y + 62, left.w - 16, 20));
         }
-        let list_clip = Rect::new(left.x + 6, left.y + 74, left.w - 12, (left.h - 160).max(40));
+        let list_clip = Rect::new(left.x + 6, left.y + 84, left.w - 12, (left.h - 172).max(40));
         if self.wifi.networks.is_empty() {
-            canvas.draw_text_clip(left.x + 14, left.y + 84, "No networks yet. Press R to scan.", DIM, Font::Body, list_clip);
+            canvas.draw_text_clip(left.x + 14, left.y + 96, "No networks yet. Press R to scan.", MUTED(), Font::Body, list_clip);
         }
         for (idx, net) in self.wifi.networks.iter().enumerate() {
-            let row = network_row(left, idx);
+            let row = network_row_from(left, idx);
             if row.y + row.h > list_clip.bottom() {
                 break;
             }
             if idx == self.wifi.selected {
-                canvas.fill_rect_clip(row, list_clip, SELECT);
-                canvas.stroke_rect_clip(row, list_clip, if wifi_focus { ACCENT } else { ACCENT_DIM });
+                canvas.fill_round_rect_clip(row, list_clip, 6, SELECT());
+                canvas.stroke_round_rect(row, 6, if wifi_focus { ACCENT() } else { ACCENT_DIM() });
             }
             let label = if net.connected { format!("> {}", net.ssid) } else { net.ssid.clone() };
-            let text_clip = Rect::new(row.x + 8, row.y, row.w - 96, row.h);
-            canvas.draw_text_clip(row.x + 8, row.y + 5, &label, if idx == self.wifi.selected { TEXT } else { DIM }, Font::Body, text_clip);
+            let text_clip = Rect::new(row.x + 10, row.y, row.w - 100, row.h);
+            canvas.draw_text_clip(row.x + 10, row.y + 5, &label, if idx == self.wifi.selected { TEXT() } else { MUTED() }, Font::Body, text_clip);
             let sec = if net.security == "open" { "open".to_string() } else { net.security.to_ascii_uppercase() };
             let right_text = format!("{}% {}", net.signal, sec);
-            canvas.draw_text_right(row.right() - 8, row.y + 5, &right_text, TEXT, Font::Body, row);
+            canvas.draw_text_right(row.right() - 10, row.y + 5, &right_text, TEXT(), Font::Body, row);
         }
         if let Some(ssid) = &self.wifi.password_ssid {
-            let prompt = Rect::new(left.x + 10, left.bottom() - 96, left.w - 20, 86);
-            canvas.fill_rect(prompt, EDITOR_BG);
-            canvas.stroke_rect(prompt, WHITE);
-            canvas.draw_text_clip(prompt.x + 10, prompt.y + 8, &format!("Password for {ssid}"), WHITE, Font::Body, prompt);
-            let field = Rect::new(prompt.x + 10, prompt.y + 32, prompt.w - 20, 28);
-            canvas.fill_rect(field, WINDOW);
-            canvas.stroke_rect(field, ACCENT);
+            let prompt = Rect::new(left.x + 10, left.bottom() - 106, left.w - 20, 92);
+            canvas.fill_round_rect(prompt, radius.min(8), SURFACE());
+            canvas.stroke_round_rect(prompt, radius.min(8), ACCENT());
+            canvas.draw_text_clip(prompt.x + 12, prompt.y + 10, &format!("Password for {ssid}"), TEXT(), Font::Body, prompt);
+            let field = Rect::new(prompt.x + 12, prompt.y + 36, prompt.w - 24, 30);
+            canvas.fill_round_rect(field, 6, EDITOR_BG());
+            canvas.stroke_round_rect(field, 6, ACCENT());
             let masked = "*".repeat(self.wifi.password_input.chars().count().min(48));
-            canvas.draw_text_clip(field.x + 8, field.y + 6, &masked, TEXT, Font::Body, field.inset(4, 0));
-            canvas.draw_text_clip(prompt.x + 10, prompt.y + 64, "Enter connects / Esc cancels", FAINT, Font::Body, prompt);
-        } else {
-            let hint = Rect::new(left.x + 10, left.bottom() - 26, left.w - 20, 20);
-            canvas.draw_text_clip(hint.x, hint.y, "R scan  Up/Down select  Enter connect  Tab touchpad", FAINT, Font::Body, hint);
+            canvas.draw_text_clip(field.x + 8, field.y + 7, &masked, TEXT(), Font::Body, field.inset(4, 0));
+            canvas.draw_text_clip(prompt.x + 12, prompt.y + 70, "Enter connects / Esc cancels", FAINT(), Font::Body, prompt);
         }
+    }
 
-        // Touchpad pane.
-        canvas.draw_text_clip(right.x + 12, right.y + 8, "Touchpad", ACCENT, Font::Title, right);
+    fn draw_settings_touchpad(&self, canvas: &mut Canvas, content: Rect, active: bool, radius: i32) {
+        let (_left, right) = settings_panes_from(content);
+        let pad_focus = active && self.focus == SettingsFocus::Touchpad;
+        canvas.fill_round_rect(right, radius, PANEL());
+        canvas.stroke_round_rect(right, radius, if pad_focus { ACCENT() } else { BORDER() });
+        canvas.draw_text_clip(right.x + 14, right.y + 10, "Touchpad", TEXT(), Font::Title, right);
+        canvas.fill_round_rect(Rect::new(right.x + 14, right.y + 38, 28, 3), 1, ACCENT());
         let found_line = if let Some(name) = &self.touchpad_name {
             format!("Found: {name}")
         } else {
             "Not detected yet - settings still apply".to_string()
         };
-        let found_clip = Rect::new(right.x + 8, right.y + 34, right.w - 16, 20);
-        canvas.draw_text_clip(right.x + 12, right.y + 38, &found_line, if self.touchpad_found { ACCENT } else { DIM }, Font::Body, found_clip);
+        let found_clip = Rect::new(right.x + 8, right.y + 44, right.w - 16, 20);
+        canvas.draw_text_clip(right.x + 14, right.y + 48, &found_line, if self.touchpad_found { ACCENT() } else { MUTED() }, Font::Body, found_clip);
         let labels = [
             ("Tap to click", self.touchpad.tap_to_click),
             ("Two-finger scroll", self.touchpad.two_finger_scroll),
             ("Natural scroll", self.touchpad.natural_scroll),
         ];
         for (idx, (label, enabled)) in labels.iter().enumerate() {
-            let row = toggle_row(right, idx);
+            let row = toggle_row_from(right, idx);
             if idx == self.touchpad_selected {
-                canvas.fill_rect(row, SELECT);
-                canvas.stroke_rect(row, if pad_focus { ACCENT } else { ACCENT_DIM });
+                canvas.fill_round_rect(row, 6, SELECT());
+                canvas.stroke_round_rect(row, 6, if pad_focus { ACCENT() } else { ACCENT_DIM() });
             } else {
-                canvas.stroke_rect(row, BORDER);
+                canvas.fill_round_rect(row, 6, HOVER());
+                canvas.stroke_round_rect(row, 6, BORDER());
             }
             let checkbox = Rect::new(row.x + 12, row.y + 8, 18, 18);
-            canvas.fill_rect(checkbox, if *enabled { ACCENT } else { EDITOR_BG });
-            canvas.stroke_rect(checkbox, if *enabled { ACCENT } else { BORDER });
+            canvas.fill_round_rect(checkbox, 5, if *enabled { ACCENT() } else { EDITOR_BG() });
+            canvas.stroke_round_rect(checkbox, 5, if *enabled { ACCENT() } else { BORDER() });
             if *enabled {
-                canvas.draw_text_clip(checkbox.x + 3, checkbox.y + 1, "x", BG_DARK, Font::Body, checkbox);
+                canvas.draw_text_clip(checkbox.x + 4, checkbox.y + 1, "x", INK(), Font::Body, checkbox);
             }
-            canvas.draw_text_clip(row.x + 42, row.y + 7, label, if *enabled { TEXT } else { DIM }, Font::Body, row);
-            canvas.draw_text_right(row.right() - 12, row.y + 7, if *enabled { "ON" } else { "OFF" }, if *enabled { ACCENT } else { DIM }, Font::Body, row);
+            canvas.draw_text_clip(row.x + 42, row.y + 7, label, if *enabled { TEXT() } else { MUTED() }, Font::Body, row);
+            canvas.draw_text_right(row.right() - 12, row.y + 7, if *enabled { "ON" } else { "OFF" }, if *enabled { ACCENT() } else { MUTED() }, Font::Body, row);
         }
-        let hint = Rect::new(right.x + 10, right.bottom() - 26, right.w - 20, 20);
-        canvas.draw_text_clip(hint.x, hint.y, "Up/Down select  Space/Enter toggle  Tab Wi-Fi", FAINT, Font::Body, hint);
+    }
+
+    fn draw_settings_appearance(&self, canvas: &mut Canvas, content: Rect, active: bool, radius: i32) {
+        let theme_now = theme::current();
+        let focus = active && self.focus == SettingsFocus::Appearance;
+        let card = settings_panes_from(content).0;
+        canvas.fill_round_rect(card, radius, PANEL());
+        canvas.stroke_round_rect(card, radius, if focus { ACCENT() } else { BORDER() });
+        let header = Rect::new(card.x + 14, card.y + 8, card.w - 28, 30);
+        canvas.draw_text_clip(header.x, header.y, "Appearance", TEXT(), Font::Title, header);
+        let sub = "Theme presets and ricing. Changes save to ~/.config/rigel/theme.conf and apply live.";
+        canvas.draw_text_clip(header.x, header.y + 24, sub, FAINT(), Font::Body, card);
+
+        let preset_label = theme::PRESET_LABELS
+            .iter()
+            .find(|(id, _)| *id == theme_now.preset)
+            .map(|(_, label)| *label)
+            .unwrap_or("Windows 11");
+        let mode_label = match theme_now.mode { Mode::Dark => "Dark", Mode::Light => "Light" };
+        let font_label = match theme_now.font { FontChoice::Sans => "Sans (Inter)", FontChoice::Mono => "Mono" };
+        let wp_label = theme::WALLPAPERS
+            .iter()
+            .find(|(id, _)| *id == theme_now.wallpaper)
+            .map(|(_, label)| *label)
+            .unwrap_or("Bloom");
+        let align_label = match theme_now.taskbar_align { TaskbarAlign::Center => "Center", TaskbarAlign::Left => "Left" };
+        let style_label = match theme_now.taskbar_style { TaskbarStyle::Floating => "Floating", TaskbarStyle::Docked => "Docked" };
+        let values: [String; APPEARANCE_ROWS] = [
+            format!("< {preset_label} >"),
+            String::new(),
+            format!("< {mode_label} >"),
+            format!("< {} px >", theme_now.radius),
+            format!("< {font_label} >"),
+            format!("< {wp_label} >"),
+            format!("< {align_label} >"),
+            format!("< {style_label} >"),
+            "Reset to Windows 11".to_string(),
+        ];
+        for row_idx in 0..APPEARANCE_ROWS {
+            let row = appearance_row(content, row_idx);
+            let selected = row_idx == self.appearance_selected;
+            if selected {
+                canvas.fill_round_rect(row, 6, SELECT());
+                canvas.stroke_round_rect(row, 6, if focus { ACCENT() } else { ACCENT_DIM() });
+            } else {
+                canvas.fill_round_rect(row, 6, SURFACE());
+                canvas.stroke_round_rect(row, 6, HAIRLINE());
+            }
+            canvas.draw_text_clip(row.x + 12, row.y + 10, APPEARANCE_LABELS[row_idx], if selected { TEXT() } else { MUTED() }, Font::Body, row);
+            if row_idx == 1 {
+                let swatches = accent_swatches_rect(content);
+                for (i, (_name, color)) in theme::ACCENT_SWATCHES.iter().enumerate() {
+                    let sw = Rect::new(swatches.x + i as i32 * 30, swatches.y, 22, 22);
+                    canvas.fill_round_rect(sw, 7, *color);
+                    let is_current = *color == theme_now.accent;
+                    canvas.stroke_round_rect(sw, 7, if is_current { if theme::IS_LIGHT() { TEXT() } else { WHITE() } } else { HAIRLINE_STRONG() });
+                    if is_current {
+                        canvas.stroke_round_rect(sw.inset(-2, -2), 9, ACCENT());
+                    }
+                }
+                let hex = theme::hex_string(theme_now.accent);
+                canvas.draw_text_right(swatches.x - 12, row.y + 10, &hex, TEXT(), Font::Body, row);
+            } else if row_idx == 3 {
+                let slider = Rect::new(row.right() - 190, row.y + 16, 120, 6);
+                canvas.fill_round_rect(slider, 3, EDITOR_BG());
+                let pct = (theme_now.radius.clamp(0, 24) as i32 * slider.w) / 24;
+                canvas.fill_round_rect(Rect::new(slider.x, slider.y, pct.max(4), slider.h), 3, ACCENT());
+                let knob = Rect::new(slider.x + pct - 5, row.y + 11, 12, 16);
+                canvas.fill_round_rect(knob, 5, WHITE());
+                canvas.draw_text_right(slider.x - 10, row.y + 10, &values[row_idx], TEXT(), Font::Body, row);
+            } else if row_idx == 8 {
+                canvas.draw_text_right(row.right() - 12, row.y + 10, &values[row_idx], ACCENT(), Font::Body, row);
+            } else {
+                canvas.draw_text_right(row.right() - 12, row.y + 10, &values[row_idx], TEXT(), Font::Body, row);
+            }
+        }
     }
 
     pub fn draw_osd(&self, canvas: &mut Canvas) {
@@ -1174,9 +1498,11 @@ impl Laptop {
         }
         let w = canvas.width as i32;
         let h = canvas.height as i32;
-        let box_rect = Rect::new((w - 300) / 2, h - 132, 300, 72);
-        canvas.fill_rect(box_rect, PANEL);
-        canvas.stroke_rect(box_rect, ACCENT);
+        let box_rect = Rect::new((w - 320) / 2, h - 136, 320, 78);
+        let radius = theme::RADIUS().min(14);
+        canvas.fill_round_rect_alpha(Rect::new(box_rect.x + 2, box_rect.y + 4, box_rect.w, box_rect.h), radius + 2, BACKDROP(), 70);
+        canvas.fill_round_rect_gradient(box_rect, radius, PANEL(), crate::theme::blend(PANEL(), crate::theme::BLACK(), 90));
+        canvas.stroke_round_rect(box_rect, radius, HAIRLINE());
         let label = match self.osd_kind {
             OsdKind::Brightness => "Brightness",
             OsdKind::Volume => "Volume",
@@ -1186,35 +1512,44 @@ impl Laptop {
             return;
         }
         let title = format!("{} {}%", label, self.osd_value);
-        canvas.draw_text_center(box_rect.x + box_rect.w / 2, box_rect.y + 10, &title, TEXT, Font::Title, box_rect);
-        let bar = Rect::new(box_rect.x + 24, box_rect.y + 46, box_rect.w - 48, 10);
-        canvas.fill_rect(bar, EDITOR_BG);
-        let fill = ((self.osd_value.clamp(0, 100) * bar.w) / 100).max(2);
-        canvas.fill_rect(Rect::new(bar.x, bar.y, fill, bar.h), ACCENT);
-        canvas.stroke_rect(bar, BORDER);
+        canvas.draw_text_center(box_rect.x + box_rect.w / 2, box_rect.y + 10, &title, TEXT(), Font::Title, box_rect);
+        let bar = Rect::new(box_rect.x + 24, box_rect.y + 48, box_rect.w - 48, 10);
+        canvas.fill_round_rect(bar, 5, EDITOR_BG());
+        let fill = ((self.osd_value.clamp(0, 100) * bar.w) / 100).max(6);
+        canvas.fill_round_rect(Rect::new(bar.x, bar.y, fill, bar.h), 5, ACCENT());
     }
 
     pub fn draw_lock(&self, canvas: &mut Canvas) {
         let w = canvas.width as i32;
         let h = canvas.height as i32;
-        canvas.fill(BG_DARK);
+        canvas.fill(BG_DARK());
+        let mut wp = Canvas::new(canvas.width, canvas.height);
+        crate::gfx::paint_wallpaper(&mut wp);
+        canvas.pixels.copy_from_slice(&wp.pixels);
+        // Darken the wallpaper slightly so white lock text stays readable.
+        canvas.fill_rect_alpha(Rect::new(0, 0, w, h), BACKDROP(), 90);
         let full = Rect::new(0, 0, w, h);
-        canvas.draw_mark(w / 2, h / 2 - 150, 40.0, 255);
-        canvas.draw_text_center(w / 2, h / 2 - 96, "RIGEL", TEXT, Font::Brand, full);
-        canvas.draw_text_center(w / 2, h / 2 - 48, "Locked", ACCENT, Font::Title, full);
-        let panel = Rect::new((w - 460) / 2, h / 2 - 10, 460, 164);
-        canvas.fill_rect(panel, WINDOW);
-        canvas.stroke_rect(panel, ACCENT);
-        canvas.draw_text_center(panel.x + panel.w / 2, panel.y + 16, "Enter your password to unlock", DIM, Font::Body, panel);
-        let field = Rect::new(panel.x + 28, panel.y + 48, panel.w - 56, 36);
-        canvas.fill_rect(field, EDITOR_BG);
-        canvas.stroke_rect(field, if self.lock_error { ERROR } else { ACCENT });
+        let radius = theme::RADIUS().min(16);
+        let avatar = Rect::new(w / 2 - 40, h / 2 - 186, 80, 80);
+        canvas.fill_round_rect_alpha(Rect::new(avatar.x + 2, avatar.y + 4, avatar.w, avatar.h), 40, BACKDROP(), 80);
+        canvas.fill_round_rect(avatar, 40, ACCENT());
+        canvas.draw_mark(w / 2, avatar.y + 40, 24.0, 255);
+        canvas.draw_text_center(w / 2, h / 2 - 94, "RIGEL", WHITE(), Font::Brand, full);
+        canvas.draw_text_center(w / 2, h / 2 - 48, "Locked", WHITE(), Font::Title, full);
+        let panel = Rect::new((w - 460) / 2, h / 2 - 10, 460, 170);
+        canvas.fill_round_rect_alpha(Rect::new(panel.x + 2, panel.y + 4, panel.w, panel.h), radius + 2, BACKDROP(), 90);
+        canvas.fill_round_rect_gradient(panel, radius, PANEL(), crate::theme::blend(PANEL(), crate::theme::BLACK(), 80));
+        canvas.stroke_round_rect(panel, radius, HAIRLINE());
+        canvas.draw_text_center(panel.x + panel.w / 2, panel.y + 18, "Enter your password to unlock", MUTED(), Font::Body, panel);
+        let field = Rect::new(panel.x + 28, panel.y + 50, panel.w - 56, 38);
+        canvas.fill_round_rect(field, 8, EDITOR_BG());
+        canvas.stroke_round_rect(field, 8, if self.lock_error { ERROR() } else { ACCENT() });
         let masked = "*".repeat(self.lock_input.chars().count().min(48));
-        canvas.draw_text_clip(field.x + 10, field.y + 9, &masked, TEXT, Font::Body, field.inset(4, 0));
+        canvas.draw_text_clip(field.x + 12, field.y + 9, &masked, WHITE(), Font::Body, field.inset(4, 0));
         if !masked.is_empty() {
-            let cx = field.x + 10 + text_width(&masked, Font::Body) + 2;
+            let cx = field.x + 12 + text_width(&masked, Font::Body) + 2;
             if cx < field.right() - 4 {
-                canvas.fill_rect(Rect::new(cx, field.y + 9, 2, 18), ACCENT);
+                canvas.fill_rect(Rect::new(cx, field.y + 10, 2, 18), ACCENT());
             }
         }
         let message = if self.lock_message.is_empty() {
@@ -1224,13 +1559,13 @@ impl Laptop {
         };
         canvas.draw_text_center(
             panel.x + panel.w / 2,
-            panel.y + 102,
+            panel.y + 106,
             message,
-            if self.lock_error { ERROR } else { FAINT },
+            if self.lock_error { ERROR() } else { MUTED() },
             Font::Body,
             panel,
         );
-        canvas.draw_text_center(panel.x + panel.w / 2, panel.y + 130, "Rigel keeps your session locked after resume", FAINT, Font::Body, panel);
+        canvas.draw_text_center(panel.x + panel.w / 2, panel.y + 136, "Rigel keeps your session locked after resume", FAINT(), Font::Body, panel);
     }
 }
 
@@ -1242,8 +1577,28 @@ fn settings_body(rect: Rect) -> Rect {
     Rect::new(rect.x, rect.y + 30, rect.w, rect.h - 30)
 }
 
+fn settings_tabs(rect: Rect) -> [Rect; 3] {
+    let body = settings_body(rect);
+    let x = body.x + 14;
+    let y = body.y + 8;
+    [
+        Rect::new(x, y, 116, 30),
+        Rect::new(x + 124, y, 116, 30),
+        Rect::new(x + 248, y, 116, 30),
+    ]
+}
+
+fn settings_content(rect: Rect) -> Rect {
+    let body = settings_body(rect);
+    Rect::new(body.x + 14, body.y + 44, (body.w - 28).max(200), (body.h - 56).max(120))
+}
+
 fn settings_panes(rect: Rect) -> (Rect, Rect) {
-    let inner = settings_body(rect).inset(14, 12);
+    settings_panes_from(settings_content(rect))
+}
+
+fn settings_panes_from(content: Rect) -> (Rect, Rect) {
+    let inner = content;
     let gap = 18;
     let left_w = (((inner.w - gap) * 56) / 100).max(220);
     let left = Rect::new(inner.x, inner.y, left_w, inner.h);
@@ -1252,11 +1607,29 @@ fn settings_panes(rect: Rect) -> (Rect, Rect) {
 }
 
 fn network_row(left: Rect, idx: usize) -> Rect {
-    Rect::new(left.x + 6, left.y + 76 + idx as i32 * 30, left.w - 12, 28)
+    network_row_from(left, idx)
+}
+
+fn network_row_from(left: Rect, idx: usize) -> Rect {
+    Rect::new(left.x + 6, left.y + 90 + idx as i32 * 32, left.w - 12, 28)
 }
 
 fn toggle_row(right: Rect, idx: usize) -> Rect {
-    Rect::new(right.x + 10, right.y + 78 + idx as i32 * 38, right.w - 20, 34)
+    toggle_row_from(right, idx)
+}
+
+fn toggle_row_from(right: Rect, idx: usize) -> Rect {
+    Rect::new(right.x + 10, right.y + 84 + idx as i32 * 42, right.w - 20, 36)
+}
+
+fn appearance_row(content: Rect, idx: usize) -> Rect {
+    let card = settings_panes_from(content).0;
+    Rect::new(card.x + 14, card.y + 64 + idx as i32 * 44, (card.w - 28).max(240), 38)
+}
+
+fn accent_swatches_rect(content: Rect) -> Rect {
+    let row = appearance_row(content, 1);
+    Rect::new(row.right() - 252, row.y + 8, 8 * 30, 22)
 }
 
 #[cfg(test)]

@@ -328,16 +328,16 @@ def run_store_checks(
     checks.require(
         f"Store window screendump saved as build/{STORE_PNG.name} "
         f"({shot['width']}x{shot['height']}, {shot['distinct']} colours, "
-        f"{shot['light']} white pixels, {shot['dark']} dark pixels, "
-        f"{shot['chromatic']} chromatic pixels, diff {diff:.3f})",
+        f"{shot['light']} light pixels, {shot['dark']} dark pixels, "
+        f"{shot['chromatic']} accent/colour pixels, diff {diff:.3f})",
         shot["bytes"].startswith(b"\x89PNG\r\n\x1a\n")
         and len(shot["bytes"]) > 5000
         and shot["width"] >= 1024
         and shot["height"] >= 768
         and shot["distinct"] >= 32
-        and shot["light"] >= 500
+        and shot["light"] >= 300
         and shot["dark"] >= total // 4
-        and shot["chromatic"] == 0
+        and shot["chromatic"] > 0
         and diff >= 0.05,
         f"diff={diff:.3f} distinct={shot['distinct']} light={shot['light']} "
         f"dark={shot['dark']}/{total} chromatic={shot['chromatic']}",

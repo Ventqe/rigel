@@ -415,11 +415,13 @@ def save_screen(
         and info["distinct"] >= min_distinct
     )
     if expect_mono:
+        # Name kept for compatibility: the Windows 11 theme has accent colour,
+        # but still needs dark grey surfaces, light text and a colour accent.
         good = (
             good
-            and info["light"] >= 400
+            and info["light"] >= 150
             and info["dark"] >= total // 5
-            and info["chromatic"] == 0
+            and info["chromatic"] > 0
         )
     checks.require(
         f"{label} screenshot saved as valid PNG ({png_path.name}, {info['width']}x{info['height']}, "

@@ -5,22 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rigel Browser - Network is off</title>
 <style>
-  html, body { margin: 0; padding: 0; min-height: 100%; background: __BG__; color: __TEXT__; }
+  html, body { margin: 0; padding: 0; min-height: 100%; background: linear-gradient(160deg, __SURFACE__, __BG__); color: __TEXT__; }
   * { box-sizing: border-box; }
-  ::selection { background: __WHITE__; color: __INK__; }
-  body { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; font-size: 14px; line-height: 1.6; }
-  .wrap { max-width: 880px; margin: 0 auto; padding: 56px 40px 40px 40px; }
-  .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid __WHITE__; padding-bottom: 16px; margin-bottom: 32px; }
-  .mark { color: __WHITE__; font-size: 12px; letter-spacing: 0.24em; font-weight: 700; }
-  .meta { color: __FAINT__; font-size: 12px; letter-spacing: 0.12em; }
-  h1 { font-size: 32px; line-height: 1.2; font-weight: 700; margin: 0 0 16px 0; color: __TEXT__; letter-spacing: -0.02em; }
+  ::selection { background: __ACCENT__; color: __INK__; }
+  body { font-family: __FONT__; font-size: 14px; line-height: 1.6; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 52px 40px 40px 40px; }
+  .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid __HAIRLINE__; padding-bottom: 16px; margin-bottom: 30px; }
+  .mark { color: __ACCENT__; font-size: 13px; letter-spacing: 0.18em; font-weight: 700; }
+  .meta { color: __FAINT__; font-size: 12px; letter-spacing: 0.08em; }
+  h1 { font-size: 34px; line-height: 1.2; font-weight: 700; margin: 0 0 14px 0; color: __TEXT__; letter-spacing: -0.02em; }
   p { font-size: 14px; line-height: 1.65; color: __MUTED__; margin: 0 0 16px 0; max-width: 72ch; }
-  p b { color: __TEXT__; font-weight: 700; }
-  .steps { list-style: none; padding: 0; margin: 24px 0 28px 0; border-top: 1px solid __HAIRLINE__; counter-reset: step; max-width: 760px; }
-  .steps li { counter-increment: step; display: grid; grid-template-columns: 40px 1fr; gap: 16px; padding: 14px 0; border-bottom: 1px solid __HAIRLINE__; font-size: 14px; line-height: 1.6; color: __MUTED__; }
-  .steps li::before { content: counter(step, decimal-leading-zero); color: __FAINT__; font-size: 12px; letter-spacing: 0.12em; padding-top: 3px; }
-  code { background: __PANEL__; color: __TEXT__; padding: 1px 6px; font-family: inherit; font-size: 0.92em; }
+  p b { color: __TEXT__; font-weight: 600; }
+  .steps { list-style: none; padding: 0; margin: 22px 0 26px 0; counter-reset: step; max-width: 760px; display: grid; gap: 8px; }
+  .steps li { counter-increment: step; display: grid; grid-template-columns: 40px 1fr; gap: 16px; padding: 13px 16px; background: __PANEL__; border: 1px solid __HAIRLINE__; border-radius: __RADIUS__px; font-size: 14px; line-height: 1.6; color: __MUTED__; }
+  .steps li::before { content: counter(step, decimal-leading-zero); color: __ACCENT__; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; padding-top: 3px; }
+  code { background: __FIELD__; color: __TEXT__; padding: 1px 6px; border-radius: 4px; font-family: __MONO__; font-size: 0.92em; }
   .foot { color: __FAINT__; font-size: 12px; line-height: 1.65; border-top: 1px solid __HAIRLINE__; padding-top: 16px; margin-top: 32px; }
+  a { color: __ACCENT__; }
   @media (max-width: 640px) {
     .wrap { padding: 40px 24px 32px 24px; }
     h1 { font-size: 32px; }
@@ -33,7 +34,7 @@
   <h1>Network is off</h1>
   <p>Rigel keeps networking off after every boot, so Rigel Browser did not open the page and did not send any request.</p>
   <ol class="steps">
-    <li><span>Run <code>rigel-net on</code> in Terminal, or click the <b>NET OFF</b> badge in the top bar.</span></li>
+    <li><span>Run <code>rigel-net on</code> in Terminal, or click the <b>NET OFF</b> badge in the taskbar.</span></li>
     <li><span>Press <b>Reload</b>, or type the address again and press Enter.</span></li>
   </ol>
   <p>The address you asked for is still in the address bar above.</p>

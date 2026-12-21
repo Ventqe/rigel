@@ -18,7 +18,8 @@ use gtk::prelude::*;
 
 use crate::common;
 use crate::gfx::{
-    Canvas, Font, Rect, BLACK, DIM, FIELD, HAIRLINE_STRONG, INK, SURFACE, TEXT, WHITE,
+    blend, paint_wallpaper, Canvas, Font, Rect, ACCENT, ACCENT_DIM, BLACK, DIM, ERROR,
+    FIELD, HAIRLINE, HAIRLINE_STRONG, INK, MUTED, PANEL, RADIUS, SURFACE, TITLE_BAR, TEXT, WHITE,
 };
 
 const PAM_SUCCESS: c_int = 0;
@@ -148,22 +149,24 @@ unsafe extern "C" {
 }
 
 fn swaylock_fallback() -> i32 {
+    let p = crate::theme::current().palette();
+    let hex = |c: u32| format!("{:06x}", c & 0x00ff_ffff);
     let status = Command::new("swaylock")
         .args([
             "-c",
-            "050505",
+            &hex(p.desktop),
             "--inside-color",
-            "0f0f0f",
+            &hex(p.surface),
             "--ring-color",
-            "ffffff",
+            &hex(p.accent),
             "--key-hl-color",
-            "ffffff",
+            &hex(p.accent),
             "--text-color",
-            "f2f2f2",
+            &hex(p.text),
             "--line-color",
-            "ffffff",
+            &hex(p.accent),
             "--separator-color",
-            "2b2b2b",
+            &hex(p.hairline),
         ])
         .status();
     match status {
@@ -179,29 +182,47 @@ fn draw_lock(width: i32, height: i32, error: &str) -> Canvas {
     let mut canvas = Canvas::new(width.max(320) as usize, height.max(240) as usize);
     let w = canvas.width as i32;
     let h = canvas.height as i32;
-    canvas.fill(BLACK);
+    let full = Rect::new(0, 0, w, h);
+    // Windows 11-like lock screen: the desktop wallpaper dimmed by a dark
+    // scrim, a rounded centred card and an accent avatar badge.
+    paint_wallpaper(&mut canvas);
+    canvas.fill_rect_alpha(full, BLACK(), 96);
     let cx = w / 2;
-    canvas.draw_mark(cx, h / 2 - 170, 58.0, 255);
-    canvas.draw_text_center(cx, h / 2 - 96, "RIGEL", WHITE, Font::Brand, Rect::new(0, 0, w, h));
-    canvas.draw_text_center(cx, h / 2 - 44, "Screen locked", WHITE, Font::Title, Rect::new(0, 0, w, h));
+    let radius = RADIUS().max(8);
+    // Avatar badge and account heading.
+    let avatar_y = h / 2 - 196;
+    canvas.fill_circle(cx, avatar_y, 46.0, ACCENT(), 255);
+    canvas.fill_circle(cx, avatar_y, 40.0, blend(ACCENT(), WHITE(), 32), 255);
+    canvas.draw_text_center(cx, avatar_y - 17, "R", INK(), Font::Heading, full);
+    canvas.draw_text_center(cx, h / 2 - 122, "Rigel", TEXT(), Font::Heading, full);
+    canvas.draw_text_center(cx, h / 2 - 86, "Screen locked", MUTED(), Font::Body, full);
+    // Password card: the GTK entry sits exactly over this rectangle.
+    let card = Rect::new(cx - 190, h / 2 - 4, 380, 56);
+    canvas.fill_round_rect_alpha(Rect::new(card.x, card.y + 4, card.w, card.h), radius + 2, BLACK(), 80);
+    canvas.fill_round_rect(card, radius, PANEL());
+    canvas.fill_round_rect_alpha(Rect::new(card.x, card.y, card.w, card.h / 2), radius, SURFACE(), 110);
+    canvas.stroke_round_rect(card, radius, ACCENT_DIM());
     canvas.draw_text_center(
         cx,
         h / 2 + 116,
         "Type your password and press Enter",
-        DIM,
+        MUTED(),
         Font::Body,
-        Rect::new(0, 0, w, h),
+        full,
     );
     if !error.is_empty() {
-        canvas.draw_text_center(cx, h / 2 + 142, error, WHITE, Font::Body, Rect::new(0, 0, w, h));
+        canvas.draw_text_center(cx, h / 2 + 142, error, ERROR(), Font::Body, full);
     }
+    // Small hint chip fully above the card, clear of the GTK password entry
+    // (the entry can be slightly taller than the drawn card and overlaps the
+    // card's top edge).
+    let chip = Rect::new(cx - 38, card.y - 34, 76, 22);
+    canvas.fill_round_rect(chip, 11, TITLE_BAR());
+    canvas.stroke_round_rect(chip, 11, HAIRLINE());
+    canvas.draw_text_center(cx, chip.y + 3, "LOCKED", MUTED(), Font::Body, chip);
     let clock = common::clock_hhmm();
-    canvas.draw_text_center(cx, h - 44, &clock, TEXT, Font::Body, Rect::new(0, 0, w, h));
-    // A locked, quiet card behind the password entry.
-    let card = Rect::new(cx - 190, h / 2 - 4, 380, 56);
-    canvas.fill_rect(card, SURFACE);
-    canvas.stroke_rect(card, HAIRLINE_STRONG);
-    let _ = (FIELD, TEXT);
+    canvas.draw_text_center(cx, h - 52, &clock, TEXT(), Font::Title, full);
+    let _ = (FIELD(), WHITE(), DIM(), HAIRLINE_STRONG());
     canvas
 }
 
@@ -243,15 +264,21 @@ fn build_lock_window(monitor_index: i32, lock_ptr: *mut c_void, unlocked: Rc<Ref
     // focus ring (#3584e4) on the focused password field.
     let css = format!(
         "* {{ outline: none; outline-style: none; outline-width: 0; }}\n\
-         entry {{ background-image: none; background-color: #{field:06x}; color: #{text:06x}; border: 1px solid #{white:06x}; border-radius: 0; padding: 10px; font-family: \"Liberation Mono\", \"DejaVu Sans Mono\", monospace; font-size: 16px; caret-color: #{white:06x}; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; outline: none; outline-style: none; outline-width: 0; }}\n\
-         entry:focus, entry:focus-within {{ border-color: #{white:06x}; box-shadow: none; outline: none; outline-style: none; outline-width: 0; }}\n\
-         entry:hover, entry:active {{ border-color: #{white:06x}; box-shadow: none; outline: none; }}\n\
-         entry selection {{ background-color: #{white:06x}; color: #{ink:06x}; }}\n\
-         entry:selected {{ background-color: #{white:06x}; color: #{ink:06x}; }}",
-        field = FIELD,
-        text = TEXT,
-        white = WHITE,
-        ink = INK,
+         window {{ background-color: transparent; }}\n\
+         entry {{ background-image: none; background-color: #{field:06x}; color: #{text:06x}; border: 1px solid #{hairline:06x}; border-radius: {radius}px; padding: 10px 14px; font-family: {font}; font-size: 16px; caret-color: #{text:06x}; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; outline: none; outline-style: none; outline-width: 0; }}\n\
+         entry:focus, entry:focus-within {{ border-color: #{accent:06x}; box-shadow: inset 0 0 0 1px #{accent:06x}; outline: none; outline-style: none; outline-width: 0; }}\n\
+         entry:hover, entry:active {{ border-color: #{accent:06x}; box-shadow: none; outline: none; }}\n\
+         entry selection {{ background-color: #{accent:06x}; color: #{ink:06x}; }}\n\
+         entry:selected {{ background-color: #{accent:06x}; color: #{ink:06x}; }}\n\
+         entry placeholder {{ color: #{muted:06x}; }}",
+        field = FIELD(),
+        text = TEXT(),
+        hairline = HAIRLINE(),
+        accent = ACCENT(),
+        ink = INK(),
+        muted = MUTED(),
+        font = crate::theme::UI_FONT_CSS(),
+        radius = RADIUS().max(6).min(18),
     );
     let _ = provider.load_from_data(css.as_bytes());
     entry
@@ -321,6 +348,7 @@ fn build_lock_window(monitor_index: i32, lock_ptr: *mut c_void, unlocked: Rc<Ref
 }
 
 pub fn run_lock() -> i32 {
+    crate::theme::init();
     if gtk::init().is_err() {
         eprintln!("rigel-shell lock: cannot start GTK (no display)");
         return 1;
